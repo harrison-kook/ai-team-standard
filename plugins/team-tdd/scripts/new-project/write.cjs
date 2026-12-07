@@ -1,0 +1,154 @@
+// 생성기 결과(generate.cjs)를 디스크에 쓴다: 파일 → 후속 단계(gradle wrapper) → 선택 검증 → git 첫 커밋.
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync, execFileSync } = require('child_process');
+
+class ProjectError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** 프로필 명령은 POSIX 셸로 돌린다(check-test-isolation.cjs 와 같은 방식). */
+function shell() {
+  if (process.platform !== 'win32') return { file: '/bin/sh', args: ['-c'] };
+  try {
+    const execPath = execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim();
+    const bash = path.join(execPath, '..', '..', '..', 'bin', 'bash.exe');
+    if (fs.existsSync(bash)) return { file: bash, args: ['-c'] };
+  } catch (e) {
+    /* 아래로 */
+  }
+  return { file: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c'] };
+}
+
+function sh(command, cwd) {
+  const s = shell();
+  const r = spawnSync(s.file, [...s.args, command], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const output = `${r.stdout || ''}${r.stderr || ''}${r.error ? String(r.error) : ''}`;
+  return { ok: r.status === 0, output: output.slice(-4000) };
+}
+
+/** PATH 의 gradle, 없으면 ~/.gradle/wrapper/dists 에 받아 둔 같은 버전 gradle */
+function findGradle(version) {
+  const exe = process.platform === 'win32' ? 'gradle.bat' : 'gradle';
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    const p = dir && path.join(dir, exe);
+    if (p && fs.existsSync(p)) return p;
+  }
+  const home = process.env.GRADLE_USER_HOME || path.join(os.homedir(), '.gradle');
+  const dist = path.join(home, 'wrapper', 'dists', `gradle-${version}-bin`);
+  if (fs.existsSync(dist)) {
+    for (const h of fs.readdirSync(dist)) {
+      const p = path.join(dist, h, `gradle-${version}`, 'bin', exe);
+      if (fs.existsSync(p)) return p;
+    }
+  }
+  return null;
+}
+
+/** 빈 임시 폴더에서 gradle wrapper 를 만들어 gradlew·gradle/wrapper 를 복사한다. */
+function gradleWrapper(target, version) {
+  const gradle = findGradle(version);
+  if (!gradle) {
+    return { ok: false, message: `gradle ${version} 을 찾지 못해 wrapper 를 만들지 않았다. ${target} 에서 \`gradle wrapper --gradle-version ${version}\` 을 실행하세요.` };
+  }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-wrapper-'));
+  try {
+    fs.writeFileSync(path.join(tmp, 'settings.gradle'), '');
+    const args = ['wrapper', '--gradle-version', version, '-q'];
+    // Windows 의 gradle.bat 은 cmd 로 실행해야 한다(경로에 공백이 있을 수 있어 통째로 따옴표).
+    const r =
+      process.platform === 'win32'
+        ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `""${gradle}" ${args.join(' ')}"`], { cwd: tmp, encoding: 'utf8', windowsVerbatimArguments: true })
+        : spawnSync(gradle, args, { cwd: tmp, encoding: 'utf8' });
+    if (r.status !== 0) return { ok: false, message: `gradle wrapper 실패: ${(r.stderr || r.stdout || '').slice(-1000)}` };
+    for (const f of ['gradlew', 'gradlew.bat']) fs.copyFileSync(path.join(tmp, f), path.join(target, f));
+    fs.mkdirSync(path.join(target, 'gradle', 'wrapper'), { recursive: true });
+    for (const f of fs.readdirSync(path.join(tmp, 'gradle', 'wrapper'))) {
+      fs.copyFileSync(path.join(tmp, 'gradle', 'wrapper', f), path.join(target, 'gradle', 'wrapper', f));
+    }
+    fs.chmodSync(path.join(target, 'gradlew'), 0o755);
+    return { ok: true, message: `gradle wrapper ${version} 생성` };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+function git(dir, ...args) {
+  return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/**
+ * @param gen generate() 결과
+ * @param opts { parentDir, git, verify }
+ * @returns { dir, steps:[{name, ok, message}] }
+ */
+function writeProject(gen, opts) {
+  const parentDir = path.resolve(opts.parentDir || '');
+  if (!opts.parentDir || !fs.existsSync(parentDir) || !fs.statSync(parentDir).isDirectory()) {
+    throw new ProjectError(`상위 폴더가 없습니다: ${parentDir}`, 400);
+  }
+  const dir = path.join(parentDir, gen.options.projectName);
+  if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) {
+    throw new ProjectError(`폴더가 이미 있고 비어 있지 않습니다: ${dir} (덮어쓰지 않습니다)`, 409);
+  }
+  const steps = [];
+
+  for (const f of gen.files) {
+    const p = path.join(dir, f.path);
+    if (!p.startsWith(dir + path.sep)) throw new ProjectError(`잘못된 경로: ${f.path}`, 500);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, f.content);
+  }
+  steps.push({ name: '파일 쓰기', ok: true, message: `${gen.files.length}개` });
+
+  for (const s of gen.postSteps) {
+    if (s.kind === 'gradle-wrapper') {
+      const r = gradleWrapper(path.join(dir, s.dir), s.version);
+      steps.push({ name: `gradle wrapper (${s.dir})`, ...r });
+    }
+  }
+
+  if (opts.verify) {
+    for (const p of gen.config.profiles) {
+      const cwd = path.join(dir, p.dir);
+      const command = fs.existsSync(path.join(cwd, 'package.json')) ? `npm install --no-audit --no-fund && ${p.testCommand}` : p.testCommand;
+      const r = sh(command, cwd);
+      steps.push({ name: `검증 ${p.name}: ${command}`, ok: r.ok, message: r.ok ? '통과' : r.output });
+    }
+  }
+
+  if (opts.git) {
+    const branch = gen.options.defaultBranch;
+    git(dir, 'init', '-q', '-b', branch);
+    git(dir, 'add', '-A');
+    // 전역 user.name·email 이 없는 PC 를 위해 화면에서 받은 작성자를 이 커밋에만 쓴다(설정 파일은 바꾸지 않는다).
+    const a = opts.author || {};
+    const who = a.name && a.email ? ['-c', `user.name=${a.name}`, '-c', `user.email=${a.email}`] : [];
+    try {
+      git(dir, ...who, 'commit', '-q', '-m', 'chore: team-tdd 표준으로 프로젝트 생성');
+      steps.push({ name: 'git', ok: true, message: `${branch} 브랜치 첫 커밋` });
+    } catch (e) {
+      steps.push({ name: 'git', ok: false, message: `커밋 실패(git user.name·user.email 설정 확인): ${String(e.stderr || e.message).slice(-500)}` });
+    }
+  }
+  return { dir, steps };
+}
+
+/** 서버를 띄운 폴더 기준 git 작성자(저장소 설정 → 전역 설정). 없으면 빈 값. */
+function gitAuthor(cwd) {
+  const get = (k) => {
+    try {
+      return execFileSync('git', ['config', k], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch (e) {
+      return '';
+    }
+  };
+  return { name: get('user.name'), email: get('user.email') };
+}
+
+module.exports = { writeProject, ProjectError, findGradle, gitAuthor };

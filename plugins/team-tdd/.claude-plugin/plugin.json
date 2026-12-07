@@ -1,6 +1,6 @@
 {
   "name": "team-tdd",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "언어와 무관한 팀 TDD 개발 표준: 공통 규칙, 테스트·구현 역할 세션 분리, 테스트 격리 검사, 결정·미결 기록, MR 협업 스킬",
   "author": { "name": "AI 개발 표준 담당" },
   "keywords": ["tdd", "team", "gitlab", "workflow"]

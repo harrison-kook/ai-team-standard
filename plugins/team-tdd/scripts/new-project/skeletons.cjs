@@ -1,0 +1,669 @@
+// 언어·프레임워크별 최소 골격: 빌드 파일 + 예시 코드 1개 + 예시 테스트 1개.
+// 각 함수는 { files: [{path, content}], profile: {...tdd.config 프로필 덮어쓸 값}, postSteps: [], notes: [] } 를 돌려준다.
+// 경로는 프로필 폴더(dir) 기준이며 generate.cjs 가 앞에 폴더를 붙인다.
+'use strict';
+
+const pascal = (s) => s.split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('');
+const snake = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const json = (o) => JSON.stringify(o, null, 2) + '\n';
+
+// ---------- Java · Spring Boot ----------
+
+function springSources(o) {
+  const pkg = o.basePackage;
+  const dir = pkg.replace(/\./g, '/');
+  return [
+    {
+      path: `src/main/java/${dir}/Application.java`,
+      content: `package ${pkg};
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class Application {
+
+    public static void main(String[] args) {
+        SpringApplication.run(Application.class, args);
+    }
+}
+`,
+    },
+    {
+      path: `src/main/java/${dir}/HealthController.java`,
+      content: `package ${pkg};
+
+import java.util.Map;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** 예시 API: 서버 상태. 첫 기능을 만들면 지워도 된다. */
+@RestController
+public class HealthController {
+
+    @GetMapping("/api/health")
+    public Map<String, String> health() {
+        return Map.of("status", "UP");
+    }
+}
+`,
+    },
+    {
+      path: `src/test/java/${dir}/HealthControllerTest.java`,
+      content: `package ${pkg};
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** 예시 테스트: 골격이 빌드·테스트되는지 확인한다. */
+@SpringBootTest
+@AutoConfigureMockMvc
+class HealthControllerTest {
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Test
+    void 서버_상태는_UP() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+}
+`,
+    },
+    {
+      path: 'src/main/resources/application.yml',
+      content: `spring:
+  application:
+    name: ${o.projectName}
+`,
+    },
+  ];
+}
+
+function springGradle(o) {
+  const group = o.basePackage.split('.').slice(0, -1).join('.') || o.basePackage;
+  return {
+    files: [
+      {
+        path: 'build.gradle',
+        content: `plugins {
+    id 'java'
+    id 'org.springframework.boot' version '${o.boot}'
+}
+
+group = '${group}'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(${o.java})
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // 버전은 Spring Boot BOM 이 관리한다(직접 쓰지 않는다)
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // CI 에서만 테스트를 병렬로 돌린다(코어 수의 절반)
+    if (System.getenv('CI')) {
+        maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
+    }
+}
+`,
+      },
+      { path: 'settings.gradle', content: `rootProject.name = '${o.projectName}'\n` },
+      ...springSources(o),
+    ],
+    profile: { ciImage: `eclipse-temurin:${o.java}-jdk` },
+    postSteps: [{ kind: 'gradle-wrapper', version: o.gradle }],
+    notes: [],
+  };
+}
+
+function springMaven(o) {
+  const parts = o.basePackage.split('.');
+  return {
+    files: [
+      {
+        path: 'pom.xml',
+        content: `<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>${o.boot}</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>${parts.slice(0, -1).join('.') || o.basePackage}</groupId>
+    <artifactId>${o.projectName}</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+
+    <properties>
+        <java.version>${o.java}</java.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+`,
+      },
+      ...springSources(o),
+    ],
+    // Maven wrapper 는 만들지 않는다(설치된 mvn 사용). 명령을 mvn 으로 바꾼다.
+    profile: {
+      ciImage: `maven:3.9-eclipse-temurin-${o.java}`,
+      testCommand: 'mvn -q test',
+      buildCommand: 'mvn -q verify',
+      compile: 'mvn -q test-compile',
+      red: 'mvn -q test -Dsurefire.failIfNoSpecifiedTests=false -Dtest={join:,:{name}}',
+    },
+    postSteps: [],
+    notes: ['Maven 골격은 wrapper(mvnw) 없이 설치된 mvn 을 쓴다. 필요하면 `mvn wrapper:wrapper`로 추가하고 tdd.config.json 명령을 ./mvnw 로 바꾼다.'],
+  };
+}
+
+// ---------- C# · ASP.NET Core ----------
+
+function guid(seed) {
+  // 이름에서 정해지는 GUID(솔루션 파일이 매번 같게)
+  let h = 0x811c9dc5;
+  const bytes = [];
+  for (let i = 0; i < 16; i++) {
+    for (const c of seed + i) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+    bytes.push(h & 0xff);
+  }
+  const hex = bytes.map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+function aspnet(o) {
+  const name = pascal(o.projectName);
+  const api = `${name}.Api`;
+  const tests = `${api}.Tests`;
+  const tfm = `net${o.dotnet}.0`;
+  const csharpType = 'FAE04EC0-301F-11D3-BF4B-00C04F79EFBC';
+  const folderType = '2150E333-8FDC-42A3-9474-1A3956D46DE8';
+  const gApi = guid(api);
+  const gTests = guid(tests);
+  const gSrc = guid(name + '.src');
+  const gTestDir = guid(name + '.tests');
+  const cfg = (g) =>
+    ['Debug|Any CPU.ActiveCfg = Debug|Any CPU', 'Debug|Any CPU.Build.0 = Debug|Any CPU', 'Release|Any CPU.ActiveCfg = Release|Any CPU', 'Release|Any CPU.Build.0 = Release|Any CPU']
+      .map((l) => `\t\t{${g}}.${l}`)
+      .join('\n');
+  const sln = `
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{${folderType}}") = "src", "src", "{${gSrc}}"
+EndProject
+Project("{${csharpType}}") = "${api}", "src\\${api}\\${api}.csproj", "{${gApi}}"
+EndProject
+Project("{${folderType}}") = "tests", "tests", "{${gTestDir}}"
+EndProject
+Project("{${csharpType}}") = "${tests}", "tests\\${tests}\\${tests}.csproj", "{${gTests}}"
+EndProject
+Global
+\tGlobalSection(SolutionConfigurationPlatforms) = preSolution
+\t\tDebug|Any CPU = Debug|Any CPU
+\t\tRelease|Any CPU = Release|Any CPU
+\tEndGlobalSection
+\tGlobalSection(ProjectConfigurationPlatforms) = postSolution
+${cfg(gApi)}
+${cfg(gTests)}
+\tEndGlobalSection
+\tGlobalSection(NestedProjects) = preSolution
+\t\t{${gApi}} = {${gSrc}}
+\t\t{${gTests}} = {${gTestDir}}
+\tEndGlobalSection
+EndGlobal
+`;
+  return {
+    files: [
+      { path: `${name}.sln`, content: sln.replace(/\n/g, '\r\n') },
+      {
+        path: `src/${api}/${api}.csproj`,
+        content: `<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>${tfm}</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>
+`,
+      },
+      {
+        path: `src/${api}/Program.cs`,
+        content: `var builder = WebApplication.CreateBuilder(args);
+var app = builder.Build();
+
+// 예시 API: 서버 상태. 첫 기능을 만들면 지워도 된다.
+app.MapGet("/api/health", () => Results.Ok(new { status = "UP" }));
+
+app.Run();
+
+// 테스트(WebApplicationFactory)에서 쓰도록 공개한다
+public partial class Program { }
+`,
+      },
+      {
+        path: `tests/${tests}/${tests}.csproj`,
+        content: `<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>${tfm}</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="${o.dotnet}.*" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
+    <PackageReference Include="xunit" Version="2.*" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\\..\\src\\${api}\\${api}.csproj" />
+  </ItemGroup>
+
+</Project>
+`,
+      },
+      {
+        path: `tests/${tests}/HealthTests.cs`,
+        content: `using Microsoft.AspNetCore.Mvc.Testing;
+using Xunit;
+
+namespace ${tests};
+
+// 예시 테스트: 골격이 빌드·테스트되는지 확인한다.
+public class HealthTests : IClassFixture<WebApplicationFactory<Program>>
+{
+    private readonly WebApplicationFactory<Program> _factory;
+
+    public HealthTests(WebApplicationFactory<Program> factory) => _factory = factory;
+
+    [Fact]
+    public async Task 서버_상태는_UP()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.GetAsync("/api/health");
+        response.EnsureSuccessStatusCode();
+        Assert.Contains("UP", await response.Content.ReadAsStringAsync());
+    }
+}
+`,
+      },
+    ],
+    profile: { ciImage: `mcr.microsoft.com/dotnet/sdk:${o.dotnet}.0` },
+    postSteps: [],
+    notes: [],
+  };
+}
+
+// ---------- Python · FastAPI ----------
+
+function fastapi(o) {
+  return {
+    files: [
+      { path: 'app/__init__.py', content: '' },
+      {
+        path: 'app/main.py',
+        content: `from fastapi import FastAPI
+
+app = FastAPI(title="${o.displayName || o.projectName}")
+
+
+# 예시 API: 서버 상태. 첫 기능을 만들면 지워도 된다.
+@app.get("/api/health")
+def health() -> dict:
+    return {"status": "UP"}
+`,
+      },
+      {
+        path: 'tests/test_health.py',
+        content: `from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+# 예시 테스트: 골격이 빌드·테스트되는지 확인한다.
+def test_서버_상태는_UP():
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "UP"}
+`,
+      },
+      { path: 'requirements.txt', content: 'fastapi>=0.115\nuvicorn>=0.30\nhttpx>=0.27\npytest>=8\n' },
+      {
+        path: 'pyproject.toml',
+        content: `[project]
+name = "${o.projectName}"
+version = "0.0.1"
+requires-python = ">=${o.python}"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+`,
+      },
+    ],
+    profile: { ciImage: `python:${o.python}`, main: ['app/**/*.py'] },
+    postSteps: [],
+    notes: [],
+  };
+}
+
+// ---------- 프런트: React · Vue (Vite + Vitest) ----------
+
+const VITE_DEV = {
+  jsdom: '^31.0.1',
+  vite: '6.4.6',
+  vitest: '^5.1.2',
+};
+
+function indexHtml(title, entry) {
+  return `<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${title}</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="${entry}"></script>
+  </body>
+</html>
+`;
+}
+
+function react(o, app) {
+  const reactVersion = app.react === '19' ? '^19.0.0' : app.react;
+  return {
+    files: [
+      {
+        path: 'package.json',
+        content: json({
+          name: `${o.projectName}-${app.name}`,
+          private: true,
+          version: '0.0.1',
+          type: 'module',
+          scripts: { dev: 'vite', build: 'vite build', preview: 'vite preview', test: 'vitest run' },
+          dependencies: { react: reactVersion, 'react-dom': reactVersion },
+          devDependencies: {
+            '@testing-library/dom': '^10.4.2',
+            '@testing-library/react': '^16.3.3',
+            '@testing-library/user-event': '^14.6.13',
+            '@vitejs/plugin-react': '4.7.0',
+            ...VITE_DEV,
+          },
+          engines: { node: `>=${o.node}` },
+        }),
+      },
+      { path: 'index.html', content: indexHtml(o.displayName || o.projectName, '/src/main.jsx') },
+      {
+        path: 'vite.config.js',
+        content: `import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  test: { environment: 'jsdom' },
+});
+`,
+      },
+      {
+        path: 'src/main.jsx',
+        content: `import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App.jsx';
+
+createRoot(document.getElementById('app')).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
+`,
+      },
+      {
+        path: 'src/App.jsx',
+        content: `// 예시 화면. 첫 화면을 만들면 바꾼다.
+export default function App() {
+  return <h1>${o.displayName || o.projectName}</h1>;
+}
+`,
+      },
+      {
+        path: 'src/App.test.jsx',
+        content: `import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import App from './App.jsx';
+
+// 예시 테스트: 골격이 빌드·테스트되는지 확인한다.
+test('제목을 보여 준다', () => {
+  render(<App />);
+  expect(screen.getByRole('heading', { name: '${o.displayName || o.projectName}' })).toBeTruthy();
+});
+`,
+      },
+    ],
+    profile: { ciImage: `node:${o.node}` },
+    postSteps: [],
+    notes: [],
+  };
+}
+
+function vue(o, app) {
+  return {
+    files: [
+      {
+        path: 'package.json',
+        content: json({
+          name: `${o.projectName}-${app.name}`,
+          private: true,
+          version: '0.0.1',
+          type: 'module',
+          scripts: { dev: 'vite', build: 'vite build', preview: 'vite preview', test: 'vitest run' },
+          dependencies: { vue: `^${app.vue}.0` },
+          devDependencies: { '@vitejs/plugin-vue': '^5.2.0', '@vue/test-utils': '^2.4.6', ...VITE_DEV },
+          engines: { node: `>=${o.node}` },
+        }),
+      },
+      { path: 'index.html', content: indexHtml(o.displayName || o.projectName, '/src/main.js') },
+      {
+        path: 'vite.config.js',
+        content: `import { defineConfig } from 'vite';
+import vue from '@vitejs/plugin-vue';
+
+export default defineConfig({
+  plugins: [vue()],
+  test: { environment: 'jsdom' },
+});
+`,
+      },
+      {
+        path: 'src/main.js',
+        content: `import { createApp } from 'vue';
+import App from './App.vue';
+
+createApp(App).mount('#app');
+`,
+      },
+      {
+        path: 'src/App.vue',
+        content: `<!-- 예시 화면. 첫 화면을 만들면 바꾼다. -->
+<template>
+  <h1>${o.displayName || o.projectName}</h1>
+</template>
+`,
+      },
+      {
+        path: 'src/App.test.js',
+        content: `import { mount } from '@vue/test-utils';
+import { expect, test } from 'vitest';
+import App from './App.vue';
+
+// 예시 테스트: 골격이 빌드·테스트되는지 확인한다.
+test('제목을 보여 준다', () => {
+  const wrapper = mount(App);
+  expect(wrapper.get('h1').text()).toBe('${o.displayName || o.projectName}');
+});
+`,
+      },
+    ],
+    profile: { ciImage: `node:${o.node}` },
+    postSteps: [],
+    notes: [],
+  };
+}
+
+// ---------- 프런트: Angular (공식 생성기 안내) ----------
+
+function angular(o, app) {
+  return {
+    files: [
+      {
+        path: 'README.md',
+        content: `# ${app.name} (Angular)
+
+Angular 골격은 공식 생성기(\`ng new\`)로 만든다(직접 만든 골격은 버전마다 설정이 달라 깨지기 쉽다). 이 폴더에서:
+
+\`\`\`bash
+npx @angular/cli@${app.angular} new ${app.name} --directory . --skip-git --style css --ssr false
+npx ng test --watch=false --browsers=ChromeHeadless
+\`\`\`
+
+만든 뒤 이 README 는 지워도 된다. 테스트·빌드 명령은 루트 tdd.config.json 의 \`${app.name}\` 프로필에 있다.
+`,
+      },
+    ],
+    profile: { ciImage: `node:${o.node}` },
+    postSteps: [],
+    notes: [`Angular(${app.name})는 골격 대신 공식 생성기 안내만 만든다. \`frontend/${app.name}/README.md\`대로 만들기 전까지 CI 의 ${app.name} 작업은 실패한다.`],
+  };
+}
+
+// ---------- 프런트: Flutter ----------
+
+function flutter(o, app) {
+  const pkg = snake(`${o.projectName}_${app.name}`);
+  return {
+    files: [
+      {
+        path: 'pubspec.yaml',
+        content: `name: ${pkg}
+description: ${o.displayName || o.projectName} ${app.name}
+publish_to: none
+version: 0.0.1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+`,
+      },
+      {
+        path: 'lib/main.dart',
+        content: `import 'package:flutter/material.dart';
+
+void main() => runApp(const App());
+
+// 예시 화면. 첫 화면을 만들면 바꾼다.
+class App extends StatelessWidget {
+  const App({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(
+      home: Scaffold(body: Center(child: Text('${o.displayName || o.projectName}'))),
+    );
+  }
+}
+`,
+      },
+      {
+        path: 'test/app_test.dart',
+        content: `import 'package:flutter_test/flutter_test.dart';
+import 'package:${pkg}/main.dart';
+
+// 예시 테스트: 골격이 빌드·테스트되는지 확인한다.
+void main() {
+  testWidgets('제목을 보여 준다', (tester) async {
+    await tester.pumpWidget(const App());
+    expect(find.text('${o.displayName || o.projectName}'), findsOneWidget);
+  });
+}
+`,
+      },
+    ],
+    profile: {},
+    postSteps: [],
+    notes: [],
+  };
+}
+
+module.exports = {
+  backend: { 'spring-gradle': springGradle, 'spring-maven': springMaven, aspnet, fastapi },
+  frontend: { react, vue, angular, flutter },
+  pascal,
+};

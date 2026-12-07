@@ -1,4 +1,314 @@
-// 스텁: 새 프로젝트 생성기
+// 새 프로젝트 생성기: 화면에서 고른 값 → 만들 파일 목록(디스크에 쓰지 않는다, 쓰기는 write.cjs).
+// 표준 파일(CLAUDE.md·project-docs·tdd.config.json·tools/tdd·CI·MR 템플릿) + 언어별 최소 골격.
 'use strict';
-const todo = () => { throw new Error('구현 전'); };
-module.exports = { catalog: { backends: [], frontends: [], dbs: [] }, validate: todo, generate: todo };
+const fs = require('fs');
+const path = require('path');
+const skeletons = require('./skeletons.cjs');
+const { generate: generateCi } = require('../gen-gitlab-ci.cjs');
+
+const PLUGIN = path.join(__dirname, '..', '..');
+const read = (p) => fs.readFileSync(path.join(PLUGIN, p), 'utf8');
+
+/**
+ * 화면의 선택지. verified: 이 표준에서 실제로 골격을 빌드·테스트해 본 스택인지.
+ * 버전은 첫 항목이 기본값이다. 새 버전은 골격을 빌드해 본 뒤 추가한다.
+ */
+const catalog = {
+  backends: [
+    { id: 'none', label: '없음' },
+    {
+      id: 'spring-gradle',
+      label: 'Java · Spring Boot (Gradle)',
+      preset: 'java-gradle',
+      versions: { java: ['21', '25', '17'], boot: ['4.2.0'] },
+      gradle: '9.9.2',
+      apiDoc: 'springdoc-openapi (Swagger UI)',
+      verified: true,
+    },
+    {
+      id: 'spring-maven',
+      label: 'Java · Spring Boot (Maven)',
+      preset: 'java-maven',
+      versions: { java: ['21', '25', '17'], boot: ['4.2.0'] },
+      apiDoc: 'springdoc-openapi (Swagger UI)',
+      verified: true,
+    },
+    {
+      id: 'aspnet',
+      label: 'C# · ASP.NET Core (.NET)',
+      preset: 'dotnet',
+      versions: { dotnet: ['8', '9', '10'] },
+      apiDoc: 'ASP.NET Core OpenAPI (Microsoft.AspNetCore.OpenApi)',
+      verified: false,
+    },
+    {
+      id: 'fastapi',
+      label: 'Python · FastAPI',
+      preset: 'python-pytest',
+      versions: { python: ['3.12', '3.13'] },
+      apiDoc: 'FastAPI 기본 OpenAPI (/docs)',
+      verified: false,
+    },
+  ],
+  frontends: [
+    { id: 'react', label: 'React (Vite + Vitest)', preset: 'js-vitest', versions: { react: ['18.3.1', '19'] }, verified: true },
+    { id: 'vue', label: 'Vue 3 (Vite + Vitest)', preset: 'js-vitest', versions: { vue: ['3.5'] }, verified: true },
+    { id: 'angular', label: 'Angular (공식 생성기 안내)', preset: 'angular', versions: { angular: ['latest'] }, verified: false },
+    { id: 'flutter', label: 'Flutter (Dart)', preset: 'flutter', versions: { flutter: ['stable'] }, verified: false },
+  ],
+  node: ['26', '24', '22'],
+  dbs: [
+    { id: 'none', label: '없음' },
+    { id: 'postgresql', label: 'PostgreSQL' },
+    { id: 'mysql', label: 'MySQL' },
+    { id: 'mariadb', label: 'MariaDB' },
+    { id: 'oracle', label: 'Oracle' },
+    { id: 'sqlserver', label: 'SQL Server' },
+  ],
+};
+
+const byId = (list, id) => list.find((x) => x.id === id);
+const NAME_RE = /^[a-z][a-z0-9-]{1,48}[a-z0-9]$/;
+const APP_RE = /^[a-z][a-z0-9-]{0,30}$/;
+const PKG_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
+
+/** 기본값을 채운 입력 */
+function normalize(input) {
+  const o = { defaultBranch: 'main', docs: [], db: 'none', node: catalog.node[0], ...input };
+  o.backend = { stack: 'none', ...(input.backend || {}) };
+  const be = byId(catalog.backends, o.backend.stack);
+  if (be && be.versions) {
+    for (const [k, list] of Object.entries(be.versions)) o.backend[k] = o.backend[k] || list[0];
+  }
+  if (be && be.gradle) o.backend.gradle = be.gradle;
+  if (!o.backend.dir) o.backend.dir = 'backend';
+  if (!o.backend.basePackage && o.projectName) o.backend.basePackage = `com.example.${String(o.projectName).replace(/[^a-z0-9]/g, '')}`;
+  o.frontends = (input.frontends || []).map((f) => {
+    const fe = byId(catalog.frontends, f.stack);
+    const app = { ...f };
+    if (fe) for (const [k, list] of Object.entries(fe.versions)) app[k] = app[k] || list[0];
+    if (!app.dir) app.dir = `frontend/${app.name}`;
+    return app;
+  });
+  o.docs = (o.docs || []).filter((d) => d && String(d.name || '').trim());
+  return o;
+}
+
+/** 입력 검증. 오류 메시지 배열(없으면 빈 배열). */
+function validate(input) {
+  const o = normalize(input);
+  const errors = [];
+  if (!NAME_RE.test(o.projectName || '')) errors.push('프로젝트 이름은 영문 소문자로 시작하는 3~50자 소문자·숫자·하이픈이어야 합니다(예: order-portal).');
+  if (!/^[A-Za-z0-9._/-]+$/.test(o.defaultBranch)) errors.push('기본 브랜치 이름이 올바르지 않습니다.');
+  if (!byId(catalog.backends, o.backend.stack)) errors.push(`알 수 없는 백엔드: ${o.backend.stack}`);
+  if (!byId(catalog.dbs, o.db)) errors.push(`알 수 없는 DB: ${o.db}`);
+  if (o.backend.stack === 'none' && o.frontends.length === 0) errors.push('백엔드나 프런트 앱을 하나 이상 고르세요.');
+  if (o.backend.stack.startsWith('spring') && !PKG_RE.test(o.backend.basePackage || '')) {
+    errors.push('자바 패키지는 소문자 점 표기여야 합니다(예: com.example.order).');
+  }
+  const be = byId(catalog.backends, o.backend.stack);
+  if (be && be.versions) {
+    for (const [k, list] of Object.entries(be.versions)) {
+      if (!list.includes(String(o.backend[k]))) errors.push(`${be.label} 의 ${k} 버전은 ${list.join(', ')} 중 하나여야 합니다.`);
+    }
+  }
+  if (!catalog.node.includes(String(o.node))) errors.push(`Node 버전은 ${catalog.node.join(', ')} 중 하나여야 합니다.`);
+  const names = new Set(o.backend.stack !== 'none' ? ['backend'] : []);
+  const dirs = new Set(o.backend.stack !== 'none' ? [o.backend.dir] : []);
+  for (const f of o.frontends) {
+    const fe = byId(catalog.frontends, f.stack);
+    if (!fe) errors.push(`알 수 없는 프런트: ${f.stack}`);
+    if (!APP_RE.test(f.name || '')) errors.push(`프런트 앱 이름 "${f.name || ''}"은 영문 소문자로 시작하는 소문자·숫자·하이픈이어야 합니다.`);
+    if (names.has(f.name)) errors.push(`앱 이름 ${f.name} 이 중복됩니다.`);
+    else if (dirs.has(f.dir)) errors.push(`폴더 ${f.dir} 가 중복됩니다.`);
+    names.add(f.name);
+    dirs.add(f.dir);
+    if (fe) {
+      for (const [k, list] of Object.entries(fe.versions)) {
+        if (!list.includes(String(f[k]))) errors.push(`${fe.label} 의 ${k} 버전은 ${list.join(', ')} 중 하나여야 합니다.`);
+      }
+    }
+  }
+  for (const d of [...dirs]) {
+    if (!/^[a-z0-9][a-z0-9/_-]*$/.test(d) || d.includes('..')) errors.push(`폴더 이름이 올바르지 않습니다: ${d}`);
+  }
+  return errors;
+}
+
+const GLOB_KEYS = ['main', 'test', 'classRoots', 'redInclude', 'redExclude'];
+
+/** 프리셋을 프로필 폴더 기준으로 바꾼 tdd.config 프로필 */
+function profileFrom(presetName, name, dir, overrides) {
+  const p = JSON.parse(read(`profiles/${presetName}.json`));
+  const pre = (g) => `${dir}/${g}`;
+  const out = { name, preset: presetName, dir };
+  for (const k of GLOB_KEYS) if (p[k]) out[k] = p[k].map(pre);
+  for (const k of ['testCommand', 'buildCommand', 'compile', 'red']) if (p[k]) out[k] = p[k];
+  for (const [k, v] of Object.entries(overrides || {})) out[k] = GLOB_KEYS.includes(k) ? v.map(pre) : v;
+  return out;
+}
+
+function stackLines(o) {
+  const lines = [];
+  const b = o.backend;
+  if (b.stack === 'spring-gradle') lines.push(`- 백엔드(\`${b.dir}\`): Java ${b.java} · Spring Boot ${b.boot} · Gradle ${b.gradle} · JUnit`);
+  if (b.stack === 'spring-maven') lines.push(`- 백엔드(\`${b.dir}\`): Java ${b.java} · Spring Boot ${b.boot} · Maven · JUnit`);
+  if (b.stack.startsWith('spring')) lines.push(`- 자바 기본 패키지: \`${b.basePackage}\``);
+  if (b.stack === 'aspnet') lines.push(`- 백엔드(\`${b.dir}\`): C# · ASP.NET Core (.NET ${b.dotnet}) · xUnit`);
+  if (b.stack === 'fastapi') lines.push(`- 백엔드(\`${b.dir}\`): Python ${b.python} · FastAPI · pytest`);
+  for (const f of o.frontends) {
+    if (f.stack === 'react') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): React ${f.react} · Vite 6 · Vitest · Testing Library (Node ${o.node})`);
+    if (f.stack === 'vue') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Vue ${f.vue} · Vite 6 · Vitest · Vue Test Utils (Node ${o.node})`);
+    if (f.stack === 'angular') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Angular (${f.angular}) · Karma/Jasmine (Node ${o.node})`);
+    if (f.stack === 'flutter') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Flutter (${f.flutter}) · flutter_test`);
+  }
+  const db = byId(catalog.dbs, o.db);
+  lines.push(o.db === 'none' ? '- DB: 없음' : `- DB: ${db.label} (접속 정보는 환경변수로 주고 저장소에 넣지 않는다)`);
+  return lines;
+}
+
+function today() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return { compact: `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`, iso: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` };
+}
+
+function generate(input) {
+  const errors = validate(input);
+  if (errors.length) throw new Error(errors.join('\n'));
+  const o = normalize(input);
+  const files = [];
+  const add = (p, content) => files.push({ path: p, content });
+  const postSteps = [];
+  const notes = [];
+  const profiles = [];
+
+  // 1. 언어별 골격과 프로필
+  const parts = [];
+  const be = byId(catalog.backends, o.backend.stack);
+  if (o.backend.stack !== 'none') {
+    const sk = skeletons.backend[o.backend.stack]({ ...o.backend, projectName: o.projectName, displayName: o.displayName });
+    parts.push({ dir: o.backend.dir, sk });
+    profiles.push(profileFrom(be.preset, 'backend', o.backend.dir, sk.profile));
+    if (!be.verified) notes.push(`${be.label} 골격은 이 표준에서 실제 빌드·테스트를 확인하지 않았다. 처음 빌드할 때 오류가 나면 표준 담당에게 알려 주세요.`);
+  }
+  for (const f of o.frontends) {
+    const fe = byId(catalog.frontends, f.stack);
+    const sk = skeletons.frontend[f.stack](o, f);
+    parts.push({ dir: f.dir, sk });
+    profiles.push(profileFrom(fe.preset, f.name, f.dir, sk.profile));
+    if (!fe.verified && f.stack !== 'angular') notes.push(`${fe.label}(${f.name}) 골격은 이 표준에서 실제 빌드·테스트를 확인하지 않았다.`);
+  }
+  for (const { dir, sk } of parts) {
+    for (const fl of sk.files) add(`${dir}/${fl.path}`, fl.content);
+    for (const s of sk.postSteps) postSteps.push({ ...s, dir });
+    notes.push(...sk.notes);
+  }
+  const config = { profiles };
+  add('tdd.config.json', JSON.stringify(config, null, 2) + '\n');
+
+  // 2. tools/tdd (CI·팀원이 플러그인 없이 쓰는 스크립트 복사본)
+  const version = JSON.parse(read('.claude-plugin/plugin.json')).version;
+  add('tools/tdd/check-test-isolation.cjs', read('scripts/check-test-isolation.cjs'));
+  add('tools/tdd/list-docs.cjs', read('scripts/list-docs.cjs'));
+  add('tools/tdd/lib/tdd-config.cjs', read('scripts/lib/tdd-config.cjs'));
+  add(
+    'tools/tdd/README.md',
+    `# tools/tdd\n\nteam-tdd 플러그인(버전 ${version})이 관리하는 스크립트 복사본이다. 직접 고치지 말고 Claude Code 에서 \`/team-tdd:init-project\`(갱신 모드)로 다시 받는다.\n\n- \`check-test-isolation.cjs\` 테스트 격리 검사\n- \`list-docs.cjs\` 결정·미결 목록\n`,
+  );
+
+  // 3. CLAUDE.md
+  const profileTable = [
+    '| 프로필 | 폴더 | 테스트 | 빌드(CI) |',
+    '|---|---|---|---|',
+    ...profiles.map((p) => `| ${p.name} | \`${p.dir}\` | \`${p.testCommand}\` | \`${p.buildCommand}\` |`),
+  ].join('\n');
+  const docPriority = ['1. 결정사항 (`project-docs/decisions/`)', ...o.docs.map((d, i) => `${i + 2}. ${d.name}${d.purpose ? ` — ${d.purpose}` : ''}`)];
+  if (!o.docs.length) docPriority.push('2. (기준 문서를 정하면 여기에 순서대로 적는다)');
+  const fill = {
+    PROJECT_NAME: o.displayName || o.projectName,
+    OVERVIEW: [o.overview || '(개요를 적는다)', '', `- 저장소 폴더: \`${o.projectName}\``].join('\n'),
+    PROFILE_TABLE: profileTable,
+    DEFAULT_BRANCH: o.defaultBranch,
+    DOC_PRIORITY: docPriority.join('\n'),
+    BRANCH_RULE: o.branchRule || '`feature/<기능ID>-<username>-<YYMMDD>`, 버그는 `fix/`, 문서·설정은 `docs/`·`chore/` + 짧은 영문',
+    ID_RULE: o.idRule || '없음',
+    STACK: stackLines(o).join('\n'),
+    API_DOC_TOOL: be && be.apiDoc ? be.apiDoc : '해당 없음(백엔드 없음)',
+  };
+  add('CLAUDE.md', read('templates/CLAUDE.md').replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => (k in fill ? fill[k] : m)));
+
+  // 4. project-docs, MR 템플릿, .claude
+  for (const p of ['decisions/README.md', 'decisions/_template.md', 'open-issues/README.md', 'open-issues/_template.md', 'guide/tdd.md', 'guide/dev-workflow.md', 'guide/team-setup.md']) {
+    add(`project-docs/${p}`, read(`templates/project-docs/${p}`));
+  }
+  add('.gitlab/merge_request_templates/Default.md', read('templates/gitlab/merge_request_templates/Default.md'));
+  add('.claude/rules/_example.md', read('templates/claude/rules-example.md'));
+  if (o.marketplaceUrl) add('.claude/settings.json', read('templates/claude/settings.json').replace('{{MARKETPLACE_URL}}', o.marketplaceUrl));
+
+  // 5. 결정 기록(이 프로젝트를 만든 선택)
+  const d = today();
+  add(
+    `project-docs/decisions/${d.compact}-dev-process-team-tdd.md`,
+    `---
+title: team-tdd 표준으로 프로젝트를 만든다 — 구성·스택·협업 규칙
+date: ${d.iso}
+area: dev-process
+ids: []
+status: 확정
+replaces: []
+resolves: []
+---
+
+## 결정
+
+프로젝트 생성 화면에서 고른 값이다.
+
+${stackLines(o).join('\n')}
+- 기본 브랜치: \`${o.defaultBranch}\`
+- 브랜치 이름: ${fill.BRANCH_RULE}
+- 식별자: ${fill.ID_RULE}
+- 기준 문서 우선순위: ${docPriority.map((l) => l.replace(/^\d+\. /, '')).join(' → ')}
+- 개발 방식: team-tdd 표준(TDD, 스텁 → 테스트 → 구현 커밋, 역할 세션, 테스트 격리 검사). 프로필은 \`tdd.config.json\`.
+
+## 이유
+
+새 프로젝트를 팀 공통 표준(team-tdd ${version})으로 시작하기 위해.
+
+## 영향
+
+CLAUDE.md, tdd.config.json, .gitlab-ci.yml, project-docs, tools/tdd 를 만들었다.
+
+## 관련
+
+없음
+`,
+  );
+
+  // 6. CI, 저장소 기본 파일
+  add('.gitlab-ci.yml', generateCi(config));
+  add(
+    '.gitignore',
+    ['# 개인 파일', 'local/', '.env', '.env.*', '', '# 빌드 산출물·의존성', 'build/', '.gradle/', '.gradle-home/', 'target/', '.m2/', 'bin/', 'obj/', '.nuget/', 'node_modules/', 'dist/', '.npm/', '__pycache__/', '.venv/', '.pytest_cache/', '.pip-cache/', '.dart_tool/', '.pub-cache/', '.junit/', '', '# IDE', '.idea/', '.vscode/', '*.iml', ''].join('\n'),
+  );
+  add('.gitattributes', '* text=auto eol=lf\n*.bat text eol=crlf\n*.cmd text eol=crlf\n*.ps1 text eol=crlf\n*.sln text eol=crlf\n*.jar binary\n');
+  add(
+    'README.md',
+    `# ${o.displayName || o.projectName}
+
+${o.overview || ''}
+
+## 구성
+${profileTable}
+
+## 시작하기
+1. 팀원 설정: [project-docs/guide/team-setup.md](project-docs/guide/team-setup.md) (team-tdd 플러그인, glab)
+2. 개발 방식: [project-docs/guide/dev-workflow.md](project-docs/guide/dev-workflow.md) — 스텁 → 테스트 → 구현, 역할 세션
+3. 규칙: [CLAUDE.md](CLAUDE.md)
+`,
+  );
+
+  return { files, config, postSteps, notes, options: o };
+}
+
+module.exports = { catalog, validate, generate, normalize };
