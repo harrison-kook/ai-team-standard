@@ -1,19 +1,38 @@
 {
   "preset": "dotnet",
   "description": ".NET (C#, ASP.NET Core 등), xUnit/NUnit/MSTest",
-  "detect": ["*.sln", "*.slnx", "**/*.csproj"],
-  "main": ["src/**"],
-  "test": ["tests/**", "test/**", "**/*.Tests/**", "**/*.Test/**", "**/*.UnitTests/**"],
+  "detect": [
+    "*.sln",
+    "*.slnx",
+    "**/*.csproj"
+  ],
+  "main": [
+    "src/**"
+  ],
+  "test": [
+    "tests/**",
+    "test/**",
+    "**/*.Tests/**",
+    "**/*.Test/**",
+    "**/*.UnitTests/**"
+  ],
   "testCommand": "dotnet test",
   "buildCommand": "dotnet build",
   "compile": "dotnet build -nologo -v q",
   "red": "dotnet test --no-build -nologo --filter \"{join:|:FullyQualifiedName~{name}}\"",
-  "redInclude": ["**/*Tests.cs", "**/*Test.cs"],
+  "redInclude": [
+    "**/*Tests.cs",
+    "**/*Test.cs"
+  ],
   "ci": {
     "image": "mcr.microsoft.com/dotnet/sdk:8.0",
-    "variables": { "NUGET_PACKAGES": "$CI_PROJECT_DIR/.nuget/packages" },
-    "cacheKeyFiles": ["**/*.csproj"],
-    "cachePaths": [".nuget/packages/"],
+    "variables": {
+      "NUGET_PACKAGES": "$CI_PROJECT_DIR/.nuget/packages"
+    },
+    "cacheKeyFiles": [],
+    "cachePaths": [
+      ".nuget/packages/"
+    ],
     "junitReports": ""
   }
 }

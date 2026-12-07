@@ -2,7 +2,7 @@
 // 테스트 격리 검사: 구현 커밋이 테스트를 바꾸지 않았는지, 구현 전 테스트가 Red(실패)였는지 확인한다.
 // 언어와 무관하다. 무엇이 테스트·구현인지, Red 를 어떻게 확인하는지는 프로젝트 루트의 tdd.config.json 이 정한다.
 //
-// 사용법: node tools/tdd/check-test-isolation.cjs origin/main
+// 사용법: node tools/tdd/check-test-isolation.cjs origin/main [--profile <이름>]
 //   - 작업 변경은 먼저 커밋한다(Red 확인 때 커밋을 checkout 한다).
 //   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경)
 'use strict';
@@ -37,9 +37,13 @@ function run(command, cwd) {
 }
 
 function main() {
-  const base = process.argv[2];
-  if (!base) {
-    console.error('사용법: node check-test-isolation.cjs <기준 브랜치>  (예: origin/main)');
+  const args = process.argv.slice(2);
+  const pi = args.indexOf('--profile');
+  const onlyProfile = pi >= 0 ? args[pi + 1] : undefined;
+  if (pi >= 0) args.splice(pi, 2);
+  const base = args[0];
+  if (!base || (pi >= 0 && !onlyProfile)) {
+    console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>]  (예: origin/main)');
     return 2;
   }
   const root = git('rev-parse', '--show-toplevel');
@@ -52,6 +56,10 @@ function main() {
   }
   if (!config) {
     console.error(`ERROR: ${CONFIG_FILE} 이 없습니다. Claude Code 에서 /team-tdd:init-project 로 만드세요.`);
+    return 2;
+  }
+  if (onlyProfile && !config.profiles.some((p) => p.name === onlyProfile)) {
+    console.error(`ERROR: ${CONFIG_FILE} 에 "${onlyProfile}" 프로필이 없습니다 (있는 것: ${config.profiles.map((p) => p.name).join(', ')})`);
     return 2;
   }
   if (git('status', '--porcelain', '--untracked-files=no')) {
@@ -89,7 +97,8 @@ function main() {
   if (redCommit) {
     const mergeBase = git('merge-base', base, redCommit);
     const changed = lines(git('diff', '--name-only', '--diff-filter=AM', mergeBase, redCommit));
-    const targets = redTargets(changed, config);
+    // --profile 이면 그 프로필만 Red 확인한다(CI 에서 언어별 이미지로 나눠 돌릴 때). 커밋 규칙 검사는 항상 전체.
+    const targets = redTargets(changed, config).filter((t) => !onlyProfile || t.profile.name === onlyProfile);
     if (targets.length) {
       let original;
       try {
