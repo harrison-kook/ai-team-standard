@@ -150,6 +150,29 @@ test('tdd.config.json 이 없으면 알려 주고 실패한다', () => {
   assert.match(r.out, /tdd\.config\.json/);
 });
 
+test('--profile 을 주면 그 프로필만 Red 확인한다(CI 에서 언어별 이미지로 나눠 돌릴 때)', () => {
+  const dir = makeRepo();
+  // 두 번째 프로필: Red 명령이 항상 통과 → 확인하면 FAIL 이 나야 한다
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'tdd.config.json'), 'utf8'));
+  cfg.profiles.push({ name: 'q', main: ['lib/**'], test: ['spec/**'], red: 'node -e "process.exit(0)"' });
+  commit(dir, 'chore: 프로필 추가', { 'tdd.config.json': JSON.stringify(cfg) });
+  commit(dir, 'test: 두 프로필 테스트', { 'tests/a.txt': 'expect:hello', 'spec/b.txt': 'x' });
+  commit(dir, 'feat: 구현', { 'src/a.txt': 'hello', 'lib/b.txt': 'x' });
+
+  const all = run(dir);
+  assert.equal(all.code, 1, all.out);
+  assert.match(all.out, /\[q\] 새 테스트가 구현 전에도 모두 통과/);
+
+  const onlyP = run(dir, '--profile', 'p');
+  assert.equal(onlyP.code, 0, onlyP.out);
+  assert.match(onlyP.out, /\[p\] Red 확인/);
+  assert.doesNotMatch(onlyP.out, /\[q\]/);
+
+  const unknown = run(dir, '--profile', 'zzz');
+  assert.equal(unknown.code, 2, unknown.out);
+  assert.match(unknown.out, /zzz/);
+});
+
 test('기준 브랜치를 주지 않으면 사용법을 알려 준다', () => {
   const dir = makeRepo();
   const r = spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: 'utf8' });
