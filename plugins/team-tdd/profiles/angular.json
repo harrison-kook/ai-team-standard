@@ -1,0 +1,20 @@
+{
+  "preset": "angular",
+  "description": "Angular (TypeScript), Karma/Jasmine 또는 Jest",
+  "detect": ["angular.json"],
+  "main": ["src/**"],
+  "test": ["**/*.spec.ts"],
+  "testCommand": "npx ng test --watch=false --browsers=ChromeHeadless",
+  "buildCommand": "npx ng build",
+  "red": "npx ng test --watch=false --browsers=ChromeHeadless {each:--include={file}}",
+  "redInclude": ["**/*.spec.ts"],
+  "ci": {
+    "image": "node:22",
+    "variables": { "npm_config_cache": "$CI_PROJECT_DIR/.npm", "CHROME_BIN": "/usr/bin/chromium" },
+    "setup": ["apt-get update -qq && apt-get install -y -qq chromium > /dev/null", "npm ci --no-audit --no-fund"],
+    "cacheKeyFiles": ["package-lock.json"],
+    "cachePaths": [".npm/"],
+    "junitReports": ""
+  },
+  "notes": "Jest 로 바꾼 Angular 프로젝트는 js-jest 프리셋을 쓴다."
+}

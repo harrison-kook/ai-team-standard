@@ -1,0 +1,20 @@
+{
+  "preset": "python-pytest",
+  "description": "Python (FastAPI·Django·Flask 등), pytest",
+  "detect": ["pyproject.toml", "requirements.txt", "setup.cfg"],
+  "main": ["src/**/*.py", "app/**/*.py"],
+  "test": ["tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"],
+  "testCommand": "python -m pytest -q",
+  "buildCommand": "python -m pytest -q",
+  "red": "python -m pytest -q {each:{file}}",
+  "redInclude": ["**/test_*.py", "**/*_test.py"],
+  "ci": {
+    "image": "python:3.12",
+    "variables": { "PIP_CACHE_DIR": "$CI_PROJECT_DIR/.pip-cache" },
+    "setup": ["pip install -r requirements.txt"],
+    "cacheKeyFiles": ["requirements.txt"],
+    "cachePaths": [".pip-cache/"],
+    "junitReports": ""
+  },
+  "notes": "main 은 실제 패키지 폴더로 바꾼다(예: myapp/**/*.py). Django 는 manage.py test 대신 pytest-django 를 권한다."
+}

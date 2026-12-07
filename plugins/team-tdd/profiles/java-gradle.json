@@ -1,0 +1,20 @@
+{
+  "preset": "java-gradle",
+  "description": "Java + Gradle (Spring Boot 등), JUnit",
+  "detect": ["build.gradle", "build.gradle.kts", "gradlew"],
+  "main": ["src/main/**"],
+  "test": ["src/test/**"],
+  "testCommand": "./gradlew test",
+  "buildCommand": "./gradlew build",
+  "compile": "./gradlew compileTestJava -q",
+  "red": "./gradlew test -q {each:--tests {class}}",
+  "classRoots": ["src/test/java/"],
+  "redInclude": ["**/*Test.java", "**/*Tests.java"],
+  "ci": {
+    "image": "eclipse-temurin:21-jdk",
+    "variables": { "GRADLE_USER_HOME": "$CI_PROJECT_DIR/.gradle-home", "GRADLE_OPTS": "-Dorg.gradle.daemon=false" },
+    "cacheKeyFiles": ["build.gradle", "gradle/wrapper/gradle-wrapper.properties"],
+    "cachePaths": [".gradle-home/caches/", ".gradle-home/wrapper/"],
+    "junitReports": "build/test-results/test/TEST-*.xml"
+  }
+}

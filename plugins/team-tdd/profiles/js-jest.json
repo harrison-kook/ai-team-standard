@@ -1,0 +1,19 @@
+{
+  "preset": "js-jest",
+  "description": "JavaScript/TypeScript + Jest(Next.js·React Native·Node 서버 등)",
+  "detect": ["jest.config.*"],
+  "main": ["src/**", "app/**", "pages/**", "components/**"],
+  "test": ["**/*.test.{js,jsx,ts,tsx}", "**/*.spec.{js,jsx,ts,tsx}", "**/__tests__/**", "tests/**"],
+  "testCommand": "npm test",
+  "buildCommand": "npm run build",
+  "red": "npx jest {each:{file}}",
+  "redInclude": ["**/*.test.*", "**/*.spec.*"],
+  "ci": {
+    "image": "node:22",
+    "variables": { "npm_config_cache": "$CI_PROJECT_DIR/.npm" },
+    "setup": ["npm ci --no-audit --no-fund"],
+    "cacheKeyFiles": ["package-lock.json"],
+    "cachePaths": [".npm/"],
+    "junitReports": ""
+  }
+}

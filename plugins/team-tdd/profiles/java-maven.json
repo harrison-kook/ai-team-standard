@@ -1,0 +1,20 @@
+{
+  "preset": "java-maven",
+  "description": "Java + Maven (Spring Boot 등), JUnit",
+  "detect": ["pom.xml"],
+  "main": ["src/main/**"],
+  "test": ["src/test/**"],
+  "testCommand": "./mvnw -q test",
+  "buildCommand": "./mvnw -q verify",
+  "compile": "./mvnw -q test-compile",
+  "red": "./mvnw -q test -Dsurefire.failIfNoSpecifiedTests=false -Dtest={join:,:{name}}",
+  "classRoots": ["src/test/java/"],
+  "redInclude": ["**/*Test.java", "**/*Tests.java"],
+  "ci": {
+    "image": "eclipse-temurin:21-jdk",
+    "variables": { "MAVEN_OPTS": "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository" },
+    "cacheKeyFiles": ["pom.xml"],
+    "cachePaths": [".m2/repository/"],
+    "junitReports": "target/surefire-reports/TEST-*.xml"
+  }
+}

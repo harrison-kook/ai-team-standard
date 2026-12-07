@@ -1,0 +1,19 @@
+{
+  "preset": "flutter",
+  "description": "Flutter/Dart (모바일·웹 프런트), flutter_test",
+  "detect": ["pubspec.yaml"],
+  "main": ["lib/**"],
+  "test": ["test/**", "integration_test/**"],
+  "testCommand": "flutter test",
+  "buildCommand": "flutter analyze && flutter test",
+  "red": "flutter test {each:{file}}",
+  "redInclude": ["test/**/*_test.dart"],
+  "ci": {
+    "image": "ghcr.io/cirruslabs/flutter:stable",
+    "variables": { "PUB_CACHE": "$CI_PROJECT_DIR/.pub-cache" },
+    "setup": ["flutter pub get"],
+    "cacheKeyFiles": ["pubspec.lock"],
+    "cachePaths": [".pub-cache/"],
+    "junitReports": ""
+  }
+}

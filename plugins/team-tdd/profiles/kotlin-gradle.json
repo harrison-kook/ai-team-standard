@@ -1,0 +1,20 @@
+{
+  "preset": "kotlin-gradle",
+  "description": "Kotlin + Gradle (Spring Boot·Ktor 등), JUnit/Kotest",
+  "detect": ["build.gradle.kts"],
+  "main": ["src/main/**"],
+  "test": ["src/test/**"],
+  "testCommand": "./gradlew test",
+  "buildCommand": "./gradlew build",
+  "compile": "./gradlew compileTestKotlin -q",
+  "red": "./gradlew test -q {each:--tests {class}}",
+  "classRoots": ["src/test/kotlin/", "src/test/java/"],
+  "redInclude": ["**/*Test.kt", "**/*Tests.kt", "**/*Test.java"],
+  "ci": {
+    "image": "eclipse-temurin:21-jdk",
+    "variables": { "GRADLE_USER_HOME": "$CI_PROJECT_DIR/.gradle-home", "GRADLE_OPTS": "-Dorg.gradle.daemon=false" },
+    "cacheKeyFiles": ["build.gradle.kts", "gradle/wrapper/gradle-wrapper.properties"],
+    "cachePaths": [".gradle-home/caches/", ".gradle-home/wrapper/"],
+    "junitReports": "build/test-results/test/TEST-*.xml"
+  }
+}
