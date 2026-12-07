@@ -1,0 +1,158 @@
+// 테스트 격리 검사 스크립트 통합 테스트: 임시 git 저장소에서 커밋 흐름을 만들어 실행한다.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+
+const SCRIPT = path.resolve(__dirname, '../plugins/team-tdd/scripts/check-test-isolation.cjs');
+
+// 가짜 테스트 러너: tests/<x>.txt 에 "expect:<값>"을 쓰면 src/<x>.txt 내용이 <값>이어야 통과한다.
+const RUNNER = `
+const fs = require('fs');
+let ok = true;
+for (const f of process.argv.slice(2)) {
+  const want = fs.readFileSync(f, 'utf8').trim().replace(/^expect:/, '');
+  const src = f.replace(/^tests\\//, 'src/');
+  const got = fs.existsSync(src) ? fs.readFileSync(src, 'utf8').trim() : null;
+  if (got !== want) { console.log('FAIL ' + f); ok = false; }
+}
+process.exit(ok ? 0 : 1);
+`;
+
+function git(cwd, ...args) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+}
+
+function write(cwd, file, content) {
+  fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+  fs.writeFileSync(path.join(cwd, file), content);
+}
+
+function commit(cwd, message, files) {
+  for (const [f, c] of Object.entries(files)) write(cwd, f, c);
+  git(cwd, 'add', '-A');
+  git(cwd, 'commit', '-q', '-m', message);
+}
+
+/** main 브랜치에 설정만 둔 저장소를 만들고 feature 브랜치로 옮긴다. */
+function makeRepo(profileOverrides = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-iso-'));
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'user.name', 't');
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'core.autocrlf', 'false');
+  const profile = {
+    name: 'p',
+    main: ['src/**'],
+    test: ['tests/**'],
+    red: 'node runner.cjs {each:{file}}',
+    ...profileOverrides,
+  };
+  commit(dir, 'chore: 초기 설정', {
+    'tdd.config.json': JSON.stringify({ profiles: [profile] }, null, 2),
+    'runner.cjs': RUNNER,
+    'README.md': 'x',
+  });
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  return dir;
+}
+
+function run(dir, ...args) {
+  const r = spawnSync(process.execPath, [SCRIPT, 'main', ...args], { cwd: dir, encoding: 'utf8' });
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+}
+
+test('스텁 → 테스트(Red) → 구현 순서면 통과하고 Red 를 확인한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Red 확인/);
+  assert.match(r.out, /통과/);
+  assert.equal(git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'feature', '원래 브랜치로 돌아와야 한다');
+});
+
+test('구현 커밋이 테스트 파일을 바꾸면 실패한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello', 'tests/a.txt': 'expect:hello' + '\n' });
+  const r = run(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL: .*테스트 파일을 변경/);
+});
+
+test('범위가 붙은 커밋 제목(test(UB4):, chore(UB4):)도 인식한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore(UB4): 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test(UB4): a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat(UB4): a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Red 확인/);
+});
+
+test('새 테스트가 구현 전에도 통과하면 실패한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/b.txt': 'x' });
+  const r = run(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /구현 전에도 모두 통과/);
+});
+
+test('구현 커밋이 없는 MR 은 Red 확인을 생략한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: 테스트 정리', { 'tests/a.txt': 'expect:nothing' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Red 확인을 생략/);
+});
+
+test('구현 이후의 테스트 변경은 경고만 한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: a 테스트 보강', { 'tests/a.txt': 'expect:hello\n' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /WARN: 구현 이후 테스트 변경/);
+});
+
+test('compile 명령이 실패하면 "컴파일되지 않습니다"로 실패한다', () => {
+  const dir = makeRepo({ compile: 'node -e "process.exit(3)"' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /컴파일되지 않습니다/);
+});
+
+test('커밋하지 않은 변경이 있으면 시작하지 않는다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  write(dir, 'README.md', 'changed');
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /커밋하지 않은 변경/);
+});
+
+test('tdd.config.json 이 없으면 알려 주고 실패한다', () => {
+  const dir = makeRepo();
+  git(dir, 'rm', '-q', 'tdd.config.json');
+  git(dir, 'commit', '-q', '-m', 'chore: 설정 삭제');
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /tdd\.config\.json/);
+});
+
+test('기준 브랜치를 주지 않으면 사용법을 알려 준다', () => {
+  const dir = makeRepo();
+  const r = spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stdout + r.stderr, /사용법/);
+});
