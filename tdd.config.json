@@ -1,0 +1,13 @@
+{
+  "profiles": [
+    {
+      "name": "standard",
+      "dir": ".",
+      "main": ["plugins/**"],
+      "test": ["tests/**"],
+      "testCommand": "npm test",
+      "buildCommand": "npm test",
+      "red": "node --test {each:{file}}"
+    }
+  ]
+}
