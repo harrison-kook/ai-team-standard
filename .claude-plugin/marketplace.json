@@ -1,0 +1,12 @@
+{
+  "name": "ai-team-standard",
+  "owner": { "name": "AI 개발 표준 담당" },
+  "description": "팀 공통 AI 협업 개발 표준 플러그인 모음",
+  "plugins": [
+    {
+      "name": "team-tdd",
+      "source": "./plugins/team-tdd",
+      "description": "언어와 무관한 팀 TDD 개발 표준 (공통 규칙·역할 세션·격리 검사·결정 기록·MR 스킬)"
+    }
+  ]
+}
