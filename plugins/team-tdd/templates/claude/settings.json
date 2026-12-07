@@ -1,0 +1,10 @@
+{
+  "extraKnownMarketplaces": {
+    "ai-team-standard": {
+      "source": { "source": "git", "url": "{{MARKETPLACE_URL}}", "ref": "main" }
+    }
+  },
+  "enabledPlugins": {
+    "team-tdd@ai-team-standard": true
+  }
+}

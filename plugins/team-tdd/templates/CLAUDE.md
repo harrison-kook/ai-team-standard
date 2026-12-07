@@ -1,0 +1,36 @@
+# {{PROJECT_NAME}}
+
+> 팀 공통 규칙(TDD·가정 금지·push 허락·MR·보안)은 **team-tdd 플러그인**이 세션 시작 때 넣는다. 이 파일에는 **이 프로젝트에만 해당하는 것**을 쓴다. 공통 규칙과 다르면 이 파일이 우선한다.
+> 플러그인이 설치되지 않은 팀원은 `project-docs/guide/team-setup.md`를 먼저 본다.
+
+## 프로젝트 개요
+{{OVERVIEW}}
+
+## 구성과 명령 (`tdd.config.json`)
+{{PROFILE_TABLE}}
+
+- 테스트 격리 검사(MR 전, 작업 변경은 먼저 커밋): `node tools/tdd/check-test-isolation.cjs origin/{{DEFAULT_BRANCH}}`
+- 결정·미결 목록: `node tools/tdd/list-docs.cjs` (`--open` 미결, `--id <ID>` ID 로 찾기)
+
+## 기준 문서와 우선순위
+문서끼리 다를 때는 아래 순서로 따른다.
+{{DOC_PRIORITY}}
+
+## 협업 규칙 (이 프로젝트)
+- 기본 브랜치: `{{DEFAULT_BRANCH}}`
+- 브랜치 이름: {{BRANCH_RULE}}
+- 식별자(기능ID·화면ID 등): {{ID_RULE}}
+
+## 기술 스택과 코딩 규칙
+{{STACK}}
+- API 문서 도구: {{API_DOC_TOOL}}
+- 코드 영역별 규칙은 `.claude/rules/<영역>.md`에 두고 머리말 `paths:`로 그 코드를 열 때만 읽히게 한다(예: `.claude/rules/_example.md`).
+
+## 상세 문서 (해당 작업을 할 때 먼저 읽는다)
+| 작업 | 읽을 문서 |
+|---|---|
+| 테스트 작성·완료 판단(TDD) | [project-docs/guide/tdd.md](project-docs/guide/tdd.md) |
+| 테스트·구현 역할 세션, Claude 요청 예시 | [project-docs/guide/dev-workflow.md](project-docs/guide/dev-workflow.md) |
+| 팀원 개인 설정(플러그인·glab·역할 세션) | [project-docs/guide/team-setup.md](project-docs/guide/team-setup.md) |
+| 기능을 만들거나 고치기 전(관련 결정 확인), 결정·미결 기록 | [project-docs/decisions/README.md](project-docs/decisions/README.md), `record-decision` 스킬 |
+| 반복 절차 | 스킬 `/team-tdd:<이름>`: `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
