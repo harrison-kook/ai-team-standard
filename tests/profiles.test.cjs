@@ -1,0 +1,52 @@
+// 언어 프리셋 검사: 필수 항목, 경로 판별, Red 명령 만들기
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { classify, redTargets, expandTemplate } = require('../plugins/team-tdd/scripts/lib/tdd-config.cjs');
+
+const DIR = path.resolve(__dirname, '../plugins/team-tdd/profiles');
+const load = (name) => ({ name, dir: '.', ...JSON.parse(fs.readFileSync(path.join(DIR, name + '.json'), 'utf8')) });
+
+// 프리셋마다 [테스트 파일, 구현 파일, Red 명령에 들어가야 할 문자열]
+const SAMPLES = {
+  'java-gradle': ['src/test/java/kr/shop/OrderServiceTest.java', 'src/main/java/kr/shop/OrderService.java', '--tests kr.shop.OrderServiceTest'],
+  'kotlin-gradle': ['src/test/kotlin/kr/shop/OrderServiceTest.kt', 'src/main/kotlin/kr/shop/OrderService.kt', '--tests kr.shop.OrderServiceTest'],
+  'java-maven': ['src/test/java/kr/shop/OrderServiceTest.java', 'src/main/java/kr/shop/OrderService.java', '-Dtest=OrderServiceTest'],
+  dotnet: ['tests/Shop.Tests/OrderServiceTests.cs', 'src/Shop/OrderService.cs', 'FullyQualifiedName~OrderServiceTests'],
+  'python-pytest': ['tests/test_order_service.py', 'src/shop/order_service.py', 'tests/test_order_service.py'],
+  'js-vitest': ['src/pages/OrderPage.test.tsx', 'src/pages/OrderPage.tsx', 'vitest run src/pages/OrderPage.test.tsx'],
+  'js-jest': ['src/components/Order.test.jsx', 'src/components/Order.jsx', 'jest src/components/Order.test.jsx'],
+  angular: ['src/app/order/order.component.spec.ts', 'src/app/order/order.component.ts', '--include=src/app/order/order.component.spec.ts'],
+  flutter: ['test/order_page_test.dart', 'lib/order_page.dart', 'flutter test test/order_page_test.dart'],
+};
+
+const presets = fs.readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''));
+
+test('모든 프리셋에 표본이 있다(새 프리셋을 추가하면 표본도 추가한다)', () => {
+  assert.deepEqual(presets.sort(), Object.keys(SAMPLES).sort());
+});
+
+for (const name of presets) {
+  test(`${name}: 필수 항목`, () => {
+    const p = load(name);
+    for (const key of ['preset', 'description', 'detect', 'main', 'test', 'testCommand', 'buildCommand', 'red', 'ci']) {
+      assert.ok(p[key], `${name} 에 ${key} 가 없다`);
+    }
+    assert.equal(p.preset, name);
+    assert.ok(p.ci.image, `${name} 에 ci.image 가 없다`);
+  });
+
+  test(`${name}: 테스트·구현 경로 판별과 Red 명령`, () => {
+    const p = load(name);
+    const [testFile, mainFile, expected] = SAMPLES[name];
+    const config = { profiles: [p] };
+    assert.equal(classify(testFile, config).kind, 'test', testFile);
+    assert.equal(classify(mainFile, config).kind, 'main', mainFile);
+    const targets = redTargets([testFile, mainFile], config);
+    assert.equal(targets.length, 1, '테스트 파일이 Red 대상이어야 한다');
+    const cmd = expandTemplate(p.red, targets[0].items);
+    assert.ok(cmd.includes(expected), `${cmd} 에 ${expected} 가 없다`);
+    assert.doesNotMatch(cmd, /\{(each|join|file|class|name)/, '치환되지 않은 자리표시자');
+  });
+}
