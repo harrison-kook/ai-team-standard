@@ -1,0 +1,49 @@
+# ai-team-standard — AI 협업 TDD 개발 표준
+
+개발 언어와 무관하게(Java·Kotlin·.NET·Python·JavaScript/TypeScript·Flutter 등) 팀원이 Claude Code 와 **같은 규칙·같은 TDD 흐름**으로 일하게 하는 표준이다. Claude Code 플러그인 마켓플레이스이며, 플러그인 `team-tdd` 하나를 배포한다.
+
+## 무엇을 주나
+| 구성 | 내용 |
+|---|---|
+| 공통 규칙 | 세션 시작 때 자동으로 들어간다(`rules/core.md`): TDD, 가정 금지, push 허락, MR, 보안 |
+| 역할 세션 hook | `AI_ROLE=test-writer`는 구현 수정, `AI_ROLE=implementer`는 테스트 수정을 막는다 |
+| 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지. 로컬과 CI 에서 |
+| 결정·미결 기록 | `project-docs/decisions/`·`open-issues/`에 파일 하나씩, 목록 도구 |
+| 스킬 | `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
+| 언어 프리셋 | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`, `flutter` |
+| GitLab CI 생성 | 프로필마다 빌드·테스트 작업과 격리 검사 작업 |
+
+언어 차이는 프로젝트 루트의 **`tdd.config.json`** 하나에 모은다(테스트·구현 경로, 테스트·빌드·Red 확인 명령). 프리셋에 없는 언어도 이 파일만 채우면 쓸 수 있다.
+
+## 프로젝트에 적용하기
+1. 플러그인을 받는다(아래 "설치").
+2. 프로젝트를 Claude Code 로 열고 `/team-tdd:init-project` — 언어를 감지하고 질문한 뒤 `tdd.config.json`, `tools/tdd/`, `CLAUDE.md`, `project-docs/`, MR 템플릿, `.gitlab-ci.yml`, `.claude/settings.json`을 만든다.
+3. 팀원은 저장소를 받고 `project-docs/guide/team-setup.md`대로 플러그인을 한 번 설치한다.
+
+## 설치
+Git 이 이 저장소를 비밀번호 입력 없이 읽을 수 있어야 한다(Git Credential Manager 저장 또는 SSH 키).
+```
+claude plugin marketplace add <이 저장소 git URL>
+claude plugin install team-tdd@ai-team-standard
+```
+프로젝트에 `.claude/settings.json`(init-project 가 만든다)이 있으면 마켓플레이스는 자동 등록되고, 설치는 `claude plugin install team-tdd@ai-team-standard --scope project`.
+업데이트: `/plugin marketplace update ai-team-standard`.
+
+## 폴더
+```
+.claude-plugin/marketplace.json
+plugins/team-tdd/
+  .claude-plugin/plugin.json
+  hooks/hooks.json            PreToolUse(역할 차단), SessionStart(공통 규칙)
+  rules/core.md               공통 규칙
+  scripts/                    guard-tests, session-context, check-test-isolation, list-docs, gen-gitlab-ci, lib/tdd-config
+  profiles/*.json             언어 프리셋
+  skills/*/SKILL.md
+  templates/                  CLAUDE.md, project-docs, MR 템플릿, .claude 설정
+tests/                        node --test
+docs/decisions/               이 표준의 결정 기록
+```
+
+## 이 저장소 개발
+`npm test`(Node 18+, 외부 패키지 없음). 같은 TDD 규칙을 따른다: `chore:` 스텁 → `test:` → `feat:`. 플러그인 형식 확인: `claude plugin validate plugins/team-tdd`, `claude plugin validate .`.
+공통 규칙·스크립트를 바꾸면 `plugins/team-tdd/.claude-plugin/plugin.json`의 `version`을 올린다(팀원은 버전이 바뀌어야 새 내용을 받는다). 스크립트를 바꾸면 각 프로젝트는 `/team-tdd:init-project`(갱신 모드)로 `tools/tdd/`를 다시 복사한다.
