@@ -7,7 +7,7 @@
 // 한계: Edit/Write 도구만 막는다. 셸 명령으로 고치는 우회는 격리 검사(check-test-isolation)가 잡는다.
 'use strict';
 const path = require('path');
-const { loadConfig, classify, CONFIG_FILE } = require('./lib/tdd-config.cjs');
+const { loadConfig, classify, toPosix, CONFIG_FILE } = require('./lib/tdd-config.cjs');
 
 const ROLES = ['implementer', 'test-writer'];
 
@@ -36,8 +36,9 @@ process.stdin.on('end', () => {
   if (!target) process.exit(0);
 
   const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  const rel = path.relative(projectDir, path.resolve(projectDir, target));
-  if (rel.startsWith('..') || path.isAbsolute(rel)) process.exit(0); // 프로젝트 밖
+  const relNative = path.relative(projectDir, path.resolve(projectDir, target));
+  if (relNative.startsWith('..') || path.isAbsolute(relNative)) process.exit(0); // 프로젝트 밖
+  const rel = toPosix(relNative);
 
   let config;
   try {
