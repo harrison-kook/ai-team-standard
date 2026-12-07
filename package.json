@@ -1,0 +1,11 @@
+{
+  "name": "ai-team-standard",
+  "private": true,
+  "description": "AI 협업 TDD 개발 표준 (Claude Code 플러그인 마켓플레이스)",
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
