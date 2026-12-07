@@ -76,6 +76,12 @@ test('격리 검사: 프로필마다 그 이미지에서 --profile 로 Red 확�
   assert.match(block(yaml, 'test-isolation-backend'), /image: eclipse-temurin:21-jdk/);
 });
 
+test('프로필의 ciImage 가 있으면 프리셋 이미지 대신 쓴다(언어 버전 선택)', () => {
+  const yaml = generate({ profiles: [{ ...config.profiles[0], ciImage: 'eclipse-temurin:25-jdk' }] });
+  assert.match(block(yaml, 'backend'), /image: eclipse-temurin:25-jdk/);
+  assert.match(block(yaml, 'test-isolation-backend'), /image: eclipse-temurin:25-jdk/);
+});
+
 test('알 수 없는 프리셋이면 오류', () => {
   assert.throws(() => generate({ profiles: [{ name: 'x', preset: 'cobol', dir: '.', main: ['a/**'], test: ['b/**'] }] }), /cobol/);
 });
