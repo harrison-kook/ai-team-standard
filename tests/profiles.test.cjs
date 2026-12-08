@@ -50,4 +50,21 @@ for (const name of presets) {
     assert.ok(cmd.includes(expected), `${cmd} 에 ${expected} 가 없다`);
     assert.doesNotMatch(cmd, /\{(each|join|file|class|name)/, '치환되지 않은 자리표시자');
   });
+
+  // CI 빌드 작업은 buildCommand 하나만 돌린다. 그래서 buildCommand 가 테스트도 돌려야 한다.
+  test(`${name}: CI 빌드 명령(buildCommand)이 테스트도 돌린다`, () => {
+    const p = load(name);
+    if (BUILD_INCLUDES_TEST[name]) {
+      assert.equal(p.buildCommand, BUILD_INCLUDES_TEST[name]);
+      return;
+    }
+    assert.ok(p.buildCommand.includes(p.testCommand), `buildCommand "${p.buildCommand}" 에 testCommand "${p.testCommand}" 가 없다`);
+  });
 }
+
+// 빌드 도구의 빌드 단계가 테스트를 포함해서 testCommand 를 따로 넣지 않는 프리셋
+const BUILD_INCLUDES_TEST = {
+  'java-gradle': './gradlew build', // build → check → test
+  'kotlin-gradle': './gradlew build',
+  'java-maven': './mvnw -q verify', // verify 는 test 단계 뒤
+};
