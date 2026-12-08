@@ -155,7 +155,7 @@ function options(select, list, label = (x) => x.label || x, value = (x) => x.id 
   select.replaceChildren(...list.map((x) => el('option', { value: value(x) }, label(x) + (x.verified === false ? ' (골격 미검증)' : ''))));
 }
 
-const VERSION_LABEL = { java: 'Java', boot: 'Spring Boot', egov: 'eGovFrame', dotnet: '.NET', python: 'Python', react: 'React', vue: 'Vue', angular: 'Angular CLI', flutter: 'Flutter 채널' };
+const VERSION_LABEL = { java: 'Java', boot: 'Spring Boot', egov: 'eGovFrame', dotnet: '.NET', python: 'Python', react: 'React', vue: 'Vue', angular: 'Angular', flutter: 'Flutter 채널' };
 
 function versionSelects(container, versions, prefix) {
   container.replaceChildren();

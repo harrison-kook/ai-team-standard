@@ -11,7 +11,7 @@
 | 결정·미결 기록 | `project-docs/decisions/`·`open-issues/`에 파일 하나씩, 목록 도구 |
 | 새 프로젝트 생성 화면 | start.spring.io 처럼 백엔드·프런트·버전·DB·기준 문서·규칙을 고르면 표준 파일 + 언어별 최소 골격 + git 첫 커밋을 만든다(로컬 화면) |
 | 스킬 | `new-project`, `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
-| 언어 프리셋 | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`, `flutter` |
+| 언어 프리셋 | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`(Karma), `angular-vitest`, `flutter` |
 | GitLab CI 생성 | 프로필마다 빌드·테스트 작업과 격리 검사 작업 |
 
 언어 차이는 프로젝트 루트의 **`tdd.config.json`** 하나에 모은다(테스트·구현 경로, 테스트·빌드·Red 확인 명령). 프리셋에 없는 언어도 이 파일만 채우면 쓸 수 있다.
@@ -24,7 +24,7 @@
    npm run new-project -- --parent D:/work      # 만들 위치 지정 (--port 61000 포트 고정, --no-open 브라우저 안 열기)
    ```
    Node 18 이상과 git 만 있으면 된다(`npm install` 불필요). 화면은 127.0.0.1 에서만 열리고, 콘솔에 찍힌 토큰 주소로 연다. 끝내려면 Ctrl+C.
-   골격을 실제로 빌드·테스트해 확인한 스택: Spring Boot 4.x·3.x(Gradle), eGovFrame 5.0(Maven), React, Vue. ASP.NET Core·FastAPI·Flutter 는 미검증으로 표시된다.
+   고를 수 있는 모든 스택의 골격을 실제로 빌드·테스트해 확인했다: Spring Boot 4.x·3.x(Gradle), eGovFrame 5.0(Maven), ASP.NET Core(.NET 8·9·10), FastAPI(Python 3.12·3.13), React, Vue, Angular 22(Vitest), Flutter.
 3. **이미 있는 저장소**는 Claude Code 로 열고 `/team-tdd:init-project` — 언어를 감지하고 질문한 뒤 `tdd.config.json`, `tools/tdd/`, `CLAUDE.md`, `project-docs/`, MR 템플릿, `.gitlab-ci.yml`, `.claude/settings.json`을 만든다.
 4. 팀원은 저장소를 받고 `project-docs/guide/team-setup.md`대로 플러그인을 한 번 설치한다.
 

@@ -605,29 +605,163 @@ test('제목을 보여 준다', () => {
   };
 }
 
-// ---------- 프런트: Angular (공식 생성기 안내) ----------
+// ---------- 프런트: Angular (unit-test 빌더 + Vitest) ----------
+
+// ng new(Angular CLI 22.3.0)의 기본 구성을 줄인 것. 라우터·favicon·prettier 는 뺐다.
+const ANGULAR = { '22': { angular: '^22.3.0', typescript: '~6.0.2' } };
 
 function angular(o, app) {
+  const v = ANGULAR[app.angular];
+  const title = o.displayName || o.projectName;
   return {
     files: [
       {
-        path: 'README.md',
-        content: `# ${app.name} (Angular)
+        path: 'package.json',
+        content: json({
+          name: `${o.projectName}-${app.name}`,
+          private: true,
+          version: '0.0.1',
+          scripts: { start: 'ng serve', build: 'ng build', test: 'ng test --watch=false' },
+          dependencies: {
+            '@angular/common': v.angular,
+            '@angular/compiler': v.angular,
+            '@angular/core': v.angular,
+            '@angular/platform-browser': v.angular,
+            rxjs: '~7.8.0',
+            tslib: '^2.3.0',
+          },
+          devDependencies: {
+            '@angular/build': v.angular,
+            '@angular/cli': v.angular,
+            '@angular/compiler-cli': v.angular,
+            jsdom: VITE_DEV.jsdom,
+            typescript: v.typescript,
+            vitest: VITE_DEV.vitest,
+          },
+          engines: { node: `>=${o.node}` },
+        }),
+      },
+      {
+        path: 'angular.json',
+        content: json({
+          $schema: './node_modules/@angular/cli/lib/config/schema.json',
+          version: 1,
+          cli: { packageManager: 'npm', analytics: false },
+          newProjectRoot: 'projects',
+          projects: {
+            [app.name]: {
+              projectType: 'application',
+              root: '',
+              sourceRoot: 'src',
+              prefix: 'app',
+              architect: {
+                build: {
+                  builder: '@angular/build:application',
+                  options: { browser: 'src/main.ts', tsConfig: 'tsconfig.app.json' },
+                  configurations: {
+                    production: { outputHashing: 'all' },
+                    development: { optimization: false, extractLicenses: false, sourceMap: true },
+                  },
+                  defaultConfiguration: 'production',
+                },
+                serve: {
+                  builder: '@angular/build:dev-server',
+                  configurations: {
+                    production: { buildTarget: `${app.name}:build:production` },
+                    development: { buildTarget: `${app.name}:build:development` },
+                  },
+                  defaultConfiguration: 'development',
+                },
+                test: { builder: '@angular/build:unit-test' },
+              },
+            },
+          },
+        }),
+      },
+      {
+        path: 'tsconfig.json',
+        content: json({
+          compileOnSave: false,
+          compilerOptions: {
+            strict: true,
+            noImplicitOverride: true,
+            noImplicitReturns: true,
+            skipLibCheck: true,
+            isolatedModules: true,
+            experimentalDecorators: true,
+            importHelpers: true,
+            target: 'ES2022',
+            module: 'preserve',
+          },
+          angularCompilerOptions: { strictInjectionParameters: true, strictInputAccessModifiers: true, strictTemplates: true },
+          files: [],
+          references: [{ path: './tsconfig.app.json' }, { path: './tsconfig.spec.json' }],
+        }),
+      },
+      {
+        path: 'tsconfig.app.json',
+        content: json({ extends: './tsconfig.json', compilerOptions: { types: [] }, include: ['src/**/*.ts'], exclude: ['src/**/*.spec.ts'] }),
+      },
+      {
+        path: 'tsconfig.spec.json',
+        content: json({ extends: './tsconfig.json', compilerOptions: { types: ['vitest/globals'] }, include: ['src/**/*.d.ts', 'src/**/*.spec.ts'] }),
+      },
+      {
+        path: 'src/index.html',
+        content: `<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>${title}</title>
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+  </head>
+  <body>
+    <app-root></app-root>
+  </body>
+</html>
+`,
+      },
+      {
+        path: 'src/main.ts',
+        content: `import { bootstrapApplication } from '@angular/platform-browser';
+import { App } from './app/app';
 
-Angular 골격은 공식 생성기(\`ng new\`)로 만든다(직접 만든 골격은 버전마다 설정이 달라 깨지기 쉽다). 이 폴더에서:
+bootstrapApplication(App).catch((err) => console.error(err));
+`,
+      },
+      {
+        path: 'src/app/app.ts',
+        content: `import { Component } from '@angular/core';
 
-\`\`\`bash
-npx @angular/cli@${app.angular} new ${app.name} --directory . --skip-git --style css --ssr false
-npx ng test --watch=false --browsers=ChromeHeadless
-\`\`\`
+// 예시 화면. 첫 화면을 만들면 바꾼다.
+@Component({
+  selector: 'app-root',
+  template: ${JSON.stringify(`<h1>${title}</h1>`)},
+})
+export class App {}
+`,
+      },
+      {
+        path: 'src/app/app.spec.ts',
+        content: `import { TestBed } from '@angular/core/testing';
+import { App } from './app';
 
-만든 뒤 이 README 는 지워도 된다. 테스트·빌드 명령은 루트 tdd.config.json 의 \`${app.name}\` 프로필에 있다.
+// 예시 테스트: 골격이 빌드·테스트되는지 확인한다.
+describe('App', () => {
+  it('제목을 보여 준다', async () => {
+    await TestBed.configureTestingModule({ imports: [App] }).compileComponents();
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent).toBe(${JSON.stringify(title)});
+  });
+});
 `,
       },
     ],
     profile: { ciImage: `node:${o.node}` },
     postSteps: [],
-    notes: [`Angular(${app.name})는 골격 대신 공식 생성기 안내만 만든다. \`frontend/${app.name}/README.md\`대로 만들기 전까지 CI 의 ${app.name} 작업은 실패한다.`],
+    notes: [],
   };
 }
 

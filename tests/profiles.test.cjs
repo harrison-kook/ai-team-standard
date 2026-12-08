@@ -18,6 +18,7 @@ const SAMPLES = {
   'js-vitest': ['src/pages/OrderPage.test.tsx', 'src/pages/OrderPage.tsx', 'vitest run src/pages/OrderPage.test.tsx'],
   'js-jest': ['src/components/Order.test.jsx', 'src/components/Order.jsx', 'jest src/components/Order.test.jsx'],
   angular: ['src/app/order/order.component.spec.ts', 'src/app/order/order.component.ts', '--include=src/app/order/order.component.spec.ts'],
+  'angular-vitest': ['src/app/order/order.spec.ts', 'src/app/order/order.ts', '--include=src/app/order/order.spec.ts'],
   flutter: ['test/order_page_test.dart', 'lib/order_page.dart', 'flutter test test/order_page_test.dart'],
 };
 
