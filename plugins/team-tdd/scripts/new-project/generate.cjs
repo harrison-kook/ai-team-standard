@@ -61,6 +61,8 @@ const catalog = {
     { id: 'flutter', label: 'Flutter (Dart)', preset: 'flutter', versions: { flutter: ['stable'] }, verified: false },
   ],
   node: ['26', '24', '22'],
+  // 기본 브랜치 선택지(화면에서 직접 입력도 된다)
+  branches: ['main', 'master'],
   dbs: [
     { id: 'none', label: '없음' },
     { id: 'postgresql', label: 'PostgreSQL' },
@@ -190,6 +192,7 @@ function generate(input) {
   const postSteps = [];
   const notes = [];
   const profiles = [];
+  const withBranch = (s) => s.split('{{DEFAULT_BRANCH}}').join(o.defaultBranch);
 
   // 1. 언어별 골격과 프로필
   const parts = [];
@@ -248,9 +251,9 @@ function generate(input) {
 
   // 4. project-docs, MR 템플릿, .claude
   for (const p of ['decisions/README.md', 'decisions/_template.md', 'open-issues/README.md', 'open-issues/_template.md', 'guide/tdd.md', 'guide/dev-workflow.md', 'guide/team-setup.md']) {
-    add(`project-docs/${p}`, read(`templates/project-docs/${p}`));
+    add(`project-docs/${p}`, withBranch(read(`templates/project-docs/${p}`)));
   }
-  add('.gitlab/merge_request_templates/Default.md', read('templates/gitlab/merge_request_templates/Default.md'));
+  add('.gitlab/merge_request_templates/Default.md', withBranch(read('templates/gitlab/merge_request_templates/Default.md')));
   add('.claude/rules/_example.md', read('templates/claude/rules-example.md'));
   if (o.marketplaceUrl) add('.claude/settings.json', read('templates/claude/settings.json').replace('{{MARKETPLACE_URL}}', o.marketplaceUrl));
 

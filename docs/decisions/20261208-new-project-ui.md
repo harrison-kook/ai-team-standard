@@ -16,6 +16,7 @@ resolves: []
 2. 만드는 것은 **표준 파일 + 언어별 최소 골격**(빌드 파일, 헬스 체크 수준의 코드, 통과하는 테스트 하나)이다.
 3. 고르는 항목: DB 종류, 기준 문서 목록, 백엔드·프런트엔드 언어와 버전, 프로젝트 이름·개요, 프런트 앱 여러 개, 브랜치 규칙, 식별자 규칙, 기본 브랜치.
 4. (2026-12-08) Java Maven 백엔드는 **eGovFrame**(전자정부 표준프레임워크)으로 정의한다. Spring Boot 는 3.x 도 고를 수 있게 한다.
+5. (2026-12-08) 기본 브랜치는 `main`·`master` 중에서 고르거나 직접 입력한다. 생성 문서(MR 템플릿, guide/tdd.md, guide/team-setup.md, CLAUDE.md)의 격리 검사 명령은 고른 브랜치로 채우고, 플러그인 공통 규칙에는 `origin/main`을 고정하지 않는다(`origin/<기본 브랜치>`). CI 는 원래 GitLab 변수(`$CI_DEFAULT_BRANCH`, MR 대상 브랜치)를 써서 영향이 없다.
 
 내가 정한 값(eGovFrame):
 
@@ -37,7 +38,7 @@ resolves: []
 
 ## 영향
 
-- 확인: 테스트 80개 통과. 실제 생성 후 빌드·테스트 통과 — Spring Boot 4.2.0·3.5.16 Gradle(`./gradlew test`, wrapper 자동 생성), eGovFrame 5.0.0 Maven(`mvn -q test`, 이 PC 의 Maven 캐시에 eGovFrame 라이브러리가 이미 있던 상태), React·Vue(`npm install && npm test`). 생성 저장소는 첫 커밋 후 작업 트리가 깨끗했다.
+- 확인: 테스트 83개 통과. 실제 생성 후 빌드·테스트 통과 — Spring Boot 4.2.0·3.5.16 Gradle(`./gradlew test`, wrapper 자동 생성), eGovFrame 5.0.0 Maven(`mvn -q test`, 이 PC 의 Maven 캐시에 eGovFrame 라이브러리가 이미 있던 상태), React·Vue(`npm install && npm test`). 생성 저장소는 첫 커밋 후 작업 트리가 깨끗했다.
 - **확인하지 못한 것**: ASP.NET Core, FastAPI, Flutter 골격(이 PC 에 dotnet·python·flutter 가 없음), Angular 생성 명령. 화면에 "(골격 미검증)"으로 표시하고 생성 결과의 참고 문구로 알린다.
 - 플러그인 버전 0.2.0.
 

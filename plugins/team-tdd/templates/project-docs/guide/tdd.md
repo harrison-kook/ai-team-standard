@@ -30,7 +30,7 @@ QA 가 따로 없다고 보고 테스트를 유일한 안전장치로 다룬다.
 
 ## 테스트 격리 검사
 ```bash
-node tools/tdd/check-test-isolation.cjs origin/main     # 작업 변경은 먼저 커밋
+node tools/tdd/check-test-isolation.cjs origin/{{DEFAULT_BRANCH}}     # 작업 변경은 먼저 커밋
 ```
 - 구현 커밋(`chore:`가 아닌 커밋의 구현 파일 변경)이 테스트 파일을 바꾸면 **FAIL**.
 - 구현 전 마지막 `test:` 커밋에서 새 테스트가 **실패해야**(Red) 통과. 처음부터 통과하면 FAIL.

@@ -58,6 +58,7 @@ cp "${CLAUDE_PLUGIN_ROOT}/scripts/lib/tdd-config.cjs" tools/tdd/lib/
 | `.claude/settings.json` | `claude/settings.json` | 마켓플레이스 주소가 있을 때만. 기존 파일이면 키를 합친다 |
 | `.gitlab-ci.yml` | `node "${CLAUDE_PLUGIN_ROOT}/scripts/gen-gitlab-ci.cjs" > .gitlab-ci.yml` | 기존 파일이 있으면 `.gitlab-ci.team-tdd.yml`로 만들고 차이를 보여 준 뒤 묻는다 |
 
+- 템플릿의 `{{DEFAULT_BRANCH}}`(MR 템플릿, `guide/tdd.md`, `guide/team-setup.md`, CLAUDE.md)는 1단계에서 확인한 기본 브랜치 이름(`main`, `master` 등)으로 바꾼다. 만든 파일에 `{{`가 남지 않았는지 확인한다.
 - 기존 `CLAUDE.md`가 있으면 덮어쓰지 않는다. 공통 규칙(플러그인이 넣는 내용)과 겹치는 부분은 지워도 되는지 묻고, 프로젝트 전용 내용은 남긴다.
 - `.gitignore`에 `local/`이 없으면 추가한다.
 - `glab`이 로그인돼 있으면 `glab ci lint .gitlab-ci.yml`로 확인한다.

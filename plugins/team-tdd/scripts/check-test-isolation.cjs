@@ -2,7 +2,7 @@
 // 테스트 격리 검사: 구현 커밋이 테스트를 바꾸지 않았는지, 구현 전 테스트가 Red(실패)였는지 확인한다.
 // 언어와 무관하다. 무엇이 테스트·구현인지, Red 를 어떻게 확인하는지는 프로젝트 루트의 tdd.config.json 이 정한다.
 //
-// 사용법: node tools/tdd/check-test-isolation.cjs origin/main [--profile <이름>]
+// 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>]
 //   - 작업 변경은 먼저 커밋한다(Red 확인 때 커밋을 checkout 한다).
 //   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경)
 'use strict';
@@ -43,7 +43,7 @@ function main() {
   if (pi >= 0) args.splice(pi, 2);
   const base = args[0];
   if (!base || (pi >= 0 && !onlyProfile)) {
-    console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>]  (예: origin/main)');
+    console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>]  (예: origin/<기본 브랜치>, CLAUDE.md 참고)');
     return 2;
   }
   const root = git('rev-parse', '--show-toplevel');

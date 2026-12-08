@@ -5,7 +5,7 @@
 ## 1. 개발은 TDD로 한다
 - 실패하는 테스트를 먼저 쓰고(Red), 통과시키는 최소 구현(Green) 뒤 정리(Refactor)한다. QA 가 따로 없다고 보고 테스트를 유일한 안전장치로 다룬다.
 - 기능 개발 커밋 순서: **스텁 `chore:` → 테스트 `test:` → 구현 `feat:`/`fix:`**. 구현 커밋은 테스트 파일을 바꾸지 않는다. 테스트가 틀렸다고 보이면 고치지 말고 보고한다.
-- 테스트·구현 경로는 `tdd.config.json`의 `profiles[].test`·`main`을 따른다. 테스트 실행은 `testCommand`, 새 테스트의 Red 확인은 격리 검사(`node tools/tdd/check-test-isolation.cjs origin/main`)가 한다.
+- 테스트·구현 경로는 `tdd.config.json`의 `profiles[].test`·`main`을 따른다. 테스트 실행은 `testCommand`, 새 테스트의 Red 확인은 격리 검사(`node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치>`, 기본 브랜치는 CLAUDE.md)가 한다.
 - 역할 세션: `AI_ROLE=test-writer`(구현 수정 금지, `write-spec-tests`), `AI_ROLE=implementer`(테스트 수정 금지, `implement-to-tests`). hook 이 막는다.
 - 정상 경로뿐 아니라 오류·경계값·권한(미로그인·권한 없음·상태별 제한) 테스트를 쓴다. 기능 완료 = 명세의 기능이 모두 동작 + 권한 규칙 확인 + 테스트 통과.
 

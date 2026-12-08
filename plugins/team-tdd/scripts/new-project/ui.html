@@ -88,7 +88,8 @@
   <fieldset>
     <legend>협업 규칙</legend>
     <div class="row">
-      <div><label for="defaultBranch">기본 브랜치</label><input type="text" id="defaultBranch" value="main"></div>
+      <div><label for="defaultBranchSelect">기본 브랜치</label><select id="defaultBranchSelect"></select></div>
+      <div id="defaultBranchWrap" hidden><label for="defaultBranch">브랜치 이름</label><input type="text" id="defaultBranch" placeholder="develop"></div>
     </div>
     <label for="branchRule">브랜치 이름 규칙</label>
     <input type="text" id="branchRule" placeholder="feature/&lt;기능ID&gt;-&lt;username&gt;-&lt;YYMMDD&gt; (비우면 기본값)">
@@ -231,7 +232,7 @@ function collect() {
     purpose: box.querySelector('[data-role=purpose]').value.trim(),
   })).filter((d) => d.name);
   const v = (id) => $(id).value.trim();
-  const o = { projectName: v('projectName'), displayName: v('displayName'), overview: v('overview'), defaultBranch: v('defaultBranch') || 'main',
+  const o = { projectName: v('projectName'), displayName: v('displayName'), overview: v('overview'), defaultBranch: $('defaultBranchSelect').value === '__custom' ? v('defaultBranch') : $('defaultBranchSelect').value,
     db: $('db').value, node: $('node').value, docs, backend, frontends };
   if (v('branchRule')) o.branchRule = v('branchRule');
   if (v('idRule')) o.idRule = v('idRule');
@@ -308,6 +309,8 @@ async function generate() {
   options($('db'), catalog.dbs);
   $('db').value = 'postgresql';
   options($('node'), catalog.node, (x) => x, (x) => x);
+  options($('defaultBranchSelect'), [...catalog.branches, '__custom'], (x) => (x === '__custom' ? '직접 입력' : x), (x) => x);
+  $('defaultBranchSelect').addEventListener('change', () => { $('defaultBranchWrap').hidden = $('defaultBranchSelect').value !== '__custom'; });
   renderBackend();
   addFrontend('react', 'web');
   $('backendStack').addEventListener('change', () => { renderBackend(); schedule(); });
