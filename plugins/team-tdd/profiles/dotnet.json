@@ -17,7 +17,7 @@
     "**/*.UnitTests/**"
   ],
   "testCommand": "dotnet test",
-  "buildCommand": "dotnet build",
+  "buildCommand": "dotnet test",
   "compile": "dotnet build -nologo -v q",
   "red": "dotnet test --no-build -nologo --filter \"{join:|:FullyQualifiedName~{name}}\"",
   "redInclude": [

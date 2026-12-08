@@ -5,7 +5,7 @@
   "main": ["src/**", "app/**", "pages/**", "components/**"],
   "test": ["**/*.test.{js,jsx,ts,tsx}", "**/*.spec.{js,jsx,ts,tsx}", "**/__tests__/**", "tests/**"],
   "testCommand": "npm test",
-  "buildCommand": "npm run build",
+  "buildCommand": "npm test && npm run build",
   "red": "npx jest {each:{file}}",
   "redInclude": ["**/*.test.*", "**/*.spec.*"],
   "ci": {
