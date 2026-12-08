@@ -5,7 +5,7 @@
   "main": ["src/**"],
   "test": ["**/*.test.{js,jsx,ts,tsx,mjs,cjs,vue}", "**/*.spec.{js,jsx,ts,tsx}", "**/__tests__/**", "tests/**"],
   "testCommand": "npm test",
-  "buildCommand": "npm run build",
+  "buildCommand": "npm test && npm run build",
   "red": "npx vitest run {each:{file}}",
   "redInclude": ["**/*.test.*", "**/*.spec.*"],
   "ci": {

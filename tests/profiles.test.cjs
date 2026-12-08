@@ -50,4 +50,31 @@ for (const name of presets) {
     assert.ok(cmd.includes(expected), `${cmd} 에 ${expected} 가 없다`);
     assert.doesNotMatch(cmd, /\{(each|join|file|class|name)/, '치환되지 않은 자리표시자');
   });
+
+  // CI 빌드 작업은 buildCommand 하나만 돌린다. 그래서 buildCommand 가 테스트도 돌려야 한다.
+  test(`${name}: CI 빌드 명령(buildCommand)이 테스트도 돌린다`, () => {
+    const p = load(name);
+    if (BUILD_INCLUDES_TEST[name]) {
+      assert.equal(p.buildCommand, BUILD_INCLUDES_TEST[name]);
+      return;
+    }
+    assert.ok(p.buildCommand.includes(p.testCommand), `buildCommand "${p.buildCommand}" 에 testCommand "${p.testCommand}" 가 없다`);
+  });
 }
+
+test('angular(Karma): CI 컨테이너는 root 라 Chrome 을 --no-sandbox 래퍼로 띄운다', () => {
+  // root 에서 ChromeHeadless 가 뜨지 않으면 테스트가 못 돌고, Red 확인은 그 실패를 Red 로 잘못 본다
+  const p = load('angular');
+  const bin = p.ci.variables.CHROME_BIN;
+  assert.notEqual(bin, '/usr/bin/chromium', 'chromium 을 그대로 쓰면 root 에서 뜨지 않는다');
+  const setup = p.ci.setup.join('\n');
+  assert.ok(setup.includes(bin), `setup 이 ${bin} 래퍼를 만들어야 한다`);
+  assert.match(setup, /--no-sandbox/);
+});
+
+// 빌드 도구의 빌드 단계가 테스트를 포함해서 testCommand 를 따로 넣지 않는 프리셋
+const BUILD_INCLUDES_TEST = {
+  'java-gradle': './gradlew build', // build → check → test
+  'kotlin-gradle': './gradlew build',
+  'java-maven': './mvnw -q verify', // verify 는 test 단계 뒤
+};

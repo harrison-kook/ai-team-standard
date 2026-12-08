@@ -5,13 +5,17 @@
   "main": ["src/**"],
   "test": ["**/*.spec.ts"],
   "testCommand": "npx ng test --watch=false --browsers=ChromeHeadless",
-  "buildCommand": "npx ng build",
+  "buildCommand": "npx ng test --watch=false --browsers=ChromeHeadless && npx ng build",
   "red": "npx ng test --watch=false --browsers=ChromeHeadless {each:--include={file}}",
   "redInclude": ["**/*.spec.ts"],
   "ci": {
     "image": "node:22",
-    "variables": { "npm_config_cache": "$CI_PROJECT_DIR/.npm", "CHROME_BIN": "/usr/bin/chromium" },
-    "setup": ["apt-get update -qq && apt-get install -y -qq chromium > /dev/null", "npm ci --no-audit --no-fund"],
+    "variables": { "npm_config_cache": "$CI_PROJECT_DIR/.npm", "CHROME_BIN": "/usr/local/bin/chromium-ci" },
+    "setup": [
+      "apt-get update -qq && apt-get install -y -qq chromium > /dev/null",
+      "printf '%s\\n' '#!/bin/sh' 'exec /usr/bin/chromium --no-sandbox \"$@\"' > /usr/local/bin/chromium-ci && chmod +x /usr/local/bin/chromium-ci",
+      "npm ci --no-audit --no-fund"
+    ],
     "cacheKeyFiles": ["package-lock.json"],
     "cachePaths": [".npm/"],
     "junitReports": ""
