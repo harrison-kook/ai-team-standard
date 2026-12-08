@@ -118,3 +118,47 @@ test('잘못된 입력이면 400 과 오류 목록', async () => {
     assert.match((await r.json()).errors.join(), /프로젝트 이름/);
   });
 });
+
+// 한 줄 실행: npm run new-project (기본 위치는 저장소의 상위 폴더, 뒤에 준 --parent 가 이긴다)
+const ROOT = path.resolve(__dirname, '..');
+const SERVER = path.join(ROOT, 'plugins/team-tdd/scripts/new-project/server.cjs');
+
+function runCli(args) {
+  const { spawn } = require('node:child_process');
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [SERVER, ...args], { cwd: ROOT });
+    let out = '';
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`주소 출력 없음: ${out}`));
+    }, 10000);
+    child.stdout.on('data', async (d) => {
+      out += d;
+      const m = out.match(/(http:\/\/127\.0\.0\.1:\d+)\/\?token=([0-9a-f]+)/);
+      if (!m) return;
+      clearTimeout(timer);
+      try {
+        const r = await fetch(`${m[1]}/api/catalog`, { headers: { 'x-token': m[2] } });
+        resolve((await r.json()).defaultParent);
+      } catch (e) {
+        reject(e);
+      } finally {
+        child.kill();
+      }
+    });
+  });
+}
+
+test('package.json 의 new-project 스크립트: 저장소 상위 폴더를 기본 위치로 서버를 띄운다', async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const script = pkg.scripts['new-project'];
+  assert.ok(script, 'scripts.new-project');
+  assert.match(script, /plugins\/team-tdd\/scripts\/new-project\/server\.cjs/);
+  const args = script.split(/\s+/).slice(2); // node <server.cjs> 뒤의 인자
+  assert.equal(await runCli([...args, '--no-open']), path.dirname(ROOT));
+});
+
+test('CLI 인자는 뒤에 준 값이 이긴다(npm run new-project -- --parent <폴더>)', async () => {
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-parent-'));
+  assert.equal(await runCli(['--parent', '..', '--parent', other, '--no-open']), other);
+});
