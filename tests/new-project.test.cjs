@@ -45,6 +45,12 @@ test('카탈로그: 백엔드·프런트·DB 선택지와 버전 목록', () => 
   assert.match(egov.label, /eGovFrame/);
   assert.ok(egov.versions.egov.includes('5.0.0'));
   assert.ok(catalog.frontends.find((f) => f.id === 'react').versions.react.length > 0);
+  assert.deepEqual(catalog.frontends.find((f) => f.id === 'angular').versions.angular, ['22']);
+});
+
+test('카탈로그: 모든 백엔드·프런트 골격을 실제로 빌드·테스트해 확인했다(verified)', () => {
+  const unverified = [...catalog.backends.filter((b) => b.id !== 'none'), ...catalog.frontends].filter((x) => x.verified !== true);
+  assert.deepEqual(unverified.map((x) => x.id), []);
 });
 
 test('검증: 이름 형식, 백엔드·프런트 중 하나 이상, 이름·폴더 중복, 자바 패키지', () => {
@@ -304,19 +310,48 @@ test('React·Vue: package.json 버전, Vitest 예시 테스트, Node 이미지',
   assert.ok(cfg.profiles[0].test.every((g) => g.startsWith('frontend/admin/')));
 });
 
-test('Angular 는 표준 파일과 공식 생성기 안내, Flutter 는 pubspec·위젯 테스트', () => {
-  const r = generate({ ...base, frontends: [{ stack: 'angular', name: 'console' }, { stack: 'flutter', name: 'mobile' }] });
-  assert.match(file(r, 'frontend/console/README.md'), /ng new/);
-  const cfg = JSON.parse(file(r, 'tdd.config.json'));
-  assert.equal(cfg.profiles[0].preset, 'angular');
-  assert.match(file(r, 'frontend/mobile/pubspec.yaml'), /flutter_test/);
-  assert.match(file(r, 'frontend/mobile/test/app_test.dart'), /testWidgets/);
-  assert.equal(cfg.profiles[1].preset, 'flutter');
+test('Angular: 최소 골격(Angular 22, unit-test 빌더 + Vitest), angular-vitest 프로필, Node 이미지', () => {
+  const r = generate({ ...base, node: '24', frontends: [{ stack: 'angular', name: 'console' }] });
+  assert.ok(!has(r, 'frontend/console/README.md'), '공식 생성기 안내 README 대신 골격을 만든다');
+  const pkg = JSON.parse(file(r, 'frontend/console/package.json'));
+  assert.match(pkg.dependencies['@angular/core'], /^\^22\./);
+  assert.ok(pkg.devDependencies['@angular/build']);
+  assert.ok(pkg.devDependencies['@angular/cli']);
+  assert.ok(pkg.devDependencies.vitest);
+  assert.ok(pkg.devDependencies.jsdom);
+  assert.equal(pkg.devDependencies.karma, undefined);
+  const ng = JSON.parse(file(r, 'frontend/console/angular.json'));
+  const project = Object.values(ng.projects)[0];
+  assert.equal(project.architect.build.builder, '@angular/build:application');
+  assert.equal(project.architect.test.builder, '@angular/build:unit-test');
+  assert.match(file(r, 'frontend/console/src/main.ts'), /bootstrapApplication/);
+  assert.match(file(r, 'frontend/console/src/app/app.ts'), /주문 포털/);
+  assert.match(file(r, 'frontend/console/src/app/app.spec.ts'), /TestBed/);
+  assert.match(file(r, 'frontend/console/tsconfig.spec.json'), /vitest\/globals/);
+  const p = JSON.parse(file(r, 'tdd.config.json')).profiles[0];
+  assert.equal(p.preset, 'angular-vitest');
+  assert.equal(p.ciImage, 'node:24');
+  assert.doesNotMatch(p.testCommand, /ChromeHeadless/);
+  assert.match(p.buildCommand, /ng test/, 'CI 빌드 작업에서 테스트도 돈다');
+  assert.match(p.buildCommand, /ng build/);
+  assert.doesNotMatch(file(r, '.gitlab-ci.yml'), /chromium/, 'jsdom 으로 테스트해 브라우저를 설치하지 않는다');
+  assert.match(file(r, 'CLAUDE.md'), /Angular 22/);
 });
 
-test('결과에 검증 여부를 알린다(이 표준에서 실제 빌드를 확인한 스택인지)', () => {
-  const r = generate({ ...base, backend: { stack: 'aspnet' }, frontends: [{ stack: 'react', name: 'web' }] });
-  const notes = r.notes.join('\n');
-  assert.match(notes, /ASP\.NET Core.*확인하지 않았/);
-  assert.doesNotMatch(notes, /React.*확인하지 않았/);
+test('Flutter: pubspec·위젯 테스트, flutter 프로필', () => {
+  const r = generate({ ...base, frontends: [{ stack: 'flutter', name: 'mobile' }] });
+  assert.match(file(r, 'frontend/mobile/pubspec.yaml'), /flutter_test/);
+  assert.match(file(r, 'frontend/mobile/test/app_test.dart'), /testWidgets/);
+  assert.equal(JSON.parse(file(r, 'tdd.config.json')).profiles[0].preset, 'flutter');
+});
+
+test('확인한 스택만 고르면 결과에 미검증 안내가 없다', () => {
+  const r = generate({
+    ...base,
+    backend: { stack: 'aspnet' },
+    frontends: [{ stack: 'angular', name: 'console' }, { stack: 'flutter', name: 'mobile' }, { stack: 'react', name: 'web' }],
+  });
+  assert.doesNotMatch(r.notes.join('\n'), /확인하지 않았|공식 생성기/);
+  const r2 = generate({ ...base, backend: { stack: 'fastapi' } });
+  assert.doesNotMatch(r2.notes.join('\n'), /확인하지 않았/);
 });
