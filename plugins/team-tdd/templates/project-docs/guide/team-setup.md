@@ -43,4 +43,4 @@ AI_ROLE=implementer claude
 VS Code 확장에서 환경변수 전달이 확실하지 않으면 터미널에서 `claude`로 띄운다.
 
 ## 5. Windows 메모
-- 격리 검사는 `node tools/tdd/check-test-isolation.cjs origin/main`으로 어느 터미널에서나 돈다. 프로필 명령은 Git for Windows 의 bash 로 실행한다(PATH 의 `bash`가 WSL 이어도 상관없다).
+- 격리 검사는 `node tools/tdd/check-test-isolation.cjs origin/{{DEFAULT_BRANCH}}`으로 어느 터미널에서나 돈다. 프로필 명령은 Git for Windows 의 bash 로 실행한다(PATH 의 `bash`가 WSL 이어도 상관없다).

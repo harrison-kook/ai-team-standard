@@ -1,0 +1,322 @@
+// 새 프로젝트 생성기 테스트: 입력(화면에서 고른 값) → 만들 파일 목록
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { catalog, validate, generate } = require('../plugins/team-tdd/scripts/new-project/generate.cjs');
+const PLUGIN = path.resolve(__dirname, '../plugins/team-tdd');
+
+const base = {
+  projectName: 'order-portal',
+  displayName: '주문 포털',
+  overview: '주문 접수와 배송 현황을 보는 포털',
+  defaultBranch: 'main',
+  branchLevel: '2-3',
+  idRule: '화면ID `UP-OR-001` 형식',
+  db: 'postgresql',
+  docs: [
+    { name: '기능구성도 v0.7', purpose: '기능 목록', featureIds: true },
+    { name: '요구사항정의서 v1.0', purpose: '기능 범위' },
+    { name: '화면설계서 v0.3', purpose: '화면 구성·문구' },
+  ],
+  backend: { stack: 'none' },
+  frontends: [],
+};
+
+const file = (result, p) => {
+  const f = result.files.find((x) => x.path === p);
+  assert.ok(f, `${p} 가 없다. 있는 것: ${result.files.map((x) => x.path).join(', ')}`);
+  return f.content;
+};
+const has = (result, p) => result.files.some((x) => x.path === p);
+
+test('카탈로그: 백엔드·프런트·DB 선택지와 버전 목록', () => {
+  const ids = (list) => list.map((x) => x.id);
+  assert.deepEqual(ids(catalog.backends), ['none', 'spring-gradle', 'egov-maven', 'aspnet', 'fastapi']);
+  assert.deepEqual(ids(catalog.frontends), ['react', 'vue', 'angular', 'flutter']);
+  assert.ok(ids(catalog.dbs).includes('postgresql'));
+  assert.ok(ids(catalog.dbs).includes('none'));
+  const spring = catalog.backends.find((b) => b.id === 'spring-gradle');
+  assert.ok(spring.versions.java.length > 0 && spring.versions.boot.length > 0);
+  assert.ok(spring.versions.boot.some((v) => v.startsWith('4.')), 'Spring Boot 4.x');
+  assert.ok(spring.versions.boot.some((v) => v.startsWith('3.')), 'Spring Boot 3.x');
+  const egov = catalog.backends.find((b) => b.id === 'egov-maven');
+  assert.match(egov.label, /eGovFrame/);
+  assert.ok(egov.versions.egov.includes('5.0.0'));
+  assert.ok(catalog.frontends.find((f) => f.id === 'react').versions.react.length > 0);
+});
+
+test('검증: 이름 형식, 백엔드·프런트 중 하나 이상, 이름·폴더 중복, 자바 패키지', () => {
+  assert.match(validate({ ...base, projectName: 'Order Portal' }).join(), /프로젝트 이름/);
+  assert.match(validate(base).join(), /백엔드나 프런트/);
+  assert.match(
+    validate({ ...base, frontends: [{ stack: 'react', name: 'web' }, { stack: 'vue', name: 'web' }] }).join(),
+    /web.*중복/,
+  );
+  assert.match(
+    validate({ ...base, backend: { stack: 'spring-gradle', basePackage: 'Com.Example-x' } }).join(),
+    /패키지/,
+  );
+  assert.deepEqual(validate({ ...base, frontends: [{ stack: 'react', name: 'web' }] }), []);
+});
+
+test('생성: 잘못된 입력이면 오류', () => {
+  assert.throws(() => generate(base), /백엔드나 프런트/);
+});
+
+test('공통 표준 파일: CLAUDE.md 채움, 문서·설정·CI·tools/tdd', () => {
+  const r = generate({ ...base, frontends: [{ stack: 'react', name: 'web' }] });
+  const claude = file(r, 'CLAUDE.md');
+  assert.doesNotMatch(claude, /\{\{/, '채워지지 않은 자리표시자');
+  assert.match(claude, /# 주문 포털/);
+  assert.match(claude, /주문 접수와 배송 현황/);
+  assert.match(claude, /PostgreSQL/);
+  assert.match(claude, /요구사항정의서 v1\.0/);
+  assert.match(claude, /화면설계서 v0\.3/);
+  assert.match(claude, /feature\/<2레벨기능ID>-<3레벨번호>-<계정>-<YYMMDD>/);
+  assert.match(claude, /UP-OR-001/, '추가 식별자 규칙');
+  assert.match(claude, /React 18\.3\.1/);
+  for (const p of [
+    'project-docs/decisions/README.md',
+    'project-docs/decisions/_template.md',
+    'project-docs/open-issues/README.md',
+    'project-docs/guide/tdd.md',
+    'project-docs/guide/dev-workflow.md',
+    'project-docs/guide/team-setup.md',
+    '.gitlab/merge_request_templates/Default.md',
+    '.claude/rules/_example.md',
+    '.gitignore',
+    '.gitattributes',
+    'README.md',
+  ]) {
+    assert.ok(has(r, p), p);
+  }
+  assert.match(file(r, '.gitignore'), /^local\/$/m);
+  assert.match(file(r, '.gitignore'), /node_modules\//);
+  // 프로젝트를 만든 선택을 결정으로 남긴다
+  const decision = r.files.find((f) => /^project-docs\/decisions\/\d{8}-dev-process-team-tdd\.md$/.test(f.path));
+  assert.ok(decision, '결정 파일');
+  assert.match(decision.content, /status: 확정/);
+  assert.match(decision.content, /React 18\.3\.1/);
+  // tools/tdd 는 플러그인 스크립트와 똑같다
+  for (const [p, src] of [
+    ['tools/tdd/check-test-isolation.cjs', 'scripts/check-test-isolation.cjs'],
+    ['tools/tdd/list-docs.cjs', 'scripts/list-docs.cjs'],
+    ['tools/tdd/lib/tdd-config.cjs', 'scripts/lib/tdd-config.cjs'],
+  ]) {
+    assert.equal(file(r, p), fs.readFileSync(path.join(PLUGIN, src), 'utf8'), p);
+  }
+  assert.match(file(r, '.gitlab-ci.yml'), /^web:$/m);
+  assert.match(file(r, '.gitlab-ci.yml'), /^test-isolation-web:$/m);
+  assert.ok(!has(r, '.claude/settings.json'), '마켓플레이스 주소가 없으면 만들지 않는다');
+});
+
+test('브랜치 규칙: 기능ID 기준, 2레벨만 / 2레벨-3레벨 선택', () => {
+  assert.deepEqual(catalog.branchLevels.map((x) => x.id), ['2-3', '2']);
+  const fe = [{ stack: 'react', name: 'web' }];
+
+  const two = file(generate({ ...base, branchLevel: '2', frontends: fe }), 'CLAUDE.md');
+  assert.match(two, /feature\/<기능ID>-<계정>-<YYMMDD>/);
+  assert.match(two, /feature\/AN1-hong-261208/);
+  assert.match(two, /기능구성도 v0\.7/);
+  assert.doesNotMatch(two, /3레벨/);
+
+  const three = generate({ ...base, branchLevel: '2-3', frontends: fe });
+  const claude = file(three, 'CLAUDE.md');
+  assert.match(claude, /feature\/AN1-1-hong-261208/);
+  assert.match(claude, /fix\//);
+  // 기능ID 의 출처 문서를 밝힌다
+  assert.match(claude, /기능ID[^\n]*기능구성도 v0\.7/);
+  const decision = three.files.find((f) => /dev-process-team-tdd\.md$/.test(f.path)).content;
+  assert.match(decision, /<2레벨기능ID>-<3레벨번호>/);
+
+  // 고르지 않으면 2레벨-3레벨
+  const { branchLevel, ...noLevel } = base;
+  assert.match(file(generate({ ...noLevel, frontends: fe }), 'CLAUDE.md'), /<3레벨번호>/);
+  assert.match(validate({ ...base, branchLevel: '4', frontends: fe }).join(), /브랜치/);
+});
+
+test('기능구성도(기능ID 기준 문서)는 필수', () => {
+  const fe = [{ stack: 'react', name: 'web' }];
+  const withoutFeatureDoc = base.docs.filter((d) => !d.featureIds);
+  assert.match(validate({ ...base, docs: withoutFeatureDoc, frontends: fe }).join(), /기능구성도/);
+  assert.match(validate({ ...base, docs: [{ name: ' ', featureIds: true }], frontends: fe }).join(), /기능구성도/);
+  assert.match(
+    validate({ ...base, docs: [{ name: 'A', featureIds: true }, { name: 'B', featureIds: true }], frontends: fe }).join(),
+    /기능구성도/,
+  );
+});
+
+test('기본 브랜치가 master 면 생성 파일 어디에도 origin/main 이 남지 않는다', () => {
+  const r = generate({ ...base, defaultBranch: 'master', frontends: [{ stack: 'react', name: 'web' }] });
+  for (const f of r.files) {
+    assert.doesNotMatch(f.content, /origin\/main\b/, f.path);
+    assert.doesNotMatch(f.content, /\{\{DEFAULT_BRANCH\}\}/, f.path);
+  }
+  assert.match(file(r, '.gitlab/merge_request_templates/Default.md'), /check-test-isolation\.cjs origin\/master/);
+  assert.match(file(r, 'project-docs/guide/tdd.md'), /check-test-isolation\.cjs origin\/master/);
+  assert.match(file(r, 'project-docs/guide/team-setup.md'), /check-test-isolation\.cjs origin\/master/);
+  assert.match(file(r, 'CLAUDE.md'), /master/);
+});
+
+test('카탈로그: 기본 브랜치 선택지 main·master', () => {
+  assert.deepEqual(catalog.branches, ['main', 'master']);
+});
+
+test('플러그인 공통 규칙·스크립트에 기본 브랜치 이름(origin/main)을 고정하지 않는다', () => {
+  for (const p of ['rules/core.md', 'scripts/check-test-isolation.cjs']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(PLUGIN, p), 'utf8'), /origin\/main\b/, p);
+  }
+});
+
+test('마켓플레이스 주소가 있으면 .claude/settings.json 에 넣는다', () => {
+  const r = generate({ ...base, marketplaceUrl: 'https://git.example.com/std/ai-team-standard.git', frontends: [{ stack: 'react', name: 'web' }] });
+  const s = JSON.parse(file(r, '.claude/settings.json'));
+  assert.equal(s.extraKnownMarketplaces['ai-team-standard'].source.url, 'https://git.example.com/std/ai-team-standard.git');
+  assert.equal(s.enabledPlugins['team-tdd@ai-team-standard'], true);
+});
+
+test('Spring Boot(Gradle): 빌드 파일·예시 코드·테스트, 프로필, Gradle wrapper 후처리', () => {
+  const r = generate({
+    ...base,
+    backend: { stack: 'spring-gradle', basePackage: 'com.example.order', java: '21', boot: '4.2.0' },
+  });
+  const gradle = file(r, 'backend/build.gradle');
+  assert.match(gradle, /id 'org\.springframework\.boot' version '4\.2\.0'/);
+  assert.match(gradle, /JavaLanguageVersion\.of\(21\)/);
+  assert.match(gradle, /spring-boot-starter-webmvc'/);
+  assert.match(gradle, /spring-boot-starter-webmvc-test'/);
+  assert.match(gradle, /group = 'com\.example'/);
+  assert.match(file(r, 'backend/settings.gradle'), /rootProject\.name = 'order-portal'/);
+  assert.match(file(r, 'backend/src/main/java/com/example/order/Application.java'), /^package com\.example\.order;/m);
+  assert.match(file(r, 'backend/src/main/java/com/example/order/HealthController.java'), /\/api\/health/);
+  assert.match(file(r, 'backend/src/test/java/com/example/order/HealthControllerTest.java'), /MockMvc/);
+  assert.match(file(r, 'backend/src/main/resources/application.yml'), /order-portal/);
+
+  const cfg = JSON.parse(file(r, 'tdd.config.json'));
+  const p = cfg.profiles.find((x) => x.name === 'backend');
+  assert.equal(p.preset, 'java-gradle');
+  assert.equal(p.dir, 'backend');
+  assert.deepEqual(p.main, ['backend/src/main/**']);
+  assert.deepEqual(p.test, ['backend/src/test/**']);
+  assert.deepEqual(p.classRoots, ['backend/src/test/java/']);
+  assert.equal(p.ciImage, 'eclipse-temurin:21-jdk');
+  assert.ok(r.postSteps.some((s) => s.kind === 'gradle-wrapper' && s.dir === 'backend' && s.version === '9.9.2'));
+  assert.match(file(r, '.gitlab-ci.yml'), /image: eclipse-temurin:21-jdk/);
+});
+
+test('Spring Boot 3.x(Gradle): web 스타터와 Boot 3 테스트 패키지', () => {
+  const r = generate({ ...base, backend: { stack: 'spring-gradle', basePackage: 'com.example.order', java: '21', boot: '3.5.16' } });
+  const gradle = file(r, 'backend/build.gradle');
+  assert.match(gradle, /id 'org\.springframework\.boot' version '3\.5\.16'/);
+  assert.match(gradle, /spring-boot-starter-web'/);
+  assert.match(gradle, /spring-boot-starter-test'/);
+  assert.doesNotMatch(gradle, /webmvc/);
+  const t = file(r, 'backend/src/test/java/com/example/order/HealthControllerTest.java');
+  assert.match(t, /import org\.springframework\.boot\.test\.autoconfigure\.web\.servlet\.AutoConfigureMockMvc;/);
+  assert.ok(r.postSteps.some((s) => s.kind === 'gradle-wrapper' && s.dir === 'backend'));
+  assert.match(file(r, 'CLAUDE.md'), /Spring Boot 3\.5\.16/);
+});
+
+test('eGovFrame(Maven): eGovFrame 부모 POM·저장소·실행환경, 기본 패키지 egovframework, mvn 명령', () => {
+  const r = generate({ ...base, backend: { stack: 'egov-maven', egov: '5.0.0', java: '17' } });
+  const pom = file(r, 'backend/pom.xml');
+  assert.match(pom, /<groupId>org\.egovframe\.boot<\/groupId>\s*<artifactId>egovframe-boot-starter-parent<\/artifactId>\s*<version>5\.0\.0<\/version>/);
+  assert.match(pom, /https:\/\/maven\.egovframe\.go\.kr\/maven\//);
+  assert.match(pom, /egovframe-rte-fdl-cmmn/);
+  assert.match(pom, /egovframe-rte-ptl-mvc/);
+  assert.match(pom, /spring-boot-starter-web</);
+  assert.match(pom, /<java\.version>17<\/java\.version>/);
+  // eGovFrame 관례: 기본 패키지 egovframework.<이름>
+  assert.ok(has(r, 'backend/src/main/java/egovframework/orderportal/Application.java'));
+  assert.match(
+    file(r, 'backend/src/test/java/egovframework/orderportal/HealthControllerTest.java'),
+    /org\.springframework\.boot\.test\.autoconfigure\.web\.servlet\.AutoConfigureMockMvc/,
+  );
+  const p = JSON.parse(file(r, 'tdd.config.json')).profiles[0];
+  assert.equal(p.preset, 'java-maven');
+  assert.match(p.testCommand, /^mvn /);
+  assert.match(p.red, /^mvn /);
+  assert.equal(p.ciImage, 'maven:3.9-eclipse-temurin-17');
+  const claude = file(r, 'CLAUDE.md');
+  assert.match(claude, /eGovFrame 5\.0\.0/);
+  assert.match(claude, /Spring Boot 3\.5/);
+});
+
+test('eGovFrame: 패키지를 직접 주면 그대로 쓴다', () => {
+  const r = generate({ ...base, backend: { stack: 'egov-maven', basePackage: 'egovframework.order' } });
+  assert.ok(has(r, 'backend/src/main/java/egovframework/order/Application.java'));
+});
+
+test('ASP.NET Core: 앱·테스트 프로젝트, 대상 프레임워크, SDK 이미지', () => {
+  const r = generate({ ...base, backend: { stack: 'aspnet', dotnet: '8' } });
+  assert.match(file(r, 'backend/src/OrderPortal.Api/OrderPortal.Api.csproj'), /<TargetFramework>net8\.0<\/TargetFramework>/);
+  assert.match(file(r, 'backend/src/OrderPortal.Api/Program.cs'), /\/api\/health/);
+  const testProj = file(r, 'backend/tests/OrderPortal.Api.Tests/OrderPortal.Api.Tests.csproj');
+  assert.match(testProj, /Microsoft\.AspNetCore\.Mvc\.Testing/);
+  assert.match(testProj, /ProjectReference/);
+  assert.match(file(r, 'backend/tests/OrderPortal.Api.Tests/HealthTests.cs'), /WebApplicationFactory/);
+  assert.ok(has(r, 'backend/OrderPortal.sln') || has(r, 'backend/OrderPortal.slnx'));
+  const p = JSON.parse(file(r, 'tdd.config.json')).profiles[0];
+  assert.equal(p.preset, 'dotnet');
+  assert.equal(p.ciImage, 'mcr.microsoft.com/dotnet/sdk:8.0');
+  assert.deepEqual(p.main, ['backend/src/**']);
+});
+
+test('FastAPI: 앱·테스트·requirements, 패키지 경로, Python 이미지', () => {
+  const r = generate({ ...base, backend: { stack: 'fastapi', python: '3.12' } });
+  assert.match(file(r, 'backend/app/main.py'), /\/api\/health/);
+  assert.match(file(r, 'backend/tests/test_health.py'), /TestClient/);
+  assert.match(file(r, 'backend/requirements.txt'), /fastapi/);
+  assert.match(file(r, 'backend/requirements.txt'), /pytest/);
+  const p = JSON.parse(file(r, 'tdd.config.json')).profiles[0];
+  assert.deepEqual(p.main, ['backend/app/**/*.py']);
+  assert.equal(p.ciImage, 'python:3.12');
+});
+
+test('React·Vue: package.json 버전, Vitest 예시 테스트, Node 이미지', () => {
+  const r = generate({
+    ...base,
+    node: '22',
+    frontends: [
+      { stack: 'react', name: 'admin', react: '18.3.1' },
+      { stack: 'vue', name: 'user' },
+    ],
+  });
+  const react = JSON.parse(file(r, 'frontend/admin/package.json'));
+  assert.equal(react.dependencies.react, '18.3.1');
+  assert.equal(react.scripts.test, 'vitest run');
+  assert.ok(react.devDependencies.vitest);
+  assert.match(file(r, 'frontend/admin/src/App.test.jsx'), /render/);
+  assert.ok(has(r, 'frontend/admin/index.html'));
+  assert.ok(has(r, 'frontend/admin/vite.config.js'));
+  const vue = JSON.parse(file(r, 'frontend/user/package.json'));
+  assert.ok(vue.dependencies.vue);
+  assert.ok(vue.devDependencies['@vue/test-utils']);
+  assert.match(file(r, 'frontend/user/src/App.test.js'), /mount/);
+  const cfg = JSON.parse(file(r, 'tdd.config.json'));
+  assert.deepEqual(cfg.profiles.map((p) => [p.name, p.dir, p.preset, p.ciImage]), [
+    ['admin', 'frontend/admin', 'js-vitest', 'node:22'],
+    ['user', 'frontend/user', 'js-vitest', 'node:22'],
+  ]);
+  assert.deepEqual(cfg.profiles[0].main, ['frontend/admin/src/**']);
+  assert.ok(cfg.profiles[0].test.every((g) => g.startsWith('frontend/admin/')));
+});
+
+test('Angular 는 표준 파일과 공식 생성기 안내, Flutter 는 pubspec·위젯 테스트', () => {
+  const r = generate({ ...base, frontends: [{ stack: 'angular', name: 'console' }, { stack: 'flutter', name: 'mobile' }] });
+  assert.match(file(r, 'frontend/console/README.md'), /ng new/);
+  const cfg = JSON.parse(file(r, 'tdd.config.json'));
+  assert.equal(cfg.profiles[0].preset, 'angular');
+  assert.match(file(r, 'frontend/mobile/pubspec.yaml'), /flutter_test/);
+  assert.match(file(r, 'frontend/mobile/test/app_test.dart'), /testWidgets/);
+  assert.equal(cfg.profiles[1].preset, 'flutter');
+});
+
+test('결과에 검증 여부를 알린다(이 표준에서 실제 빌드를 확인한 스택인지)', () => {
+  const r = generate({ ...base, backend: { stack: 'aspnet' }, frontends: [{ stack: 'react', name: 'web' }] });
+  const notes = r.notes.join('\n');
+  assert.match(notes, /ASP\.NET Core.*확인하지 않았/);
+  assert.doesNotMatch(notes, /React.*확인하지 않았/);
+});

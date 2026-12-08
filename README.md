@@ -9,7 +9,8 @@
 | 역할 세션 hook | `AI_ROLE=test-writer`는 구현 수정, `AI_ROLE=implementer`는 테스트 수정을 막는다 |
 | 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지. 로컬과 CI 에서 |
 | 결정·미결 기록 | `project-docs/decisions/`·`open-issues/`에 파일 하나씩, 목록 도구 |
-| 스킬 | `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
+| 새 프로젝트 생성 화면 | start.spring.io 처럼 백엔드·프런트·버전·DB·기준 문서·규칙을 고르면 표준 파일 + 언어별 최소 골격 + git 첫 커밋을 만든다(로컬 화면) |
+| 스킬 | `new-project`, `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
 | 언어 프리셋 | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`, `flutter` |
 | GitLab CI 생성 | 프로필마다 빌드·테스트 작업과 격리 검사 작업 |
 
@@ -17,8 +18,15 @@
 
 ## 프로젝트에 적용하기
 1. 플러그인을 받는다(아래 "설치").
-2. 프로젝트를 Claude Code 로 열고 `/team-tdd:init-project` — 언어를 감지하고 질문한 뒤 `tdd.config.json`, `tools/tdd/`, `CLAUDE.md`, `project-docs/`, MR 템플릿, `.gitlab-ci.yml`, `.claude/settings.json`을 만든다.
-3. 팀원은 저장소를 받고 `project-docs/guide/team-setup.md`대로 플러그인을 한 번 설치한다.
+2. **새 프로젝트**는 생성 화면으로 만든다. Claude Code 에서 `/team-tdd:new-project`, 또는 이 저장소를 받아 한 줄로:
+   ```bash
+   npm run new-project                          # 새 프로젝트는 이 저장소의 상위 폴더(예: c:\git)에 만든다
+   npm run new-project -- --parent D:/work      # 만들 위치 지정 (--port 61000 포트 고정, --no-open 브라우저 안 열기)
+   ```
+   Node 18 이상과 git 만 있으면 된다(`npm install` 불필요). 화면은 127.0.0.1 에서만 열리고, 콘솔에 찍힌 토큰 주소로 연다. 끝내려면 Ctrl+C.
+   골격을 실제로 빌드·테스트해 확인한 스택: Spring Boot 4.x·3.x(Gradle), eGovFrame 5.0(Maven), React, Vue. ASP.NET Core·FastAPI·Flutter 는 미검증으로 표시된다.
+3. **이미 있는 저장소**는 Claude Code 로 열고 `/team-tdd:init-project` — 언어를 감지하고 질문한 뒤 `tdd.config.json`, `tools/tdd/`, `CLAUDE.md`, `project-docs/`, MR 템플릿, `.gitlab-ci.yml`, `.claude/settings.json`을 만든다.
+4. 팀원은 저장소를 받고 `project-docs/guide/team-setup.md`대로 플러그인을 한 번 설치한다.
 
 ## 설치
 Git 이 이 저장소를 비밀번호 입력 없이 읽을 수 있어야 한다(Git Credential Manager 저장 또는 SSH 키).
@@ -37,6 +45,7 @@ plugins/team-tdd/
   hooks/hooks.json            PreToolUse(역할 차단), SessionStart(공통 규칙)
   rules/core.md               공통 규칙
   scripts/                    guard-tests, session-context, check-test-isolation, list-docs, gen-gitlab-ci, lib/tdd-config
+  scripts/new-project/        생성 화면: generate(파일 목록), skeletons(언어별 골격), write(쓰기·git), server·ui.html
   profiles/*.json             언어 프리셋
   skills/*/SKILL.md
   templates/                  CLAUDE.md, project-docs, MR 템플릿, .claude 설정

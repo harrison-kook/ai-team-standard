@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>새 프로젝트 만들기 · team-tdd</title>
+<style>
+  :root { --fg:#1f2328; --muted:#59636e; --line:#d1d9e0; --bg:#f6f8fa; --accent:#0969da; --ok:#1a7f37; --err:#cf222e; --warn:#9a6700; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui, "Malgun Gothic", sans-serif; color:var(--fg); background:var(--bg); }
+  header { padding:16px 24px; background:#fff; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:4px 0 0; color:var(--muted); }
+  main { display:grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap:20px; padding:20px 24px; max-width:1400px; margin:0 auto; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  fieldset { background:#fff; border:1px solid var(--line); border-radius:8px; margin:0 0 16px; padding:12px 16px 16px; }
+  legend { font-weight:600; padding:0 6px; }
+  label { display:block; margin:8px 0 2px; font-weight:500; }
+  .hint { color:var(--muted); font-size:12px; margin:2px 0 0; }
+  input[type=text], select, textarea { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
+  textarea { min-height:60px; resize:vertical; }
+  .row { display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:10px; }
+  .item { border:1px dashed var(--line); border-radius:6px; padding:8px 10px; margin:8px 0; position:relative; }
+  .item .remove { position:absolute; top:6px; right:6px; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:6px; padding:5px 12px; cursor:pointer; }
+  button:hover { background:var(--bg); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; padding:8px 18px; }
+  button.primary:disabled { opacity:.5; cursor:not-allowed; }
+  .check { display:flex; gap:6px; align-items:center; margin:6px 0; font-weight:400; }
+  .badge { font-size:11px; padding:1px 6px; border-radius:10px; border:1px solid var(--line); color:var(--muted); margin-left:4px; }
+  .badge.warn { color:var(--warn); border-color:var(--warn); }
+  aside { position:sticky; top:16px; align-self:start; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 16px; margin-bottom:16px; }
+  .panel h2 { font-size:15px; margin:0 0 8px; }
+  ul.errors { color:var(--err); margin:0; padding-left:18px; }
+  ul.notes { color:var(--warn); margin:0; padding-left:18px; }
+  pre.tree { max-height:360px; overflow:auto; background:var(--bg); padding:8px; border-radius:6px; font-size:12px; margin:0; }
+  .step-ok { color:var(--ok); } .step-fail { color:var(--err); }
+  .step pre { white-space:pre-wrap; font-size:11px; max-height:160px; overflow:auto; background:var(--bg); padding:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>새 프로젝트 만들기</h1>
+  <p>team-tdd 표준(CLAUDE.md · TDD 개발 방식 · CI · 결정 기록)과 언어별 최소 골격을 한 번에 만듭니다. 이 화면은 내 PC에서만 열립니다.</p>
+</header>
+<main>
+<form id="f" autocomplete="off" onsubmit="return false">
+  <fieldset>
+    <legend>프로젝트</legend>
+    <div class="row">
+      <div><label for="projectName">프로젝트 이름(폴더)</label><input type="text" id="projectName" placeholder="order-portal"><p class="hint">영문 소문자·숫자·하이픈</p></div>
+      <div><label for="displayName">표시 이름</label><input type="text" id="displayName" placeholder="주문 포털"></div>
+    </div>
+    <label for="overview">개요</label>
+    <textarea id="overview" placeholder="무엇을 만드는지 한두 문장"></textarea>
+  </fieldset>
+
+  <fieldset>
+    <legend>백엔드</legend>
+    <div class="row">
+      <div><label for="backendStack">언어·프레임워크</label><select id="backendStack"></select></div>
+      <div id="backendDirWrap"><label for="backendDir">폴더</label><input type="text" id="backendDir" value="backend"></div>
+    </div>
+    <div class="row" id="backendVersions"></div>
+    <div id="pkgWrap"><label for="basePackage">자바 기본 패키지</label><input type="text" id="basePackage" placeholder="com.example.order"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>프런트 앱 <span class="hint">(여러 개 가능)</span></legend>
+    <div id="frontends"></div>
+    <button type="button" id="addFrontend">+ 프런트 앱 추가</button>
+    <label for="node">Node 버전(JS 프런트·CI)</label><select id="node"></select>
+  </fieldset>
+
+  <fieldset>
+    <legend>DB</legend>
+    <select id="db" aria-label="DB 종류"></select>
+    <p class="hint">접속 정보는 저장소에 넣지 않고 환경변수로 줍니다.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>기준 문서 <span class="hint">(위에 있을수록 우선, 결정사항이 항상 1순위)</span></legend>
+    <div id="docs"></div>
+    <button type="button" id="addDoc">+ 문서 추가</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>협업 규칙</legend>
+    <div class="row">
+      <div><label for="defaultBranchSelect">기본 브랜치</label><select id="defaultBranchSelect"></select></div>
+      <div id="defaultBranchWrap" hidden><label for="defaultBranch">브랜치 이름</label><input type="text" id="defaultBranch" placeholder="develop"></div>
+    </div>
+    <label for="branchLevel">브랜치 이름 규칙 — <code>feature/&lt;기능ID&gt;-&lt;계정&gt;-&lt;YYMMDD&gt;</code>, 기능ID 레벨</label>
+    <select id="branchLevel"></select>
+    <p class="hint">기능ID 는 기준 문서의 기능구성도에서 가져옵니다. 버그 수정은 <code>fix/</code>, 문서·설정은 <code>docs/</code>·<code>chore/</code> + 짧은 영문.</p>
+    <label for="idRule">그 밖의 식별자 규칙(화면ID 등, 선택)</label>
+    <input type="text" id="idRule" placeholder="예: 화면ID UP-XX-000 (없으면 비움)">
+    <label for="marketplaceUrl">플러그인 마켓플레이스 Git 주소 <span class="hint">(선택: 넣으면 팀원이 저장소를 열 때 team-tdd 설치를 안내)</span></label>
+    <input type="text" id="marketplaceUrl" placeholder="https://git.example.com/group/ai-team-standard.git">
+  </fieldset>
+
+  <fieldset>
+    <legend>만들기</legend>
+    <label for="parentDir">만들 위치(상위 폴더)</label>
+    <input type="text" id="parentDir">
+    <label class="check"><input type="checkbox" id="git" checked> git 저장소를 만들고 첫 커밋까지 한다(push 하지 않음)</label>
+    <div class="row">
+      <div><label for="authorName">첫 커밋 작성자 이름</label><input type="text" id="authorName"></div>
+      <div><label for="authorEmail">작성자 이메일</label><input type="text" id="authorEmail"></div>
+    </div>
+    <p class="hint">기본값은 이 화면을 띄운 폴더의 git 설정입니다. 첫 커밋에만 쓰고 git 설정은 바꾸지 않습니다.</p>
+    <label class="check"><input type="checkbox" id="verify"> 만든 뒤 테스트를 돌려 본다(npm install·gradle 다운로드로 몇 분 걸릴 수 있음)</label>
+    <p><button type="button" class="primary" id="generate">프로젝트 만들기</button></p>
+  </fieldset>
+</form>
+
+<aside>
+  <div class="panel" id="errorsPanel" hidden><h2>확인할 것</h2><ul class="errors" id="errors"></ul></div>
+  <div class="panel" id="notesPanel" hidden><h2>참고</h2><ul class="notes" id="notes"></ul></div>
+  <div class="panel" id="resultPanel" hidden><h2>결과</h2><div id="result"></div></div>
+  <div class="panel"><h2>만들 파일 <span class="hint" id="count"></span></h2><pre class="tree" id="tree">입력하면 여기에 표시됩니다.</pre></div>
+</aside>
+</main>
+
+<script>
+'use strict';
+const TOKEN = '__TOKEN__';
+history.replaceState(null, '', '/'); // 주소창에서 토큰을 지운다(저장하지 않음)
+const $ = (id) => document.getElementById(id);
+let catalog;
+
+async function api(p, body) {
+  const r = await fetch(p, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'content-type': 'application/json', 'x-token': TOKEN },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({ errors: [`응답 오류 ${r.status}`] }));
+  return { status: r.status, data };
+}
+
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const c of children) e.append(c);
+  return e;
+}
+
+function options(select, list, label = (x) => x.label || x, value = (x) => x.id || x) {
+  select.replaceChildren(...list.map((x) => el('option', { value: value(x) }, label(x) + (x.verified === false ? ' (골격 미검증)' : ''))));
+}
+
+const VERSION_LABEL = { java: 'Java', boot: 'Spring Boot', egov: 'eGovFrame', dotnet: '.NET', python: 'Python', react: 'React', vue: 'Vue', angular: 'Angular CLI', flutter: 'Flutter 채널' };
+
+function versionSelects(container, versions, prefix) {
+  container.replaceChildren();
+  for (const [k, list] of Object.entries(versions || {})) {
+    const id = `${prefix}-${k}`;
+    const s = el('select', { id, 'data-key': k, onchange: schedule });
+    options(s, list, (x) => x, (x) => x);
+    container.append(el('div', {}, el('label', { for: id }, VERSION_LABEL[k] || k), s));
+  }
+}
+
+function renderBackend() {
+  const be = catalog.backends.find((b) => b.id === $('backendStack').value);
+  versionSelects($('backendVersions'), be.versions, 'be');
+  if (be.bootOf) {
+    // eGovFrame 은 Spring Boot 버전을 고르지 않는다(eGovFrame 버전이 정한다)
+    const egovSel = $('be-egov');
+    const info = el('p', { class: 'hint', id: 'bootOfHint' });
+    const show = () => { info.textContent = `Spring Boot ${be.bootOf[egovSel.value]} (eGovFrame ${egovSel.value} 기준)`; };
+    egovSel.addEventListener('change', show);
+    show();
+    $('backendVersions').append(info);
+  }
+  $('pkgWrap').hidden = !be.javaPackage;
+  $('basePackage').placeholder = be.javaPackage ? `${be.javaPackage}.order (비우면 ${be.javaPackage}.<프로젝트 이름>)` : '';
+  $('backendDirWrap').hidden = be.id === 'none';
+}
+
+let feSeq = 0;
+function addFrontend(stack = 'react', name = '') {
+  const n = ++feSeq;
+  const box = el('div', { class: 'item' });
+  const stackSel = el('select', { id: `fe${n}-stack`, 'data-role': 'stack' });
+  options(stackSel, catalog.frontends);
+  stackSel.value = stack;
+  const nameIn = el('input', { type: 'text', id: `fe${n}-name`, 'data-role': 'name', placeholder: 'web', value: name, oninput: schedule });
+  const vers = el('div', { class: 'row' });
+  const render = () => { versionSelects(vers, catalog.frontends.find((f) => f.id === stackSel.value).versions, `fe${n}`); schedule(); };
+  stackSel.addEventListener('change', render);
+  box.append(
+    el('button', { type: 'button', class: 'remove', 'aria-label': '이 앱 빼기', onclick: () => { box.remove(); schedule(); } }, '빼기'),
+    el('div', { class: 'row' },
+      el('div', {}, el('label', { for: stackSel.id }, '종류'), stackSel),
+      el('div', {}, el('label', { for: nameIn.id }, '앱 이름(폴더 frontend/이름)'), nameIn)),
+    vers,
+  );
+  $('frontends').append(box);
+  render();
+}
+
+let docSeq = 0;
+// featureIds: 기능ID 의 기준 문서(기능구성도). 필수라 뺄 수 없고, 순서만 바꿀 수 있다.
+function addDoc(name = '', purpose = '', featureIds = false) {
+  const n = ++docSeq;
+  const box = el('div', { class: 'item' });
+  if (featureIds) box.dataset.featureIds = '1';
+  const move = (dir) => {
+    const sib = dir < 0 ? box.previousElementSibling : box.nextElementSibling;
+    if (!sib) return;
+    if (dir < 0) sib.before(box); else sib.after(box);
+    schedule();
+  };
+  box.append(
+    el('div', { class: 'remove' },
+      el('button', { type: 'button', 'aria-label': '우선순위 올리기', onclick: () => move(-1) }, '↑'), ' ',
+      el('button', { type: 'button', 'aria-label': '우선순위 내리기', onclick: () => move(1) }, '↓'),
+      ...(featureIds ? [] : [' ', el('button', { type: 'button', 'aria-label': '이 문서 빼기', onclick: () => { box.remove(); schedule(); } }, '빼기')])),
+    ...(featureIds ? [el('p', { class: 'hint' }, '필수 · 기능ID 의 기준(브랜치 이름에 씀)')] : []),
+    el('div', { class: 'row' },
+      el('div', {}, el('label', { for: `doc${n}-name` }, featureIds ? '기능구성도 문서 이름' : '문서 이름'), el('input', { type: 'text', id: `doc${n}-name`, 'data-role': 'name', value: name, placeholder: featureIds ? '기능구성도 v1.0' : '화면설계서 v1.0', oninput: schedule })),
+      el('div', {}, el('label', { for: `doc${n}-purpose` }, '용도'), el('input', { type: 'text', id: `doc${n}-purpose`, 'data-role': 'purpose', value: purpose, placeholder: '화면ID·영역의 기준', oninput: schedule }))),
+  );
+  $('docs').append(box);
+}
+
+function collect() {
+  const versionsOf = (container) => Object.fromEntries([...container.querySelectorAll('select[data-key]')].map((s) => [s.dataset.key, s.value]));
+  const backend = { stack: $('backendStack').value, dir: $('backendDir').value.trim(), ...versionsOf($('backendVersions')) };
+  if (!$('pkgWrap').hidden && $('basePackage').value.trim()) backend.basePackage = $('basePackage').value.trim();
+  const frontends = [...$('frontends').children].map((box) => ({
+    stack: box.querySelector('[data-role=stack]').value,
+    name: box.querySelector('[data-role=name]').value.trim(),
+    ...versionsOf(box),
+  }));
+  const docs = [...$('docs').children].map((box) => ({
+    name: box.querySelector('[data-role=name]').value.trim(),
+    purpose: box.querySelector('[data-role=purpose]').value.trim(),
+    ...(box.dataset.featureIds ? { featureIds: true } : {}),
+  })).filter((d) => d.name);
+  const v = (id) => $(id).value.trim();
+  const o = { projectName: v('projectName'), displayName: v('displayName'), overview: v('overview'), defaultBranch: $('defaultBranchSelect').value === '__custom' ? v('defaultBranch') : $('defaultBranchSelect').value,
+    db: $('db').value, node: $('node').value, docs, backend, frontends };
+  o.branchLevel = $('branchLevel').value;
+  if (v('idRule')) o.idRule = v('idRule');
+  if (v('marketplaceUrl')) o.marketplaceUrl = v('marketplaceUrl');
+  return o;
+}
+
+function list(ul, panel, items) {
+  ul.replaceChildren(...items.map((t) => el('li', {}, t)));
+  panel.hidden = items.length === 0;
+}
+
+function tree(paths) {
+  const lines = [];
+  let prev = [];
+  for (const p of paths) {
+    const parts = p.split('/');
+    let i = 0;
+    while (i < parts.length - 1 && prev[i] === parts[i]) i++;
+    for (; i < parts.length; i++) lines.push('  '.repeat(i) + parts[i] + (i < parts.length - 1 ? '/' : ''));
+    prev = parts;
+  }
+  return lines.join('\n');
+}
+
+let timer;
+function schedule() { clearTimeout(timer); timer = setTimeout(preview, 250); }
+
+async function preview() {
+  const { data } = await api('/api/preview', { options: collect() });
+  list($('errors'), $('errorsPanel'), data.errors || []);
+  list($('notes'), $('notesPanel'), data.notes || []);
+  $('generate').disabled = (data.errors || []).length > 0;
+  $('tree').textContent = data.files && data.files.length ? tree(data.files) : '입력을 마치면 여기에 표시됩니다.';
+  $('count').textContent = data.files && data.files.length ? `(${data.files.length}개)` : '';
+}
+
+async function generate() {
+  const btn = $('generate');
+  btn.disabled = true;
+  btn.textContent = $('verify').checked ? '만들고 테스트하는 중…' : '만드는 중…';
+  $('resultPanel').hidden = false;
+  $('result').replaceChildren(el('p', {}, '진행 중입니다. 창을 닫지 마세요.'));
+  try {
+    const { status, data } = await api('/api/generate', { options: collect(), parentDir: $('parentDir').value.trim(), git: $('git').checked, verify: $('verify').checked,
+      author: { name: $('authorName').value.trim(), email: $('authorEmail').value.trim() } });
+    if (status !== 200) {
+      $('result').replaceChildren(el('ul', { class: 'errors' }, ...(data.errors || []).map((t) => el('li', {}, t))));
+      return;
+    }
+    const steps = (data.steps || []).map((s) => el('div', { class: 'step' },
+      el('div', { class: s.ok ? 'step-ok' : 'step-fail' }, `${s.ok ? '✔' : '✘'} ${s.name}${s.ok ? ` — ${s.message}` : ''}`),
+      ...(s.ok ? [] : [el('pre', {}, s.message)])));
+    $('result').replaceChildren(
+      el('p', {}, '만들었습니다: ', el('code', {}, data.dir)),
+      ...steps,
+      el('p', { class: 'hint' }, '다음: 그 폴더를 Claude Code 로 열고 project-docs/guide/team-setup.md 를 따라 팀원 설정을 합니다. GitLab 원격 저장소는 직접 만들어 연결하세요.'),
+    );
+  } finally {
+    btn.textContent = '프로젝트 만들기';
+    preview();
+  }
+}
+
+(async function init() {
+  const { status, data } = await api('/api/catalog');
+  if (status !== 200) { document.body.textContent = '토큰이 맞지 않습니다. 콘솔에 출력된 주소로 다시 여세요.'; return; }
+  catalog = data.catalog;
+  $('parentDir').value = data.defaultParent;
+  $('authorName').value = (data.defaultAuthor || {}).name || '';
+  $('authorEmail').value = (data.defaultAuthor || {}).email || '';
+  options($('backendStack'), catalog.backends);
+  $('backendStack').value = 'spring-gradle';
+  options($('db'), catalog.dbs);
+  $('db').value = 'postgresql';
+  options($('node'), catalog.node, (x) => x, (x) => x);
+  options($('defaultBranchSelect'), [...catalog.branches, '__custom'], (x) => (x === '__custom' ? '직접 입력' : x), (x) => x);
+  $('defaultBranchSelect').addEventListener('change', () => { $('defaultBranchWrap').hidden = $('defaultBranchSelect').value !== '__custom'; });
+  renderBackend();
+  addFrontend('react', 'web');
+  $('backendStack').addEventListener('change', () => { renderBackend(); schedule(); });
+  $('addFrontend').addEventListener('click', () => addFrontend('react', ''));
+  $('addDoc').addEventListener('click', () => addDoc());
+  addDoc('', '기능 목록·기능ID', true);
+  options($('branchLevel'), catalog.branchLevels);
+  $('generate').addEventListener('click', generate);
+  $('f').addEventListener('input', schedule);
+  $('f').addEventListener('change', schedule);
+  preview();
+})();
+</script>
+</body>
+</html>

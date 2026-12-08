@@ -70,7 +70,7 @@ function buildJob(profile) {
   const out = [
     `${profile.name}:`,
     '  stage: test',
-    `  image: ${ci.image}`,
+    `  image: ${profile.ciImage || ci.image}`, // 언어 버전을 고르면 프로필에 ciImage 가 있다
     ...variablesBlock(profile, ci),
     ...cacheBlock(profile, ci),
     '  rules:',
@@ -111,7 +111,7 @@ function isolationJob(profile) {
   return [
     `test-isolation-${profile.name}:`,
     '  stage: isolation',
-    `  image: ${ci.image}`,
+    `  image: ${profile.ciImage || ci.image}`,
     '  needs: []',
     ...variablesBlock(profile, ci, { GIT_DEPTH: '0' }),
     ...cacheBlock(profile, ci, 'pull'),
