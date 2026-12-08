@@ -127,8 +127,9 @@ module.exports = { start };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
+  // 같은 옵션이 여러 번 오면 뒤의 값을 쓴다(npm run new-project -- --parent <폴더> 로 기본값을 덮어쓸 수 있게)
   const arg = (name) => {
-    const i = args.indexOf(name);
+    const i = args.lastIndexOf(name);
     return i >= 0 ? args[i + 1] : undefined;
   };
   start({ port: Number(arg('--port') || 0), defaultParent: path.resolve(arg('--parent') || process.cwd()), openBrowser: !args.includes('--no-open') }).then((s) => {

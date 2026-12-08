@@ -18,7 +18,12 @@
 
 ## 프로젝트에 적용하기
 1. 플러그인을 받는다(아래 "설치").
-2. **새 프로젝트**는 `/team-tdd:new-project` — 브라우저에 생성 화면이 열린다. 화면 없이 직접 실행하려면 `node plugins/team-tdd/scripts/new-project/server.cjs --parent <상위 폴더>`.
+2. **새 프로젝트**는 생성 화면으로 만든다. Claude Code 에서 `/team-tdd:new-project`, 또는 이 저장소를 받아 한 줄로:
+   ```bash
+   npm run new-project                          # 새 프로젝트는 이 저장소의 상위 폴더(예: c:\git)에 만든다
+   npm run new-project -- --parent D:/work      # 만들 위치 지정 (--port 61000 포트 고정, --no-open 브라우저 안 열기)
+   ```
+   Node 18 이상과 git 만 있으면 된다(`npm install` 불필요). 화면은 127.0.0.1 에서만 열리고, 콘솔에 찍힌 토큰 주소로 연다. 끝내려면 Ctrl+C.
    골격을 실제로 빌드·테스트해 확인한 스택: Spring Boot 4.x·3.x(Gradle), eGovFrame 5.0(Maven), React, Vue. ASP.NET Core·FastAPI·Flutter 는 미검증으로 표시된다.
 3. **이미 있는 저장소**는 Claude Code 로 열고 `/team-tdd:init-project` — 언어를 감지하고 질문한 뒤 `tdd.config.json`, `tools/tdd/`, `CLAUDE.md`, `project-docs/`, MR 템플릿, `.gitlab-ci.yml`, `.claude/settings.json`을 만든다.
 4. 팀원은 저장소를 받고 `project-docs/guide/team-setup.md`대로 플러그인을 한 번 설치한다.
