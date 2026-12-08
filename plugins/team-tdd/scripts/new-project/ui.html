@@ -91,10 +91,11 @@
       <div><label for="defaultBranchSelect">기본 브랜치</label><select id="defaultBranchSelect"></select></div>
       <div id="defaultBranchWrap" hidden><label for="defaultBranch">브랜치 이름</label><input type="text" id="defaultBranch" placeholder="develop"></div>
     </div>
-    <label for="branchRule">브랜치 이름 규칙</label>
-    <input type="text" id="branchRule" placeholder="feature/&lt;기능ID&gt;-&lt;username&gt;-&lt;YYMMDD&gt; (비우면 기본값)">
-    <label for="idRule">식별자 규칙(화면ID·기능ID 등)</label>
-    <input type="text" id="idRule" placeholder="예: 화면ID UP-XX-000, 기능ID AN1 (없으면 비움)">
+    <label for="branchLevel">브랜치 이름 규칙 — <code>feature/&lt;기능ID&gt;-&lt;계정&gt;-&lt;YYMMDD&gt;</code>, 기능ID 레벨</label>
+    <select id="branchLevel"></select>
+    <p class="hint">기능ID 는 기준 문서의 기능구성도에서 가져옵니다. 버그 수정은 <code>fix/</code>, 문서·설정은 <code>docs/</code>·<code>chore/</code> + 짧은 영문.</p>
+    <label for="idRule">그 밖의 식별자 규칙(화면ID 등, 선택)</label>
+    <input type="text" id="idRule" placeholder="예: 화면ID UP-XX-000 (없으면 비움)">
     <label for="marketplaceUrl">플러그인 마켓플레이스 Git 주소 <span class="hint">(선택: 넣으면 팀원이 저장소를 열 때 team-tdd 설치를 안내)</span></label>
     <input type="text" id="marketplaceUrl" placeholder="https://git.example.com/group/ai-team-standard.git">
   </fieldset>
@@ -206,13 +207,25 @@ function addFrontend(stack = 'react', name = '') {
 }
 
 let docSeq = 0;
-function addDoc(name = '', purpose = '') {
+// featureIds: 기능ID 의 기준 문서(기능구성도). 필수라 뺄 수 없고, 순서만 바꿀 수 있다.
+function addDoc(name = '', purpose = '', featureIds = false) {
   const n = ++docSeq;
   const box = el('div', { class: 'item' });
+  if (featureIds) box.dataset.featureIds = '1';
+  const move = (dir) => {
+    const sib = dir < 0 ? box.previousElementSibling : box.nextElementSibling;
+    if (!sib) return;
+    if (dir < 0) sib.before(box); else sib.after(box);
+    schedule();
+  };
   box.append(
-    el('button', { type: 'button', class: 'remove', 'aria-label': '이 문서 빼기', onclick: () => { box.remove(); schedule(); } }, '빼기'),
+    el('div', { class: 'remove' },
+      el('button', { type: 'button', 'aria-label': '우선순위 올리기', onclick: () => move(-1) }, '↑'), ' ',
+      el('button', { type: 'button', 'aria-label': '우선순위 내리기', onclick: () => move(1) }, '↓'),
+      ...(featureIds ? [] : [' ', el('button', { type: 'button', 'aria-label': '이 문서 빼기', onclick: () => { box.remove(); schedule(); } }, '빼기')])),
+    ...(featureIds ? [el('p', { class: 'hint' }, '필수 · 기능ID 의 기준(브랜치 이름에 씀)')] : []),
     el('div', { class: 'row' },
-      el('div', {}, el('label', { for: `doc${n}-name` }, '문서 이름'), el('input', { type: 'text', id: `doc${n}-name`, 'data-role': 'name', value: name, placeholder: '화면설계서 v1.0', oninput: schedule })),
+      el('div', {}, el('label', { for: `doc${n}-name` }, featureIds ? '기능구성도 문서 이름' : '문서 이름'), el('input', { type: 'text', id: `doc${n}-name`, 'data-role': 'name', value: name, placeholder: featureIds ? '기능구성도 v1.0' : '화면설계서 v1.0', oninput: schedule })),
       el('div', {}, el('label', { for: `doc${n}-purpose` }, '용도'), el('input', { type: 'text', id: `doc${n}-purpose`, 'data-role': 'purpose', value: purpose, placeholder: '화면ID·영역의 기준', oninput: schedule }))),
   );
   $('docs').append(box);
@@ -230,11 +243,12 @@ function collect() {
   const docs = [...$('docs').children].map((box) => ({
     name: box.querySelector('[data-role=name]').value.trim(),
     purpose: box.querySelector('[data-role=purpose]').value.trim(),
+    ...(box.dataset.featureIds ? { featureIds: true } : {}),
   })).filter((d) => d.name);
   const v = (id) => $(id).value.trim();
   const o = { projectName: v('projectName'), displayName: v('displayName'), overview: v('overview'), defaultBranch: $('defaultBranchSelect').value === '__custom' ? v('defaultBranch') : $('defaultBranchSelect').value,
     db: $('db').value, node: $('node').value, docs, backend, frontends };
-  if (v('branchRule')) o.branchRule = v('branchRule');
+  o.branchLevel = $('branchLevel').value;
   if (v('idRule')) o.idRule = v('idRule');
   if (v('marketplaceUrl')) o.marketplaceUrl = v('marketplaceUrl');
   return o;
@@ -316,6 +330,8 @@ async function generate() {
   $('backendStack').addEventListener('change', () => { renderBackend(); schedule(); });
   $('addFrontend').addEventListener('click', () => addFrontend('react', ''));
   $('addDoc').addEventListener('click', () => addDoc());
+  addDoc('', '기능 목록·기능ID', true);
+  options($('branchLevel'), catalog.branchLevels);
   $('generate').addEventListener('click', generate);
   $('f').addEventListener('input', schedule);
   $('f').addEventListener('change', schedule);

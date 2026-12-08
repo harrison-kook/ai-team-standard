@@ -63,6 +63,11 @@ const catalog = {
   node: ['26', '24', '22'],
   // 기본 브랜치 선택지(화면에서 직접 입력도 된다)
   branches: ['main', 'master'],
+  // 브랜치 이름은 기능ID 기준. 기능구성도의 몇 레벨까지 쓸지만 고른다(첫 항목이 기본값).
+  branchLevels: [
+    { id: '2-3', label: '2레벨-3레벨 (예: feature/AN1-1-hong-261208)', pattern: '<2레벨기능ID>-<3레벨번호>', example: 'AN1-1', idDesc: '2레벨 기능ID와 3레벨 기능 번호(예: AN1-1)' },
+    { id: '2', label: '2레벨만 (예: feature/AN1-hong-261208)', pattern: '<기능ID>', example: 'AN1', idDesc: '2레벨 기능ID(예: AN1)' },
+  ],
   dbs: [
     { id: 'none', label: '없음' },
     { id: 'postgresql', label: 'PostgreSQL' },
@@ -80,7 +85,7 @@ const PKG_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
 /** 기본값을 채운 입력 */
 function normalize(input) {
-  const o = { defaultBranch: 'main', docs: [], db: 'none', node: catalog.node[0], ...input };
+  const o = { defaultBranch: 'main', docs: [], db: 'none', node: catalog.node[0], branchLevel: catalog.branchLevels[0].id, ...input };
   o.backend = { stack: 'none', ...(input.backend || {}) };
   const be = byId(catalog.backends, o.backend.stack);
   if (be && be.versions) {
@@ -111,6 +116,9 @@ function validate(input) {
   if (!/^[A-Za-z0-9._/-]+$/.test(o.defaultBranch)) errors.push('기본 브랜치 이름이 올바르지 않습니다.');
   if (!byId(catalog.backends, o.backend.stack)) errors.push(`알 수 없는 백엔드: ${o.backend.stack}`);
   if (!byId(catalog.dbs, o.db)) errors.push(`알 수 없는 DB: ${o.db}`);
+  if (!byId(catalog.branchLevels, o.branchLevel)) errors.push(`브랜치 규칙의 기능ID 레벨은 ${catalog.branchLevels.map((x) => x.id).join(', ')} 중 하나여야 합니다.`);
+  const featureDocs = o.docs.filter((d) => d.featureIds);
+  if (featureDocs.length !== 1) errors.push('기능ID 의 기준인 기능구성도 문서 이름을 하나 입력하세요(브랜치 이름에 기능ID 를 씁니다).');
   if (o.backend.stack === 'none' && o.frontends.length === 0) errors.push('백엔드나 프런트 앱을 하나 이상 고르세요.');
   const beInfo = byId(catalog.backends, o.backend.stack);
   if (beInfo && beInfo.javaPackage && !PKG_RE.test(o.backend.basePackage || '')) {
@@ -234,16 +242,27 @@ function generate(input) {
     '|---|---|---|---|',
     ...profiles.map((p) => `| ${p.name} | \`${p.dir}\` | \`${p.testCommand}\` | \`${p.buildCommand}\` |`),
   ].join('\n');
-  const docPriority = ['1. 결정사항 (`project-docs/decisions/`)', ...o.docs.map((d, i) => `${i + 2}. ${d.name}${d.purpose ? ` — ${d.purpose}` : ''}`)];
-  if (!o.docs.length) docPriority.push('2. (기준 문서를 정하면 여기에 순서대로 적는다)');
+  const docPriority = [
+    '1. 결정사항 (`project-docs/decisions/`)',
+    ...o.docs.map((d, i) => `${i + 2}. ${d.name}${d.featureIds ? ' (기능ID 기준)' : ''}${d.purpose ? ` — ${d.purpose}` : ''}`),
+  ];
+  // 브랜치 규칙: 기능ID 기준, 레벨만 고른다
+  const level = byId(catalog.branchLevels, o.branchLevel);
+  const featureDoc = o.docs.find((d) => d.featureIds).name;
+  const branchRule = [
+    `\`feature/${level.pattern}-<계정>-<YYMMDD>\` (예: \`feature/${level.example}-hong-261208\`). 기능ID 는 ${featureDoc} 의 ${level.idDesc}, 계정은 GitLab 계정, 날짜는 브랜치를 만든 날.`,
+    '  버그 수정은 접두어만 `fix/`로 바꿔 같은 형식을 쓰고, 문서·설정은 `docs/`·`chore/` 뒤에 짧은 영문 이름을 쓴다.',
+  ].join('\n');
+  const extraId = o.idRule && o.idRule.trim() && o.idRule.trim() !== '없음' ? `\n  그 밖의 식별자: ${o.idRule.trim()}` : '';
+  const idRule = `기능ID 는 ${featureDoc} 의 ${level.idDesc}. 브랜치·커밋·MR 에 기능ID 를 남긴다.${extraId}`;
   const fill = {
     PROJECT_NAME: o.displayName || o.projectName,
     OVERVIEW: [o.overview || '(개요를 적는다)', '', `- 저장소 폴더: \`${o.projectName}\``].join('\n'),
     PROFILE_TABLE: profileTable,
     DEFAULT_BRANCH: o.defaultBranch,
     DOC_PRIORITY: docPriority.join('\n'),
-    BRANCH_RULE: o.branchRule || '`feature/<기능ID>-<username>-<YYMMDD>`, 버그는 `fix/`, 문서·설정은 `docs/`·`chore/` + 짧은 영문',
-    ID_RULE: o.idRule || '없음',
+    BRANCH_RULE: branchRule,
+    ID_RULE: idRule,
     STACK: stackLines(o).join('\n'),
     API_DOC_TOOL: be && be.apiDoc ? be.apiDoc : '해당 없음(백엔드 없음)',
   };

@@ -24,9 +24,9 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 ## 3. 사용자에게 확인 (AskUserQuestion, 한 번에 최대 4개씩)
 1. 프로필 목록: 폴더·프리셋·프로필 이름(영문 소문자, CI 작업 이름이 된다). 프리셋에 없는 언어면 `main`·`test`·`testCommand`·`buildCommand`·`red`를 직접 정한다.
 2. 프로젝트 이름과 개요 2~5줄(목적, 주요 구성).
-3. 기준 문서와 우선순위(설계서·요구사항 문서 등). 결정사항(`project-docs/decisions/`)이 1순위인 것은 표준이다.
-4. 브랜치 이름 규칙. 제안: `feature/<기능ID>-<username>-<YYMMDD>`, 버그는 `fix/`, 문서·설정은 `docs/`·`chore/` + 짧은 영문.
-5. 식별자 규칙(기능ID·화면ID 등). 없으면 "없음".
+3. 기준 문서와 우선순위(설계서·요구사항 문서 등). 결정사항(`project-docs/decisions/`)이 1순위인 것은 표준이다. **기능ID 의 기준인 기능구성도는 필수**다(이름·버전을 묻는다).
+4. 브랜치 이름 규칙은 표준으로 기능ID 기준 `feature/<기능ID>-<계정>-<YYMMDD>`이다. 기능ID 를 **2레벨만**(예: `feature/AN1-hong-261208`) 쓸지 **2레벨-3레벨**(예: `feature/AN1-1-hong-261208`, `<2레벨기능ID>-<3레벨번호>`)까지 쓸지만 묻는다. 버그는 접두어만 `fix/`, 문서·설정은 `docs/`·`chore/` + 짧은 영문.
+5. 그 밖의 식별자 규칙(화면ID 등). 없으면 기능ID 규칙만 적는다.
 6. 기술 스택·버전 요약과 API 문서 도구(예: springdoc OpenAPI, Swashbuckle, FastAPI 기본 문서).
 7. 마켓플레이스 주소(이 플러그인을 받는 사내 Git 저장소 URL). 모르면 비워 두고 `.claude/settings.json`을 만들지 않는다.
 
