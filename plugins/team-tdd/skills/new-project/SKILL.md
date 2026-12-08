@@ -18,6 +18,6 @@ description: 새 프로젝트를 만드는 로컬 생성 화면(start.spring.io 
 
 ## 알아 둘 것
 - 화면은 127.0.0.1 에서만 열리고 토큰이 있어야 쓴다. 이미 있는 폴더가 비어 있지 않으면 덮어쓰지 않는다.
-- 골격을 실제로 빌드·테스트해 확인한 스택은 Spring Boot 4.x·3.x(Gradle), eGovFrame 5.0(Maven), React, Vue 다. 화면에 "(골격 미검증)"으로 표시된 스택은 첫 빌드에서 오류가 나면 고쳐 쓰고 표준 담당에게 알린다.
-- Angular 는 공식 생성기(`ng new`)를 쓰도록 README 만 만든다.
+- 고를 수 있는 모든 스택의 골격을 실제로 빌드·테스트해 확인했다(Spring Boot 4.x·3.x, eGovFrame 5.0, ASP.NET Core .NET 8·9·10, FastAPI, React, Vue, Angular 22, Flutter). 새 스택·버전을 넣을 때 확인하지 못했으면 카탈로그에 `verified: false`로 두고, 화면에 "(골격 미검증)"으로 표시된다.
+- Angular 는 `ng new`(CLI 22.3) 기본 구성을 줄인 골격이다. 테스트는 unit-test 빌더 + Vitest·jsdom 이라 브라우저가 필요 없고, 프로필은 `angular-vitest` 프리셋이다.
 - 화면 없이 만들 때는 `scripts/new-project/generate.cjs`(파일 목록 생성)와 `write.cjs`(쓰기·git)를 직접 불러도 된다.

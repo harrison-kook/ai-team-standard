@@ -1,0 +1,20 @@
+{
+  "preset": "angular-vitest",
+  "description": "Angular 21+ (TypeScript), unit-test 빌더(@angular/build:unit-test) + Vitest·jsdom — ng new 의 기본 구성",
+  "detect": ["angular.json"],
+  "main": ["src/**"],
+  "test": ["**/*.spec.ts"],
+  "testCommand": "npx ng test --watch=false",
+  "buildCommand": "npx ng test --watch=false && npx ng build",
+  "red": "npx ng test --watch=false {each:--include={file}}",
+  "redInclude": ["**/*.spec.ts"],
+  "ci": {
+    "image": "node:22",
+    "variables": { "npm_config_cache": "$CI_PROJECT_DIR/.npm", "NG_CLI_ANALYTICS": "false" },
+    "setup": ["npm ci --no-audit --no-fund"],
+    "cacheKeyFiles": ["package-lock.json"],
+    "cachePaths": [".npm/"],
+    "junitReports": ""
+  },
+  "notes": "angular.json 의 test 빌더가 @angular/build:unit-test 이면 이 프리셋, Karma(@angular/build:karma 등)면 angular 프리셋을 쓴다."
+}

@@ -18,7 +18,7 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 
 ## 2. 언어·폴더 감지
 - 각 프리셋의 `detect` 패턴을 루트와 하위 2단계 폴더에서 Glob 으로 찾는다(`node_modules`, `build`, `dist`, `bin`, `obj`, `.git` 제외).
-- 후보를 표로 정리한다: 폴더 / 프리셋 / 근거 파일. 한 폴더에 후보가 여럿이면(예: `build.gradle.kts`는 Java·Kotlin 둘 다) 둘 다 적는다.
+- 후보를 표로 정리한다: 폴더 / 프리셋 / 근거 파일. 한 폴더에 후보가 여럿이면(예: `build.gradle.kts`는 Java·Kotlin 둘 다) 둘 다 적는다. `angular.json`은 `test` 빌더로 고른다: `@angular/build:unit-test`면 `angular-vitest`, Karma 면 `angular`.
 - 코드가 아직 없는 새 프로젝트면 후보가 없다. 그때는 3단계에서 사용할 언어·프레임워크를 사용자와 정한다. 개발 언어는 이 표준과 무관하며, 정해진 언어로 AI 가 코드를 쓴다. 프레임워크 골격을 공식 생성 도구로 만드는 것은 사용자가 원할 때만 한다.
 
 ## 3. 사용자에게 확인 (AskUserQuestion, 한 번에 최대 4개씩)

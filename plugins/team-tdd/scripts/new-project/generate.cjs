@@ -43,7 +43,7 @@ const catalog = {
       preset: 'dotnet',
       versions: { dotnet: ['8', '9', '10'] },
       apiDoc: 'ASP.NET Core OpenAPI (Microsoft.AspNetCore.OpenApi)',
-      verified: false,
+      verified: true,
     },
     {
       id: 'fastapi',
@@ -51,14 +51,14 @@ const catalog = {
       preset: 'python-pytest',
       versions: { python: ['3.12', '3.13'] },
       apiDoc: 'FastAPI 기본 OpenAPI (/docs)',
-      verified: false,
+      verified: true,
     },
   ],
   frontends: [
     { id: 'react', label: 'React (Vite + Vitest)', preset: 'js-vitest', versions: { react: ['18.3.1', '19'] }, verified: true },
     { id: 'vue', label: 'Vue 3 (Vite + Vitest)', preset: 'js-vitest', versions: { vue: ['3.5'] }, verified: true },
-    { id: 'angular', label: 'Angular (공식 생성기 안내)', preset: 'angular', versions: { angular: ['latest'] }, verified: false },
-    { id: 'flutter', label: 'Flutter (Dart)', preset: 'flutter', versions: { flutter: ['stable'] }, verified: false },
+    { id: 'angular', label: 'Angular (Vitest)', preset: 'angular-vitest', versions: { angular: ['22'] }, verified: true },
+    { id: 'flutter', label: 'Flutter (Dart)', preset: 'flutter', versions: { flutter: ['stable'] }, verified: true },
   ],
   node: ['26', '24', '22'],
   // 기본 브랜치 선택지(화면에서 직접 입력도 된다)
@@ -177,7 +177,7 @@ function stackLines(o) {
   for (const f of o.frontends) {
     if (f.stack === 'react') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): React ${f.react} · Vite 6 · Vitest · Testing Library (Node ${o.node})`);
     if (f.stack === 'vue') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Vue ${f.vue} · Vite 6 · Vitest · Vue Test Utils (Node ${o.node})`);
-    if (f.stack === 'angular') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Angular (${f.angular}) · Karma/Jasmine (Node ${o.node})`);
+    if (f.stack === 'angular') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Angular ${f.angular} · Vitest (unit-test 빌더) (Node ${o.node})`);
     if (f.stack === 'flutter') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Flutter (${f.flutter}) · flutter_test`);
   }
   const db = byId(catalog.dbs, o.db);
@@ -216,7 +216,7 @@ function generate(input) {
     const sk = skeletons.frontend[f.stack](o, f);
     parts.push({ dir: f.dir, sk });
     profiles.push(profileFrom(fe.preset, f.name, f.dir, sk.profile));
-    if (!fe.verified && f.stack !== 'angular') notes.push(`${fe.label}(${f.name}) 골격은 이 표준에서 실제 빌드·테스트를 확인하지 않았다.`);
+    if (!fe.verified) notes.push(`${fe.label}(${f.name}) 골격은 이 표준에서 실제 빌드·테스트를 확인하지 않았다.`);
   }
   for (const { dir, sk } of parts) {
     for (const fl of sk.files) add(`${dir}/${fl.path}`, fl.content);
