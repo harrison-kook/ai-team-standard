@@ -32,12 +32,17 @@ const has = (result, p) => result.files.some((x) => x.path === p);
 
 test('카탈로그: 백엔드·프런트·DB 선택지와 버전 목록', () => {
   const ids = (list) => list.map((x) => x.id);
-  assert.deepEqual(ids(catalog.backends), ['none', 'spring-gradle', 'spring-maven', 'aspnet', 'fastapi']);
+  assert.deepEqual(ids(catalog.backends), ['none', 'spring-gradle', 'egov-maven', 'aspnet', 'fastapi']);
   assert.deepEqual(ids(catalog.frontends), ['react', 'vue', 'angular', 'flutter']);
   assert.ok(ids(catalog.dbs).includes('postgresql'));
   assert.ok(ids(catalog.dbs).includes('none'));
   const spring = catalog.backends.find((b) => b.id === 'spring-gradle');
   assert.ok(spring.versions.java.length > 0 && spring.versions.boot.length > 0);
+  assert.ok(spring.versions.boot.some((v) => v.startsWith('4.')), 'Spring Boot 4.x');
+  assert.ok(spring.versions.boot.some((v) => v.startsWith('3.')), 'Spring Boot 3.x');
+  const egov = catalog.backends.find((b) => b.id === 'egov-maven');
+  assert.match(egov.label, /eGovFrame/);
+  assert.ok(egov.versions.egov.includes('5.0.0'));
   assert.ok(catalog.frontends.find((f) => f.id === 'react').versions.react.length > 0);
 });
 
@@ -141,17 +146,47 @@ test('Spring Boot(Gradle): 빌드 파일·예시 코드·테스트, 프로필, G
   assert.match(file(r, '.gitlab-ci.yml'), /image: eclipse-temurin:21-jdk/);
 });
 
-test('Spring Boot(Maven): pom, mvn 명령(wrapper 없음), Maven 이미지', () => {
-  const r = generate({ ...base, backend: { stack: 'spring-maven', basePackage: 'com.example.order', java: '21', boot: '4.2.0' } });
+test('Spring Boot 3.x(Gradle): web 스타터와 Boot 3 테스트 패키지', () => {
+  const r = generate({ ...base, backend: { stack: 'spring-gradle', basePackage: 'com.example.order', java: '21', boot: '3.5.16' } });
+  const gradle = file(r, 'backend/build.gradle');
+  assert.match(gradle, /id 'org\.springframework\.boot' version '3\.5\.16'/);
+  assert.match(gradle, /spring-boot-starter-web'/);
+  assert.match(gradle, /spring-boot-starter-test'/);
+  assert.doesNotMatch(gradle, /webmvc/);
+  const t = file(r, 'backend/src/test/java/com/example/order/HealthControllerTest.java');
+  assert.match(t, /import org\.springframework\.boot\.test\.autoconfigure\.web\.servlet\.AutoConfigureMockMvc;/);
+  assert.ok(r.postSteps.some((s) => s.kind === 'gradle-wrapper' && s.dir === 'backend'));
+  assert.match(file(r, 'CLAUDE.md'), /Spring Boot 3\.5\.16/);
+});
+
+test('eGovFrame(Maven): eGovFrame 부모 POM·저장소·실행환경, 기본 패키지 egovframework, mvn 명령', () => {
+  const r = generate({ ...base, backend: { stack: 'egov-maven', egov: '5.0.0', java: '17' } });
   const pom = file(r, 'backend/pom.xml');
-  assert.match(pom, /<artifactId>spring-boot-starter-parent<\/artifactId>\s*<version>4\.2\.0<\/version>/);
-  assert.match(pom, /<java\.version>21<\/java\.version>/);
-  assert.match(pom, /spring-boot-starter-webmvc-test/);
+  assert.match(pom, /<groupId>org\.egovframe\.boot<\/groupId>\s*<artifactId>egovframe-boot-starter-parent<\/artifactId>\s*<version>5\.0\.0<\/version>/);
+  assert.match(pom, /https:\/\/maven\.egovframe\.go\.kr\/maven\//);
+  assert.match(pom, /egovframe-rte-fdl-cmmn/);
+  assert.match(pom, /egovframe-rte-ptl-mvc/);
+  assert.match(pom, /spring-boot-starter-web</);
+  assert.match(pom, /<java\.version>17<\/java\.version>/);
+  // eGovFrame 관례: 기본 패키지 egovframework.<이름>
+  assert.ok(has(r, 'backend/src/main/java/egovframework/orderportal/Application.java'));
+  assert.match(
+    file(r, 'backend/src/test/java/egovframework/orderportal/HealthControllerTest.java'),
+    /org\.springframework\.boot\.test\.autoconfigure\.web\.servlet\.AutoConfigureMockMvc/,
+  );
   const p = JSON.parse(file(r, 'tdd.config.json')).profiles[0];
   assert.equal(p.preset, 'java-maven');
   assert.match(p.testCommand, /^mvn /);
   assert.match(p.red, /^mvn /);
-  assert.equal(p.ciImage, 'maven:3.9-eclipse-temurin-21');
+  assert.equal(p.ciImage, 'maven:3.9-eclipse-temurin-17');
+  const claude = file(r, 'CLAUDE.md');
+  assert.match(claude, /eGovFrame 5\.0\.0/);
+  assert.match(claude, /Spring Boot 3\.5/);
+});
+
+test('eGovFrame: 패키지를 직접 주면 그대로 쓴다', () => {
+  const r = generate({ ...base, backend: { stack: 'egov-maven', basePackage: 'egovframework.order' } });
+  assert.ok(has(r, 'backend/src/main/java/egovframework/order/Application.java'));
 });
 
 test('ASP.NET Core: 앱·테스트 프로젝트, 대상 프레임워크, SDK 이미지', () => {
