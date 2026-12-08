@@ -46,6 +46,9 @@ test('127.0.0.1 에서만 열고, 화면은 토큰이 맞아야 연다', async (
     const html = await ok.text();
     assert.match(html, /<form/);
     assert.match(html, /프로젝트/);
+    // 기본 브랜치는 main·master 중에서 고르거나 직접 입력한다
+    assert.match(html, /<select id="defaultBranchSelect"/);
+    assert.match(html, /직접 입력/);
     assert.equal((await fetch(`${server.url}/`)).status, 403);
     assert.equal((await fetch(`${server.url}/?token=wrong`)).status, 403);
   });

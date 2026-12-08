@@ -110,6 +110,28 @@ test('공통 표준 파일: CLAUDE.md 채움, 문서·설정·CI·tools/tdd', ()
   assert.ok(!has(r, '.claude/settings.json'), '마켓플레이스 주소가 없으면 만들지 않는다');
 });
 
+test('기본 브랜치가 master 면 생성 파일 어디에도 origin/main 이 남지 않는다', () => {
+  const r = generate({ ...base, defaultBranch: 'master', frontends: [{ stack: 'react', name: 'web' }] });
+  for (const f of r.files) {
+    assert.doesNotMatch(f.content, /origin\/main\b/, f.path);
+    assert.doesNotMatch(f.content, /\{\{DEFAULT_BRANCH\}\}/, f.path);
+  }
+  assert.match(file(r, '.gitlab/merge_request_templates/Default.md'), /check-test-isolation\.cjs origin\/master/);
+  assert.match(file(r, 'project-docs/guide/tdd.md'), /check-test-isolation\.cjs origin\/master/);
+  assert.match(file(r, 'project-docs/guide/team-setup.md'), /check-test-isolation\.cjs origin\/master/);
+  assert.match(file(r, 'CLAUDE.md'), /master/);
+});
+
+test('카탈로그: 기본 브랜치 선택지 main·master', () => {
+  assert.deepEqual(catalog.branches, ['main', 'master']);
+});
+
+test('플러그인 공통 규칙·스크립트에 기본 브랜치 이름(origin/main)을 고정하지 않는다', () => {
+  for (const p of ['rules/core.md', 'scripts/check-test-isolation.cjs']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(PLUGIN, p), 'utf8'), /origin\/main\b/, p);
+  }
+});
+
 test('마켓플레이스 주소가 있으면 .claude/settings.json 에 넣는다', () => {
   const r = generate({ ...base, marketplaceUrl: 'https://git.example.com/std/ai-team-standard.git', frontends: [{ stack: 'react', name: 'web' }] });
   const s = JSON.parse(file(r, '.claude/settings.json'));
