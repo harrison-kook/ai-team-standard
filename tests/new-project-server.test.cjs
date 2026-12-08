@@ -13,10 +13,10 @@ const options = {
   displayName: '데모',
   overview: '시험용',
   defaultBranch: 'main',
-  branchRule: 'feature/<ID>',
+  branchLevel: '2',
   idRule: '없음',
   db: 'none',
-  docs: [],
+  docs: [{ name: '기능구성도 v1.0', featureIds: true }],
   backend: { stack: 'none' },
   frontends: [{ stack: 'react', name: 'web' }],
 };
@@ -49,6 +49,9 @@ test('127.0.0.1 에서만 열고, 화면은 토큰이 맞아야 연다', async (
     // 기본 브랜치는 main·master 중에서 고르거나 직접 입력한다
     assert.match(html, /<select id="defaultBranchSelect"/);
     assert.match(html, /직접 입력/);
+    // 브랜치 규칙은 기능ID 기준, 레벨만 고른다. 기능구성도는 필수 문서
+    assert.match(html, /<select id="branchLevel"/);
+    assert.match(html, /기능구성도/);
     assert.equal((await fetch(`${server.url}/`)).status, 403);
     assert.equal((await fetch(`${server.url}/?token=wrong`)).status, 403);
   });

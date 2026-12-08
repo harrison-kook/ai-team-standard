@@ -12,10 +12,11 @@ const base = {
   displayName: '주문 포털',
   overview: '주문 접수와 배송 현황을 보는 포털',
   defaultBranch: 'main',
-  branchRule: '`feature/<기능ID>-<username>-<YYMMDD>`',
-  idRule: '기능ID `OR1` 형식',
+  branchLevel: '2-3',
+  idRule: '화면ID `UP-OR-001` 형식',
   db: 'postgresql',
   docs: [
+    { name: '기능구성도 v0.7', purpose: '기능 목록', featureIds: true },
     { name: '요구사항정의서 v1.0', purpose: '기능 범위' },
     { name: '화면설계서 v0.3', purpose: '화면 구성·문구' },
   ],
@@ -73,7 +74,8 @@ test('공통 표준 파일: CLAUDE.md 채움, 문서·설정·CI·tools/tdd', ()
   assert.match(claude, /PostgreSQL/);
   assert.match(claude, /요구사항정의서 v1\.0/);
   assert.match(claude, /화면설계서 v0\.3/);
-  assert.match(claude, /feature\/<기능ID>/);
+  assert.match(claude, /feature\/<2레벨기능ID>-<3레벨번호>-<계정>-<YYMMDD>/);
+  assert.match(claude, /UP-OR-001/, '추가 식별자 규칙');
   assert.match(claude, /React 18\.3\.1/);
   for (const p of [
     'project-docs/decisions/README.md',
@@ -108,6 +110,42 @@ test('공통 표준 파일: CLAUDE.md 채움, 문서·설정·CI·tools/tdd', ()
   assert.match(file(r, '.gitlab-ci.yml'), /^web:$/m);
   assert.match(file(r, '.gitlab-ci.yml'), /^test-isolation-web:$/m);
   assert.ok(!has(r, '.claude/settings.json'), '마켓플레이스 주소가 없으면 만들지 않는다');
+});
+
+test('브랜치 규칙: 기능ID 기준, 2레벨만 / 2레벨-3레벨 선택', () => {
+  assert.deepEqual(catalog.branchLevels.map((x) => x.id), ['2-3', '2']);
+  const fe = [{ stack: 'react', name: 'web' }];
+
+  const two = file(generate({ ...base, branchLevel: '2', frontends: fe }), 'CLAUDE.md');
+  assert.match(two, /feature\/<기능ID>-<계정>-<YYMMDD>/);
+  assert.match(two, /feature\/AN1-hong-261208/);
+  assert.match(two, /기능구성도 v0\.7/);
+  assert.doesNotMatch(two, /3레벨/);
+
+  const three = generate({ ...base, branchLevel: '2-3', frontends: fe });
+  const claude = file(three, 'CLAUDE.md');
+  assert.match(claude, /feature\/AN1-1-hong-261208/);
+  assert.match(claude, /fix\//);
+  // 기능ID 의 출처 문서를 밝힌다
+  assert.match(claude, /기능ID[^\n]*기능구성도 v0\.7/);
+  const decision = three.files.find((f) => /dev-process-team-tdd\.md$/.test(f.path)).content;
+  assert.match(decision, /<2레벨기능ID>-<3레벨번호>/);
+
+  // 고르지 않으면 2레벨-3레벨
+  const { branchLevel, ...noLevel } = base;
+  assert.match(file(generate({ ...noLevel, frontends: fe }), 'CLAUDE.md'), /<3레벨번호>/);
+  assert.match(validate({ ...base, branchLevel: '4', frontends: fe }).join(), /브랜치/);
+});
+
+test('기능구성도(기능ID 기준 문서)는 필수', () => {
+  const fe = [{ stack: 'react', name: 'web' }];
+  const withoutFeatureDoc = base.docs.filter((d) => !d.featureIds);
+  assert.match(validate({ ...base, docs: withoutFeatureDoc, frontends: fe }).join(), /기능구성도/);
+  assert.match(validate({ ...base, docs: [{ name: ' ', featureIds: true }], frontends: fe }).join(), /기능구성도/);
+  assert.match(
+    validate({ ...base, docs: [{ name: 'A', featureIds: true }, { name: 'B', featureIds: true }], frontends: fe }).join(),
+    /기능구성도/,
+  );
 });
 
 test('기본 브랜치가 master 면 생성 파일 어디에도 origin/main 이 남지 않는다', () => {
