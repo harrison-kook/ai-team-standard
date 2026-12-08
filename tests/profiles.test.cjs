@@ -62,6 +62,16 @@ for (const name of presets) {
   });
 }
 
+test('angular(Karma): CI 컨테이너는 root 라 Chrome 을 --no-sandbox 래퍼로 띄운다', () => {
+  // root 에서 ChromeHeadless 가 뜨지 않으면 테스트가 못 돌고, Red 확인은 그 실패를 Red 로 잘못 본다
+  const p = load('angular');
+  const bin = p.ci.variables.CHROME_BIN;
+  assert.notEqual(bin, '/usr/bin/chromium', 'chromium 을 그대로 쓰면 root 에서 뜨지 않는다');
+  const setup = p.ci.setup.join('\n');
+  assert.ok(setup.includes(bin), `setup 이 ${bin} 래퍼를 만들어야 한다`);
+  assert.match(setup, /--no-sandbox/);
+});
+
 // 빌드 도구의 빌드 단계가 테스트를 포함해서 testCommand 를 따로 넣지 않는 프리셋
 const BUILD_INCLUDES_TEST = {
   'java-gradle': './gradlew build', // build → check → test
