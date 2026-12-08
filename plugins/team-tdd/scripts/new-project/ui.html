@@ -153,7 +153,7 @@ function options(select, list, label = (x) => x.label || x, value = (x) => x.id 
   select.replaceChildren(...list.map((x) => el('option', { value: value(x) }, label(x) + (x.verified === false ? ' (골격 미검증)' : ''))));
 }
 
-const VERSION_LABEL = { java: 'Java', boot: 'Spring Boot', dotnet: '.NET', python: 'Python', react: 'React', vue: 'Vue', angular: 'Angular CLI', flutter: 'Flutter 채널' };
+const VERSION_LABEL = { java: 'Java', boot: 'Spring Boot', egov: 'eGovFrame', dotnet: '.NET', python: 'Python', react: 'React', vue: 'Vue', angular: 'Angular CLI', flutter: 'Flutter 채널' };
 
 function versionSelects(container, versions, prefix) {
   container.replaceChildren();
@@ -168,7 +168,17 @@ function versionSelects(container, versions, prefix) {
 function renderBackend() {
   const be = catalog.backends.find((b) => b.id === $('backendStack').value);
   versionSelects($('backendVersions'), be.versions, 'be');
-  $('pkgWrap').hidden = !be.id.startsWith('spring');
+  if (be.bootOf) {
+    // eGovFrame 은 Spring Boot 버전을 고르지 않는다(eGovFrame 버전이 정한다)
+    const egovSel = $('be-egov');
+    const info = el('p', { class: 'hint', id: 'bootOfHint' });
+    const show = () => { info.textContent = `Spring Boot ${be.bootOf[egovSel.value]} (eGovFrame ${egovSel.value} 기준)`; };
+    egovSel.addEventListener('change', show);
+    show();
+    $('backendVersions').append(info);
+  }
+  $('pkgWrap').hidden = !be.javaPackage;
+  $('basePackage').placeholder = be.javaPackage ? `${be.javaPackage}.order (비우면 ${be.javaPackage}.<프로젝트 이름>)` : '';
   $('backendDirWrap').hidden = be.id === 'none';
 }
 
@@ -210,7 +220,7 @@ function addDoc(name = '', purpose = '') {
 function collect() {
   const versionsOf = (container) => Object.fromEntries([...container.querySelectorAll('select[data-key]')].map((s) => [s.dataset.key, s.value]));
   const backend = { stack: $('backendStack').value, dir: $('backendDir').value.trim(), ...versionsOf($('backendVersions')) };
-  if (backend.stack.startsWith('spring') && $('basePackage').value.trim()) backend.basePackage = $('basePackage').value.trim();
+  if (!$('pkgWrap').hidden && $('basePackage').value.trim()) backend.basePackage = $('basePackage').value.trim();
   const frontends = [...$('frontends').children].map((box) => ({
     stack: box.querySelector('[data-role=stack]').value,
     name: box.querySelector('[data-role=name]').value.trim(),

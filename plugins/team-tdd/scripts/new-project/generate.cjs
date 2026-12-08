@@ -20,16 +20,20 @@ const catalog = {
       id: 'spring-gradle',
       label: 'Java · Spring Boot (Gradle)',
       preset: 'java-gradle',
-      versions: { java: ['21', '25', '17'], boot: ['4.2.0'] },
+      versions: { java: ['21', '25', '17'], boot: ['4.2.0', '3.5.16'] },
       gradle: '9.9.2',
+      javaPackage: 'com.example',
       apiDoc: 'springdoc-openapi (Swagger UI)',
       verified: true,
     },
     {
-      id: 'spring-maven',
-      label: 'Java · Spring Boot (Maven)',
+      id: 'egov-maven',
+      label: 'Java · eGovFrame (Maven)',
       preset: 'java-maven',
-      versions: { java: ['21', '25', '17'], boot: ['4.2.0'] },
+      versions: { egov: ['5.0.0'], java: ['17', '21'] },
+      // eGovFrame 부모 POM 이 정한 Spring Boot 버전(화면·CLAUDE.md 표시용)
+      bootOf: { '5.0.0': '3.5.6' },
+      javaPackage: 'egovframework',
       apiDoc: 'springdoc-openapi (Swagger UI)',
       verified: true,
     },
@@ -82,7 +86,10 @@ function normalize(input) {
   }
   if (be && be.gradle) o.backend.gradle = be.gradle;
   if (!o.backend.dir) o.backend.dir = 'backend';
-  if (!o.backend.basePackage && o.projectName) o.backend.basePackage = `com.example.${String(o.projectName).replace(/[^a-z0-9]/g, '')}`;
+  if (be && be.bootOf) o.backend.boot = be.bootOf[o.backend.egov];
+  if (be && be.javaPackage && !o.backend.basePackage && o.projectName) {
+    o.backend.basePackage = `${be.javaPackage}.${String(o.projectName).replace(/[^a-z0-9]/g, '')}`;
+  }
   o.frontends = (input.frontends || []).map((f) => {
     const fe = byId(catalog.frontends, f.stack);
     const app = { ...f };
@@ -103,7 +110,8 @@ function validate(input) {
   if (!byId(catalog.backends, o.backend.stack)) errors.push(`알 수 없는 백엔드: ${o.backend.stack}`);
   if (!byId(catalog.dbs, o.db)) errors.push(`알 수 없는 DB: ${o.db}`);
   if (o.backend.stack === 'none' && o.frontends.length === 0) errors.push('백엔드나 프런트 앱을 하나 이상 고르세요.');
-  if (o.backend.stack.startsWith('spring') && !PKG_RE.test(o.backend.basePackage || '')) {
+  const beInfo = byId(catalog.backends, o.backend.stack);
+  if (beInfo && beInfo.javaPackage && !PKG_RE.test(o.backend.basePackage || '')) {
     errors.push('자바 패키지는 소문자 점 표기여야 합니다(예: com.example.order).');
   }
   const be = byId(catalog.backends, o.backend.stack);
@@ -152,8 +160,8 @@ function stackLines(o) {
   const lines = [];
   const b = o.backend;
   if (b.stack === 'spring-gradle') lines.push(`- 백엔드(\`${b.dir}\`): Java ${b.java} · Spring Boot ${b.boot} · Gradle ${b.gradle} · JUnit`);
-  if (b.stack === 'spring-maven') lines.push(`- 백엔드(\`${b.dir}\`): Java ${b.java} · Spring Boot ${b.boot} · Maven · JUnit`);
-  if (b.stack.startsWith('spring')) lines.push(`- 자바 기본 패키지: \`${b.basePackage}\``);
+  if (b.stack === 'egov-maven') lines.push(`- 백엔드(\`${b.dir}\`): Java ${b.java} · eGovFrame ${b.egov} (Spring Boot ${b.boot}) · Maven · JUnit`);
+  if (b.basePackage && byId(catalog.backends, b.stack).javaPackage) lines.push(`- 자바 기본 패키지: \`${b.basePackage}\``);
   if (b.stack === 'aspnet') lines.push(`- 백엔드(\`${b.dir}\`): C# · ASP.NET Core (.NET ${b.dotnet}) · xUnit`);
   if (b.stack === 'fastapi') lines.push(`- 백엔드(\`${b.dir}\`): Python ${b.python} · FastAPI · pytest`);
   for (const f of o.frontends) {

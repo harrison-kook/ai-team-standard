@@ -9,7 +9,14 @@ const json = (o) => JSON.stringify(o, null, 2) + '\n';
 
 // ---------- Java · Spring Boot ----------
 
-function springSources(o) {
+// Spring Boot 4 는 MockMvc 자동 설정이 webmvc 테스트 모듈로 옮겨졌다(3.x 와 패키지가 다르다).
+const MOCKMVC_IMPORT = {
+  3: 'org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc',
+  4: 'org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc',
+};
+const bootMajor = (v) => (String(v).startsWith('3.') ? 3 : 4);
+
+function springSources(o, major) {
   const pkg = o.basePackage;
   const dir = pkg.replace(/\./g, '/');
   return [
@@ -60,7 +67,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import ${MOCKMVC_IMPORT[major]};
 import org.springframework.test.web.servlet.MockMvc;
 
 /** 예시 테스트: 골격이 빌드·테스트되는지 확인한다. */
@@ -92,6 +99,8 @@ class HealthControllerTest {
 
 function springGradle(o) {
   const group = o.basePackage.split('.').slice(0, -1).join('.') || o.basePackage;
+  const major = bootMajor(o.boot);
+  const [web, webTest] = major === 3 ? ['spring-boot-starter-web', 'spring-boot-starter-test'] : ['spring-boot-starter-webmvc', 'spring-boot-starter-webmvc-test'];
   return {
     files: [
       {
@@ -117,9 +126,9 @@ repositories {
 dependencies {
     // 버전은 Spring Boot BOM 이 관리한다(직접 쓰지 않는다)
     implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
-    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:${web}'
 
-    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:${webTest}'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
@@ -133,7 +142,7 @@ tasks.named('test') {
 `,
       },
       { path: 'settings.gradle', content: `rootProject.name = '${o.projectName}'\n` },
-      ...springSources(o),
+      ...springSources(o, major),
     ],
     profile: { ciImage: `eclipse-temurin:${o.java}-jdk` },
     postSteps: [{ kind: 'gradle-wrapper', version: o.gradle }],
@@ -141,7 +150,8 @@ tasks.named('test') {
   };
 }
 
-function springMaven(o) {
+// eGovFrame(전자정부 표준프레임워크) Boot: 부모 POM 이 Spring Boot 3.x 와 실행환경(rte) 버전을 관리한다.
+function egovMaven(o) {
   const parts = o.basePackage.split('.');
   return {
     files: [
@@ -152,10 +162,11 @@ function springMaven(o) {
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
+    <!-- eGovFrame Boot 부모: Spring Boot·eGovFrame 실행환경 버전을 관리한다(개별 버전을 쓰지 않는다) -->
     <parent>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-parent</artifactId>
-        <version>${o.boot}</version>
+        <groupId>org.egovframe.boot</groupId>
+        <artifactId>egovframe-boot-starter-parent</artifactId>
+        <version>${o.egov}</version>
         <relativePath/>
     </parent>
 
@@ -167,14 +178,37 @@ function springMaven(o) {
         <java.version>${o.java}</java.version>
     </properties>
 
+    <repositories>
+        <repository>
+            <id>mvn2s</id>
+            <url>https://repo1.maven.org/maven2/</url>
+        </repository>
+        <repository>
+            <id>egovframe</id>
+            <url>https://maven.egovframe.go.kr/maven/</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-webmvc</artifactId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <!-- eGovFrame 실행환경: 공통기반(fdl-cmmn), 화면처리(ptl-mvc) -->
+        <dependency>
+            <groupId>org.egovframe.rte</groupId>
+            <artifactId>egovframe-rte-fdl-cmmn</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.egovframe.rte</groupId>
+            <artifactId>egovframe-rte-ptl-mvc</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -190,7 +224,7 @@ function springMaven(o) {
 </project>
 `,
       },
-      ...springSources(o),
+      ...springSources(o, 3),
     ],
     // Maven wrapper 는 만들지 않는다(설치된 mvn 사용). 명령을 mvn 으로 바꾼다.
     profile: {
@@ -201,7 +235,10 @@ function springMaven(o) {
       red: 'mvn -q test -Dsurefire.failIfNoSpecifiedTests=false -Dtest={join:,:{name}}',
     },
     postSteps: [],
-    notes: ['Maven 골격은 wrapper(mvnw) 없이 설치된 mvn 을 쓴다. 필요하면 `mvn wrapper:wrapper`로 추가하고 tdd.config.json 명령을 ./mvnw 로 바꾼다.'],
+    notes: [
+      'Maven 골격은 wrapper(mvnw) 없이 설치된 mvn 을 쓴다. 필요하면 `mvn wrapper:wrapper`로 추가하고 tdd.config.json 명령을 ./mvnw 로 바꾼다.',
+      'eGovFrame 라이브러리는 https://maven.egovframe.go.kr/maven/ 에서 받는다. 사내망·CI 에서 이 주소가 막혀 있으면 첫 빌드가 실패한다.',
+    ],
   };
 }
 
@@ -663,7 +700,7 @@ void main() {
 }
 
 module.exports = {
-  backend: { 'spring-gradle': springGradle, 'spring-maven': springMaven, aspnet, fastapi },
+  backend: { 'spring-gradle': springGradle, 'egov-maven': egovMaven, aspnet, fastapi },
   frontend: { react, vue, angular, flutter },
   pascal,
 };

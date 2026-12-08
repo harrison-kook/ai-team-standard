@@ -19,7 +19,7 @@
 ## 프로젝트에 적용하기
 1. 플러그인을 받는다(아래 "설치").
 2. **새 프로젝트**는 `/team-tdd:new-project` — 브라우저에 생성 화면이 열린다. 화면 없이 직접 실행하려면 `node plugins/team-tdd/scripts/new-project/server.cjs --parent <상위 폴더>`.
-   골격을 실제로 빌드·테스트해 확인한 스택: Spring Boot(Gradle·Maven), React, Vue. ASP.NET Core·FastAPI·Flutter 는 미검증으로 표시된다.
+   골격을 실제로 빌드·테스트해 확인한 스택: Spring Boot 4.x·3.x(Gradle), eGovFrame 5.0(Maven), React, Vue. ASP.NET Core·FastAPI·Flutter 는 미검증으로 표시된다.
 3. **이미 있는 저장소**는 Claude Code 로 열고 `/team-tdd:init-project` — 언어를 감지하고 질문한 뒤 `tdd.config.json`, `tools/tdd/`, `CLAUDE.md`, `project-docs/`, MR 템플릿, `.gitlab-ci.yml`, `.claude/settings.json`을 만든다.
 4. 팀원은 저장소를 받고 `project-docs/guide/team-setup.md`대로 플러그인을 한 번 설치한다.
 

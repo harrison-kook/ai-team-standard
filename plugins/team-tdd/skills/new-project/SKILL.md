@@ -1,6 +1,6 @@
 ---
 name: new-project
-description: 새 프로젝트를 만드는 로컬 생성 화면(start.spring.io 처럼 항목을 고르면 만들어 주는 화면)을 띄운다. 프로젝트 이름·개요, 백엔드(Spring Gradle/Maven, ASP.NET Core, FastAPI)·프런트 앱 여러 개(React, Vue, Angular, Flutter)·버전, DB, 기준 문서, 브랜치·식별자 규칙을 고르면 team-tdd 표준 파일과 언어별 최소 골격, git 첫 커밋까지 만든다. "새 프로젝트 만들어줘", "프로젝트 생성 화면", "init 화면 띄워줘" 같은 요청에 호출한다. 이미 있는 저장소에 표준만 입히는 것은 init-project 스킬이다.
+description: 새 프로젝트를 만드는 로컬 생성 화면(start.spring.io 처럼 항목을 고르면 만들어 주는 화면)을 띄운다. 프로젝트 이름·개요, 백엔드(Spring Boot Gradle, eGovFrame Maven, ASP.NET Core, FastAPI)·프런트 앱 여러 개(React, Vue, Angular, Flutter)·버전, DB, 기준 문서, 브랜치·식별자 규칙을 고르면 team-tdd 표준 파일과 언어별 최소 골격, git 첫 커밋까지 만든다. "새 프로젝트 만들어줘", "프로젝트 생성 화면", "init 화면 띄워줘" 같은 요청에 호출한다. 이미 있는 저장소에 표준만 입히는 것은 init-project 스킬이다.
 ---
 
 # 새 프로젝트 생성 화면
@@ -18,6 +18,6 @@ description: 새 프로젝트를 만드는 로컬 생성 화면(start.spring.io 
 
 ## 알아 둘 것
 - 화면은 127.0.0.1 에서만 열리고 토큰이 있어야 쓴다. 이미 있는 폴더가 비어 있지 않으면 덮어쓰지 않는다.
-- 골격을 실제로 빌드·테스트해 확인한 스택은 Spring Boot(Gradle·Maven), React, Vue 다. 화면에 "(골격 미검증)"으로 표시된 스택은 첫 빌드에서 오류가 나면 고쳐 쓰고 표준 담당에게 알린다.
+- 골격을 실제로 빌드·테스트해 확인한 스택은 Spring Boot 4.x·3.x(Gradle), eGovFrame 5.0(Maven), React, Vue 다. 화면에 "(골격 미검증)"으로 표시된 스택은 첫 빌드에서 오류가 나면 고쳐 쓰고 표준 담당에게 알린다.
 - Angular 는 공식 생성기(`ng new`)를 쓰도록 README 만 만든다.
 - 화면 없이 만들 때는 `scripts/new-project/generate.cjs`(파일 목록 생성)와 `write.cjs`(쓰기·git)를 직접 불러도 된다.
