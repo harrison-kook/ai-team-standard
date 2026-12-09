@@ -92,6 +92,87 @@ test('알 수 없는 역할 값은 오타로 보고 막는다', () => {
   assert.match(r.err, /AI_ROLE/);
 });
 
+// ---------- 역할 에이전트(agent_type)와 TDD 진행 표시 ----------
+
+/** hook 입력에 agent_type(서브에이전트 이름)을 넣어 부른다 */
+const as = (agent, input) => (agent ? { ...input, agent_type: agent } : input);
+
+/** git 저장소인 프로젝트(브랜치만 정하고 커밋은 없다) */
+function gitProject(branch = 'feature/OR1-1-hong-261209') {
+  const dir = project();
+  const r = spawnSync('git', ['init', '-q', '-b', branch], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return dir;
+}
+
+function flowCli(dir, ...args) {
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: dir };
+  return spawnSync(process.execPath, [path.join(SCRIPTS, 'tdd-flow.cjs'), ...args], { cwd: dir, env, encoding: 'utf8' });
+}
+
+test('implementer 에이전트(team-tdd:implementer)는 AI_ROLE 없이도 테스트를 고칠 수 없다', () => {
+  const dir = project();
+  const r = guard(dir, undefined, as('team-tdd:implementer', edit(path.join(dir, 'src/test/ATest.java'))));
+  assert.equal(r.code, 2);
+  assert.match(r.err, /구현 역할은 테스트를 수정할 수 없습니다/);
+  assert.equal(guard(dir, undefined, as('team-tdd:implementer', edit(path.join(dir, 'src/main/A.java')))).code, 0);
+});
+
+test('test-writer 에이전트(team-tdd:test-writer)는 구현을 고칠 수 없다', () => {
+  const dir = project();
+  const r = guard(dir, undefined, as('team-tdd:test-writer', edit(path.join(dir, 'src/main/A.java'))));
+  assert.equal(r.code, 2);
+  assert.match(r.err, /테스트 역할은 구현 코드를 수정할 수 없습니다/);
+  assert.equal(guard(dir, undefined, as('team-tdd:test-writer', edit(path.join(dir, 'src/test/ATest.java')))).code, 0);
+});
+
+test('역할 세션(AI_ROLE)의 제한은 다른 역할 에이전트를 불러도 풀리지 않는다', () => {
+  const dir = project();
+  // implementer 세션이 test-writer 에이전트를 불러 테스트를 고치는 우회를 막는다
+  assert.equal(guard(dir, 'implementer', as('team-tdd:test-writer', edit(path.join(dir, 'src/test/ATest.java')))).code, 2);
+  assert.equal(guard(dir, 'implementer', as('team-tdd:test-writer', edit(path.join(dir, 'src/main/A.java')))).code, 2);
+});
+
+test('역할 에이전트인데 tdd.config.json 이 없으면 막는다', () => {
+  const dir = project(false);
+  const r = guard(dir, undefined, as('team-tdd:implementer', edit(path.join(dir, 'src/main/A.java'))));
+  assert.equal(r.code, 2);
+  assert.match(r.err, /tdd\.config\.json/);
+});
+
+test('진행 표시가 없으면 메인 세션·다른 에이전트는 막지 않는다', () => {
+  const dir = gitProject();
+  assert.equal(guard(dir, undefined, edit(path.join(dir, 'src/test/ATest.java'))).code, 0);
+  assert.equal(guard(dir, undefined, as('general-purpose', edit(path.join(dir, 'src/main/A.java')))).code, 0);
+});
+
+test('TDD 진행 중에는 메인 세션·다른 에이전트가 테스트·구현을 고칠 수 없다', () => {
+  const dir = gitProject();
+  assert.equal(flowCli(dir, 'start', 'OR1-1').status, 0);
+  const r = guard(dir, undefined, edit(path.join(dir, 'src/test/ATest.java')));
+  assert.equal(r.code, 2);
+  assert.match(r.err, /TDD 진행 중/);
+  assert.match(r.err, /OR1-1/);
+  assert.match(r.err, /team-tdd:test-writer/);
+  assert.equal(guard(dir, undefined, edit(path.join(dir, 'src/main/A.java'))).code, 2);
+  assert.equal(guard(dir, undefined, as('general-purpose', edit(path.join(dir, 'src/test/ATest.java')))).code, 2);
+  // 테스트·구현이 아닌 파일(문서·설정)은 고칠 수 있다
+  assert.equal(guard(dir, undefined, edit(path.join(dir, 'README.md'))).code, 0);
+  // 역할 에이전트는 자기 몫을 고칠 수 있다
+  assert.equal(guard(dir, undefined, as('team-tdd:test-writer', edit(path.join(dir, 'src/test/ATest.java')))).code, 0);
+  assert.equal(guard(dir, undefined, as('team-tdd:implementer', edit(path.join(dir, 'src/main/A.java')))).code, 0);
+  // 끝내면 다시 고칠 수 있다
+  assert.equal(flowCli(dir, 'end').status, 0);
+  assert.equal(guard(dir, undefined, edit(path.join(dir, 'src/test/ATest.java'))).code, 0);
+});
+
+test('진행 표시는 만든 브랜치에서만 효력이 있다', () => {
+  const dir = gitProject('feature/OR1-1-hong-261209');
+  assert.equal(flowCli(dir, 'start', 'OR1-1').status, 0);
+  assert.equal(spawnSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/feature/OR2-1-kim-261209'], { cwd: dir }).status, 0);
+  assert.equal(guard(dir, undefined, edit(path.join(dir, 'src/test/ATest.java'))).code, 0);
+});
+
 function sessionContext(dir, role) {
   const env = { ...process.env, CLAUDE_PROJECT_DIR: dir };
   delete env.AI_ROLE;
@@ -113,4 +194,13 @@ test('세션 시작 안내: 설정이 없으면 초기화 스킬을, 역할 세�
   const r2 = sessionContext(project(), 'test-writer');
   assert.match(r2.stdout, /AI_ROLE=test-writer/);
   assert.match(r2.stdout, /write-spec-tests/);
+});
+
+test('세션 시작 안내: TDD 진행 중이면 기능과 이어 하는 방법을 알린다', () => {
+  const dir = gitProject();
+  assert.equal(flowCli(dir, 'start', 'OR1-1').status, 0);
+  const r = sessionContext(dir);
+  assert.match(r.stdout, /TDD 진행 중/);
+  assert.match(r.stdout, /OR1-1/);
+  assert.doesNotMatch(sessionContext(gitProject()).stdout, /TDD 진행 중/);
 });
