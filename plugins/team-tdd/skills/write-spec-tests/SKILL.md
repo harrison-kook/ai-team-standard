@@ -1,11 +1,11 @@
 ---
 name: write-spec-tests
-description: 명세(기능 정의·화면 설계·결정)와 스텁 시그니처만 보고 구현 전에 실패하는 테스트를 쓰는 test-writer 세션용 스킬. AI_ROLE=test-writer 세션에서 "테스트 먼저 써줘", "명세 테스트 작성" 같은 요청에 호출한다.
+description: 명세(기능 정의·화면 설계·결정)와 스텁 시그니처만 보고 구현 전에 실패하는 테스트를 쓰는 test-writer 역할용 스킬. team-tdd:test-writer 에이전트가 미리 불러오고, AI_ROLE=test-writer 세션(엄격 모드)에서 "테스트 먼저 써줘", "명세 테스트 작성" 같은 요청에 호출한다.
 ---
 
-# 명세 테스트 작성 (AI_ROLE=test-writer)
+# 명세 테스트 작성 (test-writer 역할)
 
-이 세션은 **테스트만** 쓴다. 구현 파일(`tdd.config.json`의 `main`)은 수정할 수 없다(hook 이 막는다). 문서에 없거나 불명확한 것은 가정하지 말고 멈춰 묻는다.
+이 역할은 **테스트만** 쓴다. `team-tdd:test-writer` 에이전트나 `AI_ROLE=test-writer` 세션이다. 구현 파일(`tdd.config.json`의 `main`)은 수정할 수 없다(hook 이 막는다). 문서에 없거나 불명확한 것은 가정하지 말고 멈춰 묻는다. 에이전트로 실행 중이면 사용자에게 직접 물을 수 없으니, 그 부분은 쓰지 말고 끝낼 때 보고에 질문으로 남긴다.
 
 ## 읽는 것
 - 명세: CLAUDE.md 의 기준 문서, 관련 결정(`node tools/tdd/list-docs.cjs --all --id <ID>`), 영역 규칙(`.claude/rules/`)
@@ -22,4 +22,4 @@ description: 명세(기능 정의·화면 설계·결정)와 스텁 시그니처
 ## 끝낼 때
 1. 새 테스트만 실행해 **실패하는 것**을 확인한다(프로필의 `red` 명령 형식, 예: `./gradlew test --tests X`, `python -m pytest tests/test_x.py`, `npx vitest run src/X.test.tsx`). 컴파일·import 오류면 스텁이 부족한 것이므로 보고한다.
 2. 테스트가 명세를 확인하는지(구현을 짐작해 쓰지 않았는지) 점검하고 `test:`로 커밋한다. 구현은 하지 않는다.
-3. 사람이 리뷰한 뒤 구현 세션(`implement-to-tests`)으로 넘긴다.
+3. 사람이 리뷰한 뒤 구현 역할(`team-tdd:implementer` 에이전트 또는 `implement-to-tests` 세션)로 넘긴다. 에이전트로 실행 중이면 여기서 끝내고 보고한다.

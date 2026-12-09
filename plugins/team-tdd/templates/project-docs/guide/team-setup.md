@@ -30,7 +30,10 @@
 
 그다음 Claude Code 에 "푸시하고 MR 만들어줘"라고 하면 설명 작성 → push → `glab mr create`까지 한다. "MR 설명만 써줘"는 설명만 준다. 머지는 사람이 한다.
 
-## 4. 역할 세션
+## 4. 역할 에이전트와 역할 세션
+기능 개발은 한 세션에서 `new-feature` 스킬로 한다. 테스트는 `team-tdd:test-writer`, 구현은 `team-tdd:implementer` 에이전트가 맡고, 플러그인 hook 이 각자 맡지 않은 파일의 수정을 막는다. 따로 설정할 것은 없다(플러그인 설치만).
+
+엄격 모드(사람이 단계마다 지휘)는 터미널을 나눠 역할 세션으로 한다:
 ```powershell
 $env:AI_ROLE="test-writer"; claude     # 테스트만(구현 수정 차단)
 $env:AI_ROLE="implementer"; claude     # 구현만(테스트 수정 차단)

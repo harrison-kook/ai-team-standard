@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { CONFIG_FILE } = require('./lib/tdd-config.cjs');
+const { readFlow } = require('./lib/tdd-flow.cjs');
 
 const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const role = process.env.AI_ROLE;
@@ -15,6 +16,13 @@ out.push(fs.readFileSync(path.join(__dirname, '..', 'rules', 'core.md'), 'utf8')
 if (!fs.existsSync(path.join(projectDir, CONFIG_FILE))) {
   out.push(
     `\n## 이 프로젝트는 아직 초기화되지 않았다\n${CONFIG_FILE} 이 없다. 기능 개발을 시작하기 전에 사용자에게 알리고 \`/team-tdd:init-project\` 스킬로 초기화한다(언어·테스트 경로·명령, CLAUDE.md, project-docs, CI).`,
+  );
+}
+
+const flow = readFlow(projectDir);
+if (flow) {
+  out.push(
+    `\n## TDD 진행 중: ${flow.feature} (브랜치 ${flow.branch})\n이 기능은 역할 에이전트로 진행 중이다. 테스트는 \`team-tdd:test-writer\`, 구현은 \`team-tdd:implementer\` 에이전트만 고친다(hook 이 막는다). \`new-feature\` 스킬의 다음 단계로 이어 하고, 끝나면 사용자 확인 후 진행 표시를 지운다(\`tdd-flow end\`).`,
   );
 }
 
