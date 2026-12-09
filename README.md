@@ -6,7 +6,7 @@
 | 구성 | 내용 |
 |---|---|
 | 공통 규칙 | 세션 시작 때 자동으로 들어간다(`rules/core.md`): TDD, 가정 금지, push 허락, MR, 보안 |
-| 역할 세션 hook | `AI_ROLE=test-writer`는 구현 수정, `AI_ROLE=implementer`는 테스트 수정을 막는다 |
+| 역할 에이전트·hook | `team-tdd:test-writer`(구현 수정 차단)·`team-tdd:implementer`(테스트 수정 차단) 서브에이전트. TDD 진행 중엔 메인 세션의 테스트·구현 수정도 막는다. 엄격 모드는 역할 세션(`AI_ROLE`) |
 | 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지. 로컬과 CI 에서 |
 | 결정·미결 기록 | `project-docs/decisions/`·`open-issues/`에 파일 하나씩, 목록 도구 |
 | 새 프로젝트 생성 화면 | start.spring.io 처럼 백엔드·프런트·버전·DB·기준 문서·규칙을 고르면 표준 파일 + 언어별 최소 골격 + git 첫 커밋을 만든다(로컬 화면) |
@@ -42,6 +42,7 @@ claude plugin install team-tdd@ai-team-standard
 .claude-plugin/marketplace.json
 plugins/team-tdd/
   .claude-plugin/plugin.json
+  agents/                     test-writer, implementer (역할 서브에이전트)
   hooks/hooks.json            PreToolUse(역할 차단), SessionStart(공통 규칙)
   rules/core.md               공통 규칙
   scripts/                    guard-tests, session-context, check-test-isolation, list-docs, gen-gitlab-ci, lib/tdd-config
