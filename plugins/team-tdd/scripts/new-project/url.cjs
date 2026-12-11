@@ -6,7 +6,17 @@
  * ssh 계열은 사용자명만 남긴다(ssh://git@host/...). scp 형식(git@host:group/repo.git)은 그대로 둔다.
  */
 function stripUrlCredentials(url) {
-  return url; // 스텁
+  const m = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)([^?#]*)(?:\?[^#]*)?(#.*)?$/i.exec(String(url));
+  if (!m) return url; // scp 형식·로컬 경로
+  const [, scheme, authority, rest, hash = ''] = m;
+  const at = authority.lastIndexOf('@');
+  let host = authority;
+  if (at >= 0) {
+    host = authority.slice(at + 1);
+    // ssh 계열은 접속 사용자명(git 등)이 필요하다. 비밀번호(:뒤)만 지운다
+    if (/ssh/i.test(scheme)) host = `${authority.slice(0, at).split(':')[0]}@${host}`;
+  }
+  return scheme + host + rest + hash;
 }
 
 module.exports = { stripUrlCredentials };

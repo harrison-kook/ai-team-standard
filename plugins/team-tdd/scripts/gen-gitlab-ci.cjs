@@ -2,6 +2,7 @@
 // tdd.config.json 의 프로필로 .gitlab-ci.yml 을 만든다.
 //   - 프로필마다 빌드·테스트 작업(MR 에서는 그 프로필 경로가 바뀐 경우만, 기본 브랜치는 항상)
 //   - 프로필마다 격리 검사 작업(MR 에서만, 그 언어 이미지에서 --profile 로 Red 확인)
+//   - 최상위 variables: GIT_LFS_SKIP_SMUDGE "1" + tdd.config.json 의 ci.variables
 // 사용법: node gen-gitlab-ci.cjs [--config tdd.config.json] > .gitlab-ci.yml
 'use strict';
 const fs = require('fs');
@@ -128,6 +129,28 @@ function isolationJob(profile) {
   ].join('\n');
 }
 
+// 모든 작업에 적용하는 최상위 변수. LFS 파일은 받지 않는다(git-lfs 없는 이미지에서 LFS 파일이 변경으로 보이는 것을 막는다.
+// LFS 를 안 쓰면 아무 영향이 없다). tdd.config.json 의 ci.variables 로 더하거나 바꾼다(예: CI 에서 LFS 가 필요하면 "0").
+const DEFAULT_VARIABLES = { GIT_LFS_SKIP_SMUDGE: '1' };
+
+const VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** tdd.config.json 의 ci.variables 검사: 객체, 키는 변수명 형식, 값은 문자열·숫자·참거짓. */
+function checkVariables(v) {
+  if (v === undefined) return {};
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new Error('tdd.config.json 의 ci.variables 는 객체여야 합니다(예: { "TZ": "Asia/Seoul" })');
+  for (const [k, val] of Object.entries(v)) {
+    if (!VAR_NAME_RE.test(k)) throw new Error(`tdd.config.json 의 ci.variables 의 키 "${k}" 는 변수명 형식(영문·숫자·밑줄, 숫자로 시작하지 않음)이어야 합니다`);
+    if (!['string', 'number', 'boolean'].includes(typeof val)) throw new Error(`tdd.config.json 의 ci.variables 의 값(${k})은 문자열·숫자·참거짓이어야 합니다`);
+  }
+  return v;
+}
+
+function topVariables(config) {
+  const vars = { ...DEFAULT_VARIABLES, ...checkVariables(config.ci && config.ci.variables) };
+  return ['variables:', ...Object.keys(vars).map((k) => `  ${k}: ${q(vars[k])}`), ''];
+}
+
 function generate(config) {
   const profiles = config.profiles.map((p) => ({ dir: '.', ...p }));
   profiles.forEach((p) => preset(p.preset)); // 프리셋 확인(없으면 오류)
@@ -142,6 +165,7 @@ function generate(config) {
     '      when: never',
     '    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH',
     '',
+    ...topVariables(config),
     'stages:',
     '  - test',
     '  - isolation',

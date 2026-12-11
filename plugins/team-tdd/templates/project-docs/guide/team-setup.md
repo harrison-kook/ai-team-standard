@@ -7,18 +7,20 @@
 - 프로젝트 언어의 개발 도구(`tdd.config.json`의 명령이 돌아야 한다)
 
 ## 2. team-tdd 플러그인 설치
-플러그인이 공통 규칙·역할 hook·스킬을 준다. 마켓플레이스는 사내 GitLab 저장소다.
+플러그인이 공통 규칙·역할 hook·스킬을 준다. 마켓플레이스는 사내 Git 저장소다. **설치는 PC 마다 한 번 직접 한다** — 저장소의 `.claude/settings.json`만으로는 설치되지 않는다(대화형 세션의 "신뢰" 확인 뒤 안내만 나오고, `claude -p`·IDE·다른 도구가 띄운 작업 세션에서는 그 안내도 없다).
 
-1. Git 이 그 저장소를 **비밀번호 입력 없이** 읽을 수 있어야 한다(Claude Code 는 git 을 비대화식으로 실행한다).
+1. Git 이 마켓플레이스 저장소를 **비밀번호 입력 없이** 읽을 수 있어야 한다(Claude Code 는 git 을 비대화식으로 실행한다).
    - HTTPS: Git Credential Manager 에 로그인 정보가 저장돼 있으면 된다. 한 번 `git clone <마켓플레이스 주소>`를 해 보면 저장된다.
    - SSH: 키가 ssh-agent 에 올라가 있으면 된다.
-2. 이 저장소를 Claude Code 로 열면 "신뢰" 확인 뒤 `.claude/settings.json`의 마켓플레이스가 등록된다. 설치는 한 번 직접 한다.
+2. 터미널에서 마켓플레이스를 등록하고 설치한다(사용자 범위: 이 PC 의 모든 폴더·worktree 에서 로드된다).
    ```
-   claude plugin install team-tdd@ai-team-standard --scope project
+   claude plugin marketplace add {{MARKETPLACE_URL}}
+   claude plugin install team-tdd@ai-team-standard
    ```
    또는 Claude Code 안에서 `/plugin` → Marketplaces → `ai-team-standard` → `team-tdd` 설치.
-3. 확인: 새 세션 첫머리에 "팀 공통 규칙 (team-tdd 플러그인)"이 적용되고, `/team-tdd:` 로 시작하는 스킬이 보이면 된다.
-4. 업데이트: `/plugin marketplace update ai-team-standard` 또는 `/plugin` → Marketplaces 에서 자동 업데이트를 켠다.
+3. 확인: `claude plugin list`에 `team-tdd@ai-team-standard`가 enabled 로 보이고, **새 세션** 첫머리에 "팀 공통 규칙 (team-tdd 플러그인)"이 적용되며 `/team-tdd:` 로 시작하는 스킬이 보이면 된다. 설치 전에 열려 있던 세션에는 로드되지 않으니 새로 연다.
+4. 업데이트: `claude plugin marketplace update ai-team-standard` 또는 `/plugin` → Marketplaces 에서 자동 업데이트를 켠다.
+5. 설치할 수 없을 때(임시): 표준 저장소를 받아 두고 `claude --plugin-dir <표준 저장소>/plugins/team-tdd`로 띄우면 그 세션에만 로드된다.
 
 ## 3. glab (MR 자동 생성, 선택)
 1. 설치: Windows `winget install --id GLab.GLab`, macOS `brew install glab`. 설치 뒤 **새 터미널**.

@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
+const { stripUrlCredentials } = require('./url.cjs');
 
 class ProjectError extends Error {
   constructor(message, status) {
@@ -153,7 +154,17 @@ function gitAuthor(cwd) {
 
 /** 표준 저장소(dir)의 origin 주소를 마켓플레이스 주소 기본값으로 쓴다. 계정·토큰은 지운다. 없으면 ''. */
 function marketplaceUrlFrom(dir) {
-  return ''; // TODO
+  let url;
+  try {
+    // 표준 저장소 폴더 자체가 git 최상위일 때만 쓴다(플러그인 설치본처럼 다른 저장소 안에 있으면 그 저장소 주소가 나온다)
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const same = (p) => fs.realpathSync.native(path.resolve(p)).toLowerCase();
+    if (same(top) !== same(dir)) return '';
+    url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch (e) {
+    return '';
+  }
+  return stripUrlCredentials(url);
 }
 
 module.exports = { writeProject, ProjectError, findGradle, gitAuthor, marketplaceUrlFrom };
