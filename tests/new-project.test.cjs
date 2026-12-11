@@ -355,3 +355,28 @@ test('확인한 스택만 고르면 결과에 미검증 안내가 없다', () =>
   const r2 = generate({ ...base, backend: { stack: 'fastapi' } });
   assert.doesNotMatch(r2.notes.join('\n'), /확인하지 않았/);
 });
+
+test('원본 기준 문서 자리: project-docs/specs/README.md 를 만들고 CLAUDE.md 기준 문서 부분에 위치를 적는다', () => {
+  const r = generate({ ...base, frontends: [{ stack: 'react', name: 'web' }] });
+  const readme = file(r, 'project-docs/specs/README.md');
+  assert.match(readme, /기능구성도/, '무엇을 넣는지 예를 든다');
+  assert.match(readme, /원본/);
+  assert.match(readme, /큰 파일/, '큰 바이너리 파일은 어떻게 하는지 안내');
+  // 템플릿 그대로(init-project 와 같은 파일)
+  assert.equal(readme, fs.readFileSync(path.join(PLUGIN, 'templates/project-docs/specs/README.md'), 'utf8'));
+  const claude = file(r, 'CLAUDE.md');
+  const section = claude.split(/^## /m).find((s) => s.startsWith('기준 문서'));
+  assert.ok(section, 'CLAUDE.md 에 기준 문서 부분이 있다');
+  assert.match(section, /project-docs\/specs\//, '기준 문서 부분에 원본 파일 위치');
+  assert.match(section, /기능구성도 v0\.7/, '우선순위 목록은 그대로');
+  // 프로젝트 README 에서도 찾을 수 있다
+  assert.match(file(r, 'README.md'), /project-docs\/specs\//);
+});
+
+test('init-project 도 같은 구조: 템플릿 CLAUDE.md 에 specs 위치, 스킬이 specs/README.md 를 만든다', () => {
+  const tpl = fs.readFileSync(path.join(PLUGIN, 'templates/CLAUDE.md'), 'utf8');
+  const section = tpl.split(/^## /m).find((s) => s.startsWith('기준 문서'));
+  assert.match(section, /project-docs\/specs\//);
+  const skill = fs.readFileSync(path.join(PLUGIN, 'skills/init-project/SKILL.md'), 'utf8');
+  assert.match(skill, /project-docs\/specs\/README\.md/);
+});
