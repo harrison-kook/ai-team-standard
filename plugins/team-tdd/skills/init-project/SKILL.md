@@ -24,7 +24,7 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 ## 3. 사용자에게 확인 (AskUserQuestion, 한 번에 최대 4개씩)
 1. 프로필 목록: 폴더·프리셋·프로필 이름(영문 소문자, CI 작업 이름이 된다). 프리셋에 없는 언어면 `main`·`test`·`testCommand`·`buildCommand`·`red`를 직접 정한다.
 2. 프로젝트 이름과 개요 2~5줄(목적, 주요 구성).
-3. 기준 문서와 우선순위(설계서·요구사항 문서 등). 결정사항(`project-docs/decisions/`)이 1순위인 것은 표준이다. **기능ID 의 기준인 기능구성도는 필수**다(이름·버전을 묻는다).
+3. 기준 문서와 우선순위(설계서·요구사항 문서 등). 결정사항(`project-docs/decisions/`)이 1순위인 것은 표준이다. **기능ID 의 기준인 기능구성도는 필수**다(이름·버전을 묻는다). 원본 파일은 `project-docs/specs/`에 커밋한다.
 4. 브랜치 이름 규칙은 표준으로 기능ID 기준 `feature/<기능ID>-<계정>-<YYMMDD>`이다. 기능ID 를 **2레벨만**(예: `feature/AN1-hong-261208`) 쓸지 **2레벨-3레벨**(예: `feature/AN1-1-hong-261208`, `<2레벨기능ID>-<3레벨번호>`)까지 쓸지만 묻는다. 버그는 접두어만 `fix/`, 문서·설정은 `docs/`·`chore/` + 짧은 영문.
 5. 그 밖의 식별자 규칙(화면ID 등). 없으면 기능ID 규칙만 적는다.
 6. 기술 스택·버전 요약과 API 문서 도구(예: springdoc OpenAPI, Swashbuckle, FastAPI 기본 문서).
@@ -53,6 +53,7 @@ cp "${CLAUDE_PLUGIN_ROOT}/scripts/lib/tdd-config.cjs" tools/tdd/lib/
 | `project-docs/decisions/README.md`, `_template.md` | `project-docs/decisions/` | |
 | `project-docs/open-issues/README.md`, `_template.md` | `project-docs/open-issues/` | |
 | `project-docs/guide/tdd.md`, `dev-workflow.md`, `team-setup.md` | `project-docs/guide/` | |
+| `project-docs/specs/README.md` | `project-docs/specs/README.md` | 기준 문서 원본을 커밋하는 자리. 3단계에서 이름을 받은 문서의 원본을 여기에 커밋하라고 안내한다 |
 | `.gitlab/merge_request_templates/Default.md` | `gitlab/merge_request_templates/Default.md` | |
 | `.claude/rules/_example.md` | `claude/rules-example.md` | 영역 규칙 예시 |
 | `.claude/settings.json` | `claude/settings.json` | 마켓플레이스 주소가 있을 때만. 기존 파일이면 키를 합친다 |

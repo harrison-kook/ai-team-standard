@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>새 프로젝트 만들기 · team-tdd</title>
 <style>
-  :root { --fg:#1f2328; --muted:#59636e; --line:#d1d9e0; --bg:#f6f8fa; --accent:#0969da; --ok:#1a7f37; --err:#cf222e; --warn:#9a6700; }
+  :root { --fg:#1f2328; --muted:#59636e; --line:#d1d9e0; --bg:#f6f8fa; --accent:#0969da; --ok:#1a7f37; --err:#cf222e; --err-bg:#fff5f5; --warn:#9a6700; }
   * { box-sizing: border-box; }
   body { margin:0; font:14px/1.5 system-ui, "Malgun Gothic", sans-serif; color:var(--fg); background:var(--bg); }
   header { padding:16px 24px; background:#fff; border-bottom:1px solid var(--line); }
@@ -36,6 +36,9 @@
   ul.notes { color:var(--warn); margin:0; padding-left:18px; }
   pre.tree { max-height:360px; overflow:auto; background:var(--bg); padding:8px; border-radius:6px; font-size:12px; margin:0; }
   .step-ok { color:var(--ok); } .step-fail { color:var(--err); }
+  .blocked { margin:8px 0 0; padding:6px 10px; border:1px solid var(--err); border-radius:6px; background:var(--err-bg); color:var(--err); font-size:13px; }
+  .blocked a { color:var(--err); font-weight:600; }
+  ul.errors li.focus { background:var(--err-bg); outline:2px solid var(--err); border-radius:4px; }
   .step pre { white-space:pre-wrap; font-size:11px; max-height:160px; overflow:auto; background:var(--bg); padding:6px; }
 </style>
 </head>
@@ -81,6 +84,7 @@
 
   <fieldset>
     <legend>기준 문서 <span class="hint">(위에 있을수록 우선, 결정사항이 항상 1순위)</span></legend>
+    <p class="hint" id="docsHint"><strong>이름만 입력합니다</strong>(예: 기능구성도 v1.0). 파일은 여기서 올리지 않습니다. 원본 파일은 생성 후 <code>project-docs/specs/</code> 에 커밋하세요.</p>
     <div id="docs"></div>
     <button type="button" id="addDoc">+ 문서 추가</button>
   </fieldset>
@@ -111,7 +115,8 @@
     </div>
     <p class="hint">기본값은 이 화면을 띄운 폴더의 git 설정입니다. 첫 커밋에만 쓰고 git 설정은 바꾸지 않습니다.</p>
     <label class="check"><input type="checkbox" id="verify"> 만든 뒤 테스트를 돌려 본다(npm install·gradle 다운로드로 몇 분 걸릴 수 있음)</label>
-    <p><button type="button" class="primary" id="generate">프로젝트 만들기</button></p>
+    <p><button type="button" class="primary" id="generate" aria-describedby="generateBlocked">프로젝트 만들기</button></p>
+    <p class="blocked" id="generateBlocked" role="status" hidden></p>
   </fieldset>
 </form>
 
@@ -129,6 +134,7 @@ const TOKEN = '__TOKEN__';
 history.replaceState(null, '', '/'); // 주소창에서 토큰을 지운다(저장하지 않음)
 const $ = (id) => document.getElementById(id);
 let catalog;
+/*__UI_LOGIC__*/
 
 async function api(p, body) {
   const r = await fetch(p, {
@@ -280,8 +286,29 @@ async function preview() {
   list($('errors'), $('errorsPanel'), data.errors || []);
   list($('notes'), $('notesPanel'), data.notes || []);
   $('generate').disabled = (data.errors || []).length > 0;
+  showBlocked(blockedReason(data.errors));
   $('tree').textContent = data.files && data.files.length ? tree(data.files) : '입력을 마치면 여기에 표시됩니다.';
   $('count').textContent = data.files && data.files.length ? `(${data.files.length}개)` : '';
+}
+
+// 버튼이 왜 안 눌리는지 버튼 아래에 보인다. 누르면 '확인할 것' 패널의 첫 항목으로 간다.
+function showBlocked(reason) {
+  const box = $('generateBlocked');
+  box.hidden = !reason;
+  // role="status" 는 내용이 바뀔 때마다 스크린리더가 읽는다. 입력할 때마다 미리보기가 부르므로 같은 문구면 그대로 둔다.
+  const text = reason ? reason.text : '';
+  if (box.dataset.text === text) return;
+  box.dataset.text = text;
+  if (!reason) { box.replaceChildren(); return; }
+  const link = el('a', { href: '#errors', onclick: (e) => {
+    e.preventDefault();
+    const li = $('errors').firstElementChild;
+    if (!li) return;
+    li.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    li.classList.add('focus');
+    setTimeout(() => li.classList.remove('focus'), 1500);
+  } }, '확인할 것 보기');
+  box.replaceChildren(reason.text + ' ', link);
 }
 
 async function generate() {
