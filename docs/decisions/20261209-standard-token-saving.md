@@ -32,3 +32,20 @@
 
 ## 하지 않은 것
 - 역할 에이전트나 메인을 싼 모델(sonnet)로 바꾸는 것: 품질을 우선해 Opus를 유지한다. 나중에 다시 볼 수 있다. 플러그인 에이전트에서 `model`·`effort` 머리말이 실제로 적용되는지는 문서에 명시가 없어 실측이 필요하다.
+
+## 확인: 플러그인 에이전트의 `model`·`effort` 머리말 (2026-12-11)
+위 "하지 않은 것"에서 실측이 필요하다고 한 부분이다. Claude Code 2.1.345 에서 실험용 플러그인을 `--plugin-dir` 로 불러 확인했다. 에이전트 4개를 두었다: `model: haiku`, 머리말 없음, `effort: low`, `effort: high`. 메인 세션은 `--model sonnet` 이었다. 확인 방법은 두 가지다.
+- 디버그 로그(`--debug-file`): 요청마다 `source=agent:custom:<플러그인>:<에이전트>` 와 실제 모델이 찍힌다.
+- 로컬 중계: `ANTHROPIC_BASE_URL` 로 요청을 지나가게 하고, 본문의 `model`·`output_config.effort` 만 기록했다.
+
+| 에이전트 머리말 | 메인 effort 기본(medium) | 메인 `--effort high` |
+|---|---|---|
+| `model: haiku` | claude-haiku-5-5 | claude-haiku-5-5, effort medium |
+| 없음 | 메인 모델(sonnet), effort medium | sonnet, effort high |
+| `effort: low` | sonnet, effort low | sonnet, effort low |
+| `effort: high` | sonnet, effort high | (확인 안 함) |
+
+- **둘 다 적용된다.** 플러그인 에이전트의 `model` 과 `effort` 는 실제 API 요청에 그대로 들어간다. 에이전트에 적은 `effort` 가 메인 세션의 effort 보다 우선한다.
+- 머리말이 없으면 메인 세션의 모델과 effort 를 따른다.
+- `model: haiku` 처럼 모델만 바꾸면 effort 는 메인을 따르지 않고 medium 이었다(메인이 high 일 때도). 모델을 바꾸면서 effort 도 정하려면 둘 다 적는다.
+- 이 확인으로 역할 에이전트의 모델이나 effort 를 바꾸지는 않았다. 바꿀지는 품질과 비용을 측정해 따로 정한다.
