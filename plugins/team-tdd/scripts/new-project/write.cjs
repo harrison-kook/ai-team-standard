@@ -151,4 +151,9 @@ function gitAuthor(cwd) {
   return { name: get('user.name'), email: get('user.email') };
 }
 
-module.exports = { writeProject, ProjectError, findGradle, gitAuthor };
+/** 표준 저장소(dir)의 origin 주소를 마켓플레이스 주소 기본값으로 쓴다. 계정·토큰은 지운다. 없으면 ''. */
+function marketplaceUrlFrom(dir) {
+  return ''; // TODO
+}
+
+module.exports = { writeProject, ProjectError, findGradle, gitAuthor, marketplaceUrlFrom };
