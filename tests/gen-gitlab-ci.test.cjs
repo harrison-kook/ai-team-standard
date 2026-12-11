@@ -93,3 +93,46 @@ test('명령줄: --config 로 파일을 읽어 표준 출력에 쓴다', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /test-isolation-web:/);
 });
+
+/** 최상위 variables 블록(들여쓰기 없는 `variables:`)을 잘라 낸다. */
+function topVariables(yaml) {
+  const all = yaml.match(/^variables:\n(?:  .*\n)*/gm) || [];
+  assert.equal(all.length, 1, '최상위 variables 는 한 번만');
+  return all[0];
+}
+
+test('LFS: 최상위 variables 에 GIT_LFS_SKIP_SMUDGE "1" 을 기본으로 넣는다 (tdd.config.json 에 ci.variables 가 없을 때)', () => {
+  const yaml = generate(config);
+  const vars = topVariables(yaml);
+  assert.match(vars, /^  GIT_LFS_SKIP_SMUDGE: "1"$/m);
+  // 작업보다 앞(최상위 설정)에 있고, 작업별 variables 는 그대로 남는다
+  assert.ok(yaml.indexOf('\nvariables:\n') < yaml.indexOf('\nbackend:\n'));
+  assert.match(block(yaml, 'backend'), /^  variables:\n    GRADLE_USER_HOME/m);
+  assert.match(block(yaml, 'test-isolation-backend'), /^    GIT_DEPTH: "0"$/m);
+});
+
+test('LFS: tdd.config.json 의 ci.variables 가 있으면 최상위 variables 에 합치고, 같은 키는 프로젝트 값이 우선한다', () => {
+  const withVars = { ...config, ci: { variables: { TZ: 'Asia/Seoul' } } };
+  const vars = topVariables(generate(withVars));
+  assert.match(vars, /^  GIT_LFS_SKIP_SMUDGE: "1"$/m);
+  assert.match(vars, /^  TZ: "Asia\/Seoul"$/m);
+
+  const override = topVariables(generate({ ...config, ci: { variables: { GIT_LFS_SKIP_SMUDGE: '0' } } }));
+  assert.match(override, /^  GIT_LFS_SKIP_SMUDGE: "0"$/m);
+  assert.equal((override.match(/GIT_LFS_SKIP_SMUDGE/g) || []).length, 1);
+});
+
+test('ci.variables 검증: 객체가 아니면 오류', () => {
+  for (const variables of [['A'], 'A=1', null, 3]) {
+    assert.throws(() => generate({ ...config, ci: { variables } }), /ci\.variables 는 객체/);
+  }
+});
+
+test('ci.variables 검증: 키는 변수명 형식(영문·숫자·밑줄, 숫자로 시작하지 않음), 값은 문자열·숫자·참거짓', () => {
+  for (const k of ['BAD-KEY', '1X', 'A B', '', 'A:B']) {
+    assert.throws(() => generate({ ...config, ci: { variables: { [k]: '1' } } }), /ci\.variables 의 키/, k);
+  }
+  assert.throws(() => generate({ ...config, ci: { variables: { A: { b: 1 } } } }), /ci\.variables 의 값/);
+  const ok = generate({ ...config, ci: { variables: { _A1: 'x', N: 2, B: true } } });
+  assert.match(ok, /^  _A1: "x"$/m);
+});
