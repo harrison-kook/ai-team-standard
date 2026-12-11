@@ -12,7 +12,7 @@
 | 새 프로젝트 생성 화면 | start.spring.io 처럼 백엔드·프런트·버전·DB·기준 문서·규칙을 고르면 표준 파일 + 언어별 최소 골격 + git 첫 커밋을 만든다(로컬 화면) |
 | 스킬 | `new-project`, `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
 | 언어 프리셋 | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`(Karma), `angular-vitest`, `flutter` |
-| GitLab CI 생성 | 프로필마다 빌드·테스트 작업과 격리 검사 작업 |
+| GitLab CI 생성 | 프로필마다 빌드·테스트 작업과 격리 검사 작업. 최상위 `GIT_LFS_SKIP_SMUDGE: "1"`(LFS 파일을 받지 않는다), 더할 변수는 `tdd.config.json`의 `ci.variables` |
 
 언어 차이는 프로젝트 루트의 **`tdd.config.json`** 하나에 모은다(테스트·구현 경로, 테스트·빌드·Red 확인 명령). 프리셋에 없는 언어도 이 파일만 채우면 쓸 수 있다.
 
@@ -34,7 +34,7 @@ Git 이 이 저장소를 비밀번호 입력 없이 읽을 수 있어야 한다(
 claude plugin marketplace add <이 저장소 git URL>
 claude plugin install team-tdd@ai-team-standard
 ```
-프로젝트에 `.claude/settings.json`(init-project 가 만든다)이 있으면 마켓플레이스는 자동 등록되고, 설치는 `claude plugin install team-tdd@ai-team-standard --scope project`.
+설치는 PC 마다 위 두 명령으로 한 번 한다. 프로젝트의 `.claude/settings.json`(생성 화면·init-project 가 마켓플레이스 주소가 있을 때 만든다)은 대화형 세션에서 설치를 안내할 뿐, 비대화형·도구가 띄운 작업 세션에서는 아무것도 하지 않는다. 확인: `claude plugin list`에 `team-tdd@ai-team-standard`. 설치 없이 한 세션만: `claude --plugin-dir <이 저장소>/plugins/team-tdd`.
 업데이트: `/plugin marketplace update ai-team-standard`.
 
 ## 폴더

@@ -111,3 +111,8 @@ test('화면: 기준 문서는 이름만 입력하고 원본은 project-docs/spe
   assert.match(fieldset, /이름만 입력/);
   assert.match(fieldset, /project-docs\/specs\//);
 });
+
+test('마켓플레이스 주소 입력란은 카탈로그의 기본값(표준 저장소 origin)으로 미리 채운다', () => {
+  const html = fs.readFileSync(path.join(DIR, 'ui.html'), 'utf8');
+  assert.match(html, /\$\('marketplaceUrl'\)\.value = data\.defaultMarketplaceUrl \|\| ''/);
+});

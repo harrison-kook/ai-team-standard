@@ -100,7 +100,7 @@
     <p class="hint">기능ID 는 기준 문서의 기능구성도에서 가져옵니다. 버그 수정은 <code>fix/</code>, 문서·설정은 <code>docs/</code>·<code>chore/</code> + 짧은 영문.</p>
     <label for="idRule">그 밖의 식별자 규칙(화면ID 등, 선택)</label>
     <input type="text" id="idRule" placeholder="예: 화면ID UP-XX-000 (없으면 비움)">
-    <label for="marketplaceUrl">플러그인 마켓플레이스 Git 주소 <span class="hint">(선택: 넣으면 팀원이 저장소를 열 때 team-tdd 설치를 안내)</span></label>
+    <label for="marketplaceUrl">플러그인 마켓플레이스 Git 주소 <span class="hint">(이 표준 저장소 주소를 미리 채운다. 비우면 <code>.claude/settings.json</code>을 만들지 않아 팀원이 마켓플레이스를 직접 등록해야 한다)</span></label>
     <input type="text" id="marketplaceUrl" placeholder="https://git.example.com/group/ai-team-standard.git">
   </fieldset>
 
@@ -345,6 +345,7 @@ async function generate() {
   $('parentDir').value = data.defaultParent;
   $('authorName').value = (data.defaultAuthor || {}).name || '';
   $('authorEmail').value = (data.defaultAuthor || {}).email || '';
+  $('marketplaceUrl').value = data.defaultMarketplaceUrl || '';
   options($('backendStack'), catalog.backends);
   $('backendStack').value = 'spring-gradle';
   options($('db'), catalog.dbs);

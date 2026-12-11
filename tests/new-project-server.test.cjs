@@ -162,3 +162,67 @@ test('CLI 인자는 뒤에 준 값이 이긴다(npm run new-project -- --parent 
   const other = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-parent-'));
   assert.equal(await runCli(['--parent', '..', '--parent', other, '--no-open']), other);
 });
+
+// 마켓플레이스 주소 기본값: 생성 화면을 띄운 표준 저장소의 origin
+const { marketplaceUrlFrom } = require('../plugins/team-tdd/scripts/new-project/write.cjs');
+
+function tempRepo(origin) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-std-'));
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  if (origin) execFileSync('git', ['remote', 'add', 'origin', origin], { cwd: dir });
+  return dir;
+}
+
+test('마켓플레이스 주소 기본값: 표준 저장소의 origin 주소, 계정·토큰은 지운다', () => {
+  assert.equal(marketplaceUrlFrom(tempRepo('https://git.example.com/std/ai-team-standard.git')), 'https://git.example.com/std/ai-team-standard.git');
+  assert.equal(marketplaceUrlFrom(tempRepo('https://hong:secret-token@git.example.com/std/ai-team-standard.git')), 'https://git.example.com/std/ai-team-standard.git');
+  assert.equal(marketplaceUrlFrom(tempRepo('git@git.example.com:std/ai-team-standard.git')), 'git@git.example.com:std/ai-team-standard.git');
+});
+
+test('마켓플레이스 주소 기본값: origin 이 없거나 git 저장소가 아니면 빈 값', () => {
+  assert.equal(marketplaceUrlFrom(tempRepo()), '');
+  assert.equal(marketplaceUrlFrom(fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-nogit-'))), '');
+});
+
+test('카탈로그는 마켓플레이스 주소 기본값을 준다(화면이 미리 채운다)', async () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-'));
+  const server = await start({ port: 0, defaultParent: parent, openBrowser: false, standardDir: tempRepo('https://git.example.com/std/ai-team-standard.git') });
+  try {
+    const body = await (await call(server, '/api/catalog')).json();
+    assert.equal(body.defaultMarketplaceUrl, 'https://git.example.com/std/ai-team-standard.git');
+  } finally {
+    await server.close();
+  }
+});
+
+// 주소의 계정·토큰 제거(화면 기본값과 화면 입력값에 같이 쓴다)
+const { stripUrlCredentials } = require('../plugins/team-tdd/scripts/new-project/url.cjs');
+
+test('주소 정화: http 계열은 사용자정보를 통째로 지운다(첫 / 앞의 마지막 @ 까지)', () => {
+  assert.equal(stripUrlCredentials('https://u:p@ss@git.example.com/std/a.git'), 'https://git.example.com/std/a.git');
+  assert.equal(stripUrlCredentials('https://oauth2:tok@git.example.com/std/a.git'), 'https://git.example.com/std/a.git');
+  assert.equal(stripUrlCredentials('HTTP://u@git.example.com/std/a.git'), 'HTTP://git.example.com/std/a.git');
+  assert.equal(stripUrlCredentials('git+https://u:tok@git.example.com/std/a.git'), 'git+https://git.example.com/std/a.git');
+});
+
+test('주소 정화: ssh 는 사용자명만 남기고 비밀번호를 지운다', () => {
+  assert.equal(stripUrlCredentials('ssh://u:tok@git.example.com/std/a.git'), 'ssh://u@git.example.com/std/a.git');
+  assert.equal(stripUrlCredentials('ssh://git@git.example.com:2222/std/a.git'), 'ssh://git@git.example.com:2222/std/a.git');
+  assert.equal(stripUrlCredentials('git+ssh://u:tok@git.example.com/std/a.git'), 'git+ssh://u@git.example.com/std/a.git');
+});
+
+test('주소 정화: 쿼리 문자열(private_token 등)을 지운다', () => {
+  assert.equal(stripUrlCredentials('https://git.example.com/std/a.git?private_token=tok123'), 'https://git.example.com/std/a.git');
+  assert.equal(stripUrlCredentials('https://u:tok@git.example.com?private_token=tok123'), 'https://git.example.com');
+});
+
+test('주소 정화: scp 형식·로컬 경로·계정 없는 주소는 그대로 둔다', () => {
+  for (const u of ['git@git.example.com:std/a.git', 'https://git.example.com/std/a.git', 'C:\\std\\ai-team-standard', '/srv/std/a.git', '']) {
+    assert.equal(stripUrlCredentials(u), u);
+  }
+});
+
+test('마켓플레이스 주소 기본값도 같은 정화를 쓴다(ssh 비밀번호, 쿼리 토큰)', () => {
+  assert.equal(marketplaceUrlFrom(tempRepo('ssh://u:tok@git.example.com/std/a.git')), 'ssh://u@git.example.com/std/a.git');
+  assert.equal(marketplaceUrlFrom(tempRepo('https://git.example.com/std/a.git?private_token=tok123')), 'https://git.example.com/std/a.git');
+});

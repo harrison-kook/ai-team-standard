@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const skeletons = require('./skeletons.cjs');
 const { generate: generateCi } = require('../gen-gitlab-ci.cjs');
+const { stripUrlCredentials } = require('./url.cjs');
 
 const PLUGIN = path.join(__dirname, '..', '..');
 const read = (p) => fs.readFileSync(path.join(PLUGIN, p), 'utf8');
@@ -105,6 +106,11 @@ function normalize(input) {
     return app;
   });
   o.docs = (o.docs || []).filter((d) => d && String(d.name || '').trim());
+  // 화면에서 붙여 넣은 주소의 계정·토큰은 생성 파일(team-setup.md, .claude/settings.json)에 커밋되지 않게 지운다
+  o.marketplaceUrl = String(o.marketplaceUrl || '').trim();
+  const clean = stripUrlCredentials(o.marketplaceUrl);
+  o.marketplaceUrlStripped = clean !== o.marketplaceUrl;
+  o.marketplaceUrl = clean;
   return o;
 }
 
@@ -200,7 +206,10 @@ function generate(input) {
   const postSteps = [];
   const notes = [];
   const profiles = [];
-  const withBranch = (s) => s.split('{{DEFAULT_BRANCH}}').join(o.defaultBranch);
+  const withBranch = (s) =>
+    s
+      .split('{{DEFAULT_BRANCH}}').join(o.defaultBranch)
+      .split('{{MARKETPLACE_URL}}').join(o.marketplaceUrl || '<마켓플레이스 Git 주소>');
 
   // 1. 언어별 골격과 프로필
   const parts = [];
@@ -274,7 +283,8 @@ function generate(input) {
   }
   add('.gitlab/merge_request_templates/Default.md', withBranch(read('templates/gitlab/merge_request_templates/Default.md')));
   add('.claude/rules/_example.md', read('templates/claude/rules-example.md'));
-  if (o.marketplaceUrl) add('.claude/settings.json', read('templates/claude/settings.json').replace('{{MARKETPLACE_URL}}', o.marketplaceUrl));
+  if (o.marketplaceUrl) add('.claude/settings.json', read('templates/claude/settings.json').replace('"{{MARKETPLACE_URL}}"', () => JSON.stringify(o.marketplaceUrl)));
+  if (o.marketplaceUrlStripped) notes.push('마켓플레이스 주소에서 계정·토큰을 지웠다. 인증은 각 PC 의 git 자격 증명(credential helper·SSH 키)으로 한다.');
 
   // 5. 결정 기록(이 프로젝트를 만든 선택)
   const d = today();

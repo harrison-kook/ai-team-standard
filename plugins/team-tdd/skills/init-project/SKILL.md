@@ -28,10 +28,10 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 4. 브랜치 이름 규칙은 표준으로 기능ID 기준 `feature/<기능ID>-<계정>-<YYMMDD>`이다. 기능ID 를 **2레벨만**(예: `feature/AN1-hong-261208`) 쓸지 **2레벨-3레벨**(예: `feature/AN1-1-hong-261208`, `<2레벨기능ID>-<3레벨번호>`)까지 쓸지만 묻는다. 버그는 접두어만 `fix/`, 문서·설정은 `docs/`·`chore/` + 짧은 영문.
 5. 그 밖의 식별자 규칙(화면ID 등). 없으면 기능ID 규칙만 적는다.
 6. 기술 스택·버전 요약과 API 문서 도구(예: springdoc OpenAPI, Swashbuckle, FastAPI 기본 문서).
-7. 마켓플레이스 주소(이 플러그인을 받는 사내 Git 저장소 URL). 모르면 비워 두고 `.claude/settings.json`을 만들지 않는다.
+7. 마켓플레이스 주소(이 플러그인을 받는 사내 Git 저장소 URL). `claude plugin marketplace list`에 `ai-team-standard`가 있으면 그 주소를 기본값으로 제안한다. 주소에 계정·토큰이 있으면 지우고 제안한다(`https://계정:토큰@` → `https://`, ssh 는 `ssh://git@`처럼 사용자명만, `?private_token=` 같은 쿼리도 지운다). 만든 파일에 커밋되기 때문이다. 모르면 비워 두고 `.claude/settings.json`을 만들지 않는다(팀원이 `team-setup.md`대로 직접 등록한다).
 
 ## 4. tdd.config.json
-프로필마다 프리셋 JSON 에서 `main`·`test`·`testCommand`·`buildCommand`·`compile`·`red`·`classRoots`·`redInclude`·`redExclude`를 가져와 아래처럼 쓴다. `detect`·`description`·`ci`·`notes`는 넣지 않는다.
+프로필마다 프리셋 JSON 에서 `main`·`test`·`testCommand`·`buildCommand`·`compile`·`red`·`classRoots`·`redInclude`·`redExclude`를 가져와 아래처럼 쓴다. `detect`·`description`·`ci`·`notes`는 넣지 않는다(예외: 최상위 `ci.variables`는 프로젝트가 CI 전체 변수를 더하거나 바꿀 때만 넣는다. 예: `"ci": { "variables": { "GIT_LFS_SKIP_SMUDGE": "0" } }`. 객체여야 하고 키는 변수명 형식이어야 한다).
 - `name`(프로필 이름), `preset`(프리셋 이름, CI 생성에 쓴다), `dir`(폴더, 루트는 `.`)
 - `main`·`test`·`classRoots`·`redInclude`·`redExclude`의 glob 앞에 폴더를 붙인다(루트 제외). 예: `frontend/web/src/**`
 - Python 은 `main`을 실제 패키지 폴더로 바꾼다. 프리셋의 `notes`가 있으면 따른다.
@@ -57,9 +57,9 @@ cp "${CLAUDE_PLUGIN_ROOT}/scripts/lib/tdd-config.cjs" tools/tdd/lib/
 | `.gitlab/merge_request_templates/Default.md` | `gitlab/merge_request_templates/Default.md` | |
 | `.claude/rules/_example.md` | `claude/rules-example.md` | 영역 규칙 예시 |
 | `.claude/settings.json` | `claude/settings.json` | 마켓플레이스 주소가 있을 때만. 기존 파일이면 키를 합친다 |
-| `.gitlab-ci.yml` | `node "${CLAUDE_PLUGIN_ROOT}/scripts/gen-gitlab-ci.cjs" > .gitlab-ci.yml` | 기존 파일이 있으면 `.gitlab-ci.team-tdd.yml`로 만들고 차이를 보여 준 뒤 묻는다 |
+| `.gitlab-ci.yml` | `node "${CLAUDE_PLUGIN_ROOT}/scripts/gen-gitlab-ci.cjs" > .gitlab-ci.yml` | 기존 파일이 있으면 `.gitlab-ci.team-tdd.yml`로 만들고 차이를 보여 준 뒤 묻는다. 최상위 `variables`에 `GIT_LFS_SKIP_SMUDGE: "1"`이 들어간다(바꾸려면 `tdd.config.json`의 `ci.variables`) |
 
-- 템플릿의 `{{DEFAULT_BRANCH}}`(MR 템플릿, `guide/tdd.md`, `guide/team-setup.md`, CLAUDE.md)는 1단계에서 확인한 기본 브랜치 이름(`main`, `master` 등)으로 바꾼다. 만든 파일에 `{{`가 남지 않았는지 확인한다.
+- 템플릿의 `{{DEFAULT_BRANCH}}`(MR 템플릿, `guide/tdd.md`, `guide/team-setup.md`, CLAUDE.md)는 1단계에서 확인한 기본 브랜치 이름(`main`, `master` 등)으로 바꾼다. `guide/team-setup.md`의 `{{MARKETPLACE_URL}}`은 7번 답으로, 없으면 `<마켓플레이스 Git 주소>`로 바꾼다. 만든 파일에 `{{`가 남지 않았는지 확인한다.
 - 기존 `CLAUDE.md`가 있으면 덮어쓰지 않는다. 공통 규칙(플러그인이 넣는 내용)과 겹치는 부분은 지워도 되는지 묻고, 프로젝트 전용 내용은 남긴다.
 - `.gitignore`에 `local/`이 없으면 추가한다.
 - `glab`이 로그인돼 있으면 `glab ci lint .gitlab-ci.yml`로 확인한다.

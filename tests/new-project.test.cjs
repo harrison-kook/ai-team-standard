@@ -380,3 +380,64 @@ test('init-project 도 같은 구조: 템플릿 CLAUDE.md 에 specs 위치, 스�
   const skill = fs.readFileSync(path.join(PLUGIN, 'skills/init-project/SKILL.md'), 'utf8');
   assert.match(skill, /project-docs\/specs\/README\.md/);
 });
+
+test('CLAUDE.md: 플러그인이 로드되지 않은 세션이면 알리고 설치 안내로 보낸다(스킬을 흉내 내지 않는다)', () => {
+  const md = file(generate({ ...base, frontends: [{ stack: 'react', name: 'web' }] }), 'CLAUDE.md');
+  assert.match(md, /팀 공통 규칙 \(team-tdd 플러그인\)/, '로드 여부를 알아보는 표시(세션 시작 맥락의 제목)');
+  assert.match(md, /`team-tdd:` 스킬/);
+  assert.match(md, /사용자에게 알린다/);
+  assert.match(md, /project-docs\/guide\/team-setup\.md/);
+});
+
+test('team-setup.md: 어느 세션에서나 되는 명령으로 설치하고 확인한다(마켓플레이스 주소를 채운다)', () => {
+  const url = 'https://git.example.com/std/ai-team-standard.git';
+  const withUrl = file(generate({ ...base, marketplaceUrl: url, frontends: [{ stack: 'react', name: 'web' }] }), 'project-docs/guide/team-setup.md');
+  assert.ok(withUrl.includes(`claude plugin marketplace add ${url}`));
+  assert.match(withUrl, /claude plugin install team-tdd@ai-team-standard/);
+  assert.match(withUrl, /claude plugin list/);
+  assert.match(withUrl, /--plugin-dir/, '설치 전 임시로 쓰는 법');
+  assert.doesNotMatch(withUrl, /\{\{/);
+
+  const noUrl = file(generate({ ...base, frontends: [{ stack: 'react', name: 'web' }] }), 'project-docs/guide/team-setup.md');
+  assert.match(noUrl, /claude plugin marketplace add <마켓플레이스 Git 주소>/);
+  assert.doesNotMatch(noUrl, /\{\{/);
+});
+
+test('보안: 화면에서 넣은 마켓플레이스 주소의 계정·토큰은 생성 파일 어디에도 남지 않는다', () => {
+  const secrets = ['s3cr3t-tok', 'p@ss', 'qtok-999'];
+  for (const marketplaceUrl of [
+    'https://hong:s3cr3t-tok@git.example.com/std/ai-team-standard.git',
+    'https://hong:p@ss@git.example.com/std/ai-team-standard.git',
+    'ssh://hong:s3cr3t-tok@git.example.com/std/ai-team-standard.git',
+    'https://git.example.com/std/ai-team-standard.git?private_token=qtok-999',
+  ]) {
+    const input = { ...base, marketplaceUrl, frontends: [{ stack: 'react', name: 'web' }] };
+    assert.deepEqual(validate(input), []);
+    const r = generate(input);
+    for (const f of r.files) {
+      const text = typeof f.content === 'string' ? f.content : String(f.content);
+      for (const s of secrets) assert.ok(!text.includes(s), `${f.path} 에 ${s} 가 남았다 (${marketplaceUrl})`);
+    }
+    for (const s of secrets) {
+      assert.ok(!JSON.stringify(r.postSteps).includes(s), 'postSteps');
+      assert.ok(!r.options.marketplaceUrl.includes(s), 'options');
+    }
+    assert.match(file(r, '.claude/settings.json'), /git\.example\.com\/std\/ai-team-standard\.git/);
+    assert.ok(r.notes.some((n) => /계정·토큰을 지웠/.test(n)), '지웠다는 안내');
+  }
+});
+
+test('.claude/settings.json 의 주소는 JSON 으로 이스케이프한다(역슬래시가 든 로컬 경로)', () => {
+  const marketplaceUrl = 'C:\\std\\ai-team-standard';
+  const r = generate({ ...base, marketplaceUrl, frontends: [{ stack: 'react', name: 'web' }] });
+  const settings = JSON.parse(file(r, '.claude/settings.json'));
+  assert.equal(settings.extraKnownMarketplaces['ai-team-standard'].source.url, marketplaceUrl);
+});
+
+test('init-project: 마켓플레이스 주소의 계정·토큰을 지우고 제안, tdd.config.json 의 최상위 ci.variables 예외', () => {
+  const skill = fs.readFileSync(path.join(PLUGIN, 'skills/init-project/SKILL.md'), 'utf8');
+  const step7 = skill.split('\n').find((l) => l.startsWith('7. 마켓플레이스 주소'));
+  assert.match(step7, /계정·토큰이 있으면 지우고 제안/);
+  const sec4 = skill.split('## 4. tdd.config.json')[1].split('\n## ')[0];
+  assert.match(sec4, /최상위 `ci\.variables`/);
+});

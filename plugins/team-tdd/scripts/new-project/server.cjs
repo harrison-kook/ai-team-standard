@@ -7,7 +7,10 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { catalog, validate, generate } = require('./generate.cjs');
-const { writeProject, ProjectError, gitAuthor } = require('./write.cjs');
+const { writeProject, ProjectError, gitAuthor, marketplaceUrlFrom } = require('./write.cjs');
+
+// 이 표준 저장소의 최상위 폴더(plugins/team-tdd/scripts/new-project 의 네 단계 위)
+const STANDARD_DIR = path.resolve(__dirname, '..', '..', '..', '..');
 
 const MAX_BODY = 1024 * 1024;
 
@@ -63,13 +66,15 @@ function openBrowser(url) {
 /**
  * @returns Promise<{ url, token, close() }>
  */
-function start({ port = 0, defaultParent = process.cwd(), openBrowser: open = true } = {}) {
+function start({ port = 0, defaultParent = process.cwd(), openBrowser: open = true, standardDir = STANDARD_DIR } = {}) {
   const token = crypto.randomBytes(24).toString('hex');
   // 화면 로직(ui-logic.cjs)은 테스트와 같은 코드를 화면에 그대로 넣는다(CSP 상 인라인 스크립트만 허용)
   const logic = fs.readFileSync(path.join(__dirname, 'ui-logic.cjs'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, 'ui.html'), 'utf8').replace('/*__UI_LOGIC__*/', () => logic);
   let hostHeader = '';
   const defaultAuthor = gitAuthor(process.cwd());
+  // 마켓플레이스 주소 기본값: 화면을 띄운 표준 저장소의 origin(비우면 .claude/settings.json 을 만들지 않는다)
+  const defaultMarketplaceUrl = marketplaceUrlFrom(standardDir);
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -84,7 +89,7 @@ function start({ port = 0, defaultParent = process.cwd(), openBrowser: open = tr
       if (!url.pathname.startsWith('/api/')) return send(res, 404, { errors: ['없는 주소'] });
       if (!sameToken(req.headers['x-token'], token)) return send(res, 403, { errors: ['토큰이 없거나 맞지 않습니다'] });
 
-      if (req.method === 'GET' && url.pathname === '/api/catalog') return send(res, 200, { catalog, defaultParent, defaultAuthor });
+      if (req.method === 'GET' && url.pathname === '/api/catalog') return send(res, 200, { catalog, defaultParent, defaultAuthor, defaultMarketplaceUrl });
       if (req.method !== 'POST') return send(res, 405, { errors: ['POST 만 허용'] });
       const body = await readJson(req);
       const options = body.options || {};
