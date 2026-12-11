@@ -46,7 +46,7 @@ plugins/team-tdd/
   hooks/hooks.json            PreToolUse(역할 차단), SessionStart(공통 규칙)
   rules/core.md               공통 규칙
   scripts/                    guard-tests, session-context, check-test-isolation, list-docs, gen-gitlab-ci, tdd-flow(TDD 진행 표시), lib/tdd-config·tdd-flow
-  scripts/new-project/        생성 화면: generate(파일 목록), skeletons(언어별 골격), write(쓰기·git), server·ui.html
+  scripts/new-project/        생성 화면: generate(파일 목록), skeletons(언어별 골격), write(쓰기·git), server·ui.html·ui-logic(화면 표시 로직)
   profiles/*.json             언어 프리셋
   skills/*/SKILL.md
   templates/                  CLAUDE.md, project-docs, MR 템플릿, .claude 설정

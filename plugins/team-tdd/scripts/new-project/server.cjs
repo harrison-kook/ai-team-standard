@@ -65,7 +65,9 @@ function openBrowser(url) {
  */
 function start({ port = 0, defaultParent = process.cwd(), openBrowser: open = true } = {}) {
   const token = crypto.randomBytes(24).toString('hex');
-  const html = fs.readFileSync(path.join(__dirname, 'ui.html'), 'utf8');
+  // 화면 로직(ui-logic.cjs)은 테스트와 같은 코드를 화면에 그대로 넣는다(CSP 상 인라인 스크립트만 허용)
+  const logic = fs.readFileSync(path.join(__dirname, 'ui-logic.cjs'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, 'ui.html'), 'utf8').replace('/*__UI_LOGIC__*/', () => logic);
   let hostHeader = '';
   const defaultAuthor = gitAuthor(process.cwd());
 

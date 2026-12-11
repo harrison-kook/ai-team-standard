@@ -269,7 +269,7 @@ function generate(input) {
   add('CLAUDE.md', read('templates/CLAUDE.md').replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => (k in fill ? fill[k] : m)));
 
   // 4. project-docs, MR 템플릿, .claude
-  for (const p of ['decisions/README.md', 'decisions/_template.md', 'open-issues/README.md', 'open-issues/_template.md', 'guide/tdd.md', 'guide/dev-workflow.md', 'guide/team-setup.md']) {
+  for (const p of ['decisions/README.md', 'decisions/_template.md', 'open-issues/README.md', 'open-issues/_template.md', 'specs/README.md', 'guide/tdd.md', 'guide/dev-workflow.md', 'guide/team-setup.md']) {
     add(`project-docs/${p}`, withBranch(read(`templates/project-docs/${p}`)));
   }
   add('.gitlab/merge_request_templates/Default.md', withBranch(read('templates/gitlab/merge_request_templates/Default.md')));
@@ -307,7 +307,7 @@ ${stackLines(o).join('\n')}
 
 ## 영향
 
-CLAUDE.md, tdd.config.json, .gitlab-ci.yml, project-docs, tools/tdd 를 만들었다.
+CLAUDE.md, tdd.config.json, .gitlab-ci.yml, project-docs, tools/tdd 를 만들었다. 기준 문서 원본은 \`project-docs/specs/\`에 커밋한다.
 
 ## 관련
 
@@ -335,6 +335,7 @@ ${profileTable}
 1. 팀원 설정: [project-docs/guide/team-setup.md](project-docs/guide/team-setup.md) (team-tdd 플러그인, glab)
 2. 개발 방식: [project-docs/guide/dev-workflow.md](project-docs/guide/dev-workflow.md) — 스텁 → 테스트 → 구현, 역할 세션
 3. 규칙: [CLAUDE.md](CLAUDE.md)
+4. 기준 문서 원본: [project-docs/specs/](project-docs/specs/README.md) 에 커밋한다
 `,
   );
 

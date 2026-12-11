@@ -16,6 +16,8 @@
 문서끼리 다를 때는 아래 순서로 따른다.
 {{DOC_PRIORITY}}
 
+- 원본 파일 위치: `project-docs/specs/` (결정사항 제외). 이름·버전을 위 목록과 맞춘다. 넣는 법은 [project-docs/specs/README.md](project-docs/specs/README.md).
+
 ## 협업 규칙 (이 프로젝트)
 - 기본 브랜치: `{{DEFAULT_BRANCH}}`
 - 브랜치 이름: {{BRANCH_RULE}}
