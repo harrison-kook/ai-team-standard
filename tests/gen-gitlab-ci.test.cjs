@@ -226,3 +226,24 @@ test('명령줄: 비밀값으로 보이는 변수는 표준 오류로 경고한�
   assert.match(r.stderr, /WARN: .*DB_PASSWORD/);
   assert.match(r.stdout, /test-isolation-backend:/);
 });
+
+// ---------- v0.8.0 이월: 격리 검사 종료 2(환경 오류) 허용 — profiles[].ci.isolationAllowEnvError ----------
+
+test('isolationAllowEnvError true: 그 프로필의 격리 검사 작업만 allow_failure exit_codes [2]', () => {
+  const yaml = generate(withCi({ isolationAllowEnvError: true }));
+  const iso = block(yaml, 'test-isolation-backend');
+  assert.match(iso, /^  allow_failure:\n    exit_codes: \[2\]$/m);
+  assert.doesNotMatch(block(yaml, 'backend'), /allow_failure/, '빌드 작업에는 넣지 않는다');
+  assert.doesNotMatch(block(yaml, 'test-isolation-web'), /allow_failure/, '다른 프로필 격리 검사에는 넣지 않는다');
+});
+
+test('isolationAllowEnvError false 또는 없음: allow_failure 를 넣지 않는다', () => {
+  assert.doesNotMatch(generate(withCi({ isolationAllowEnvError: false })), /allow_failure/);
+  assert.doesNotMatch(generate(config), /allow_failure/);
+});
+
+test('isolationAllowEnvError 가 참거짓이 아니면 오류', () => {
+  for (const bad of ['true', 1, null, [], {}]) {
+    assert.throws(() => generate(withCi({ isolationAllowEnvError: bad })), /backend.*isolationAllowEnvError.*참거짓/, JSON.stringify(bad));
+  }
+});

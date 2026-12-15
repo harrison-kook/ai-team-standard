@@ -149,6 +149,19 @@ test('loadConfig: run(로컬 실행 명령)은 선택, 있으면 빈 값이 아�
   }
 });
 
+test('loadConfig: ci.isolationAllowEnvError(격리 검사 종료 2 허용)는 선택, 있으면 참거짓', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-config-'));
+  const write = (v) => fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify({ profiles: [{ name: 'p', main: ['src/**'], test: ['tests/**'], ci: { isolationAllowEnvError: v } }] }));
+  for (const ok of [true, false, undefined]) {
+    write(ok);
+    assert.equal(loadConfig(dir).profiles[0].ci.isolationAllowEnvError, ok);
+  }
+  for (const bad of ['true', 1, null, []]) {
+    write(bad);
+    assert.throws(() => loadConfig(dir), /p.*isolationAllowEnvError.*참거짓/, JSON.stringify(bad));
+  }
+});
+
 // ---------- parseTestSummary: 러너별 테스트 단위 실패·통과 수 ----------
 
 test('parseTestSummary: 프리셋 러너별 실패·통과 수 요약을 찾는다', () => {

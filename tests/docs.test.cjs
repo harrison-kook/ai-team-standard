@@ -428,3 +428,22 @@ test('자동 머지 칸: 템플릿 CLAUDE.md 에 칸, init-project 가 묻고 �
   assert.match(read('rules/core.md'), /CLAUDE\.md 의 "자동 머지 예약" 칸/);
   assert.match(read('skills/write-mr-description/SKILL.md'), /"자동 머지 예약" 칸/);
 });
+
+// ---------- v0.8.0 이월: 격리 검사 종료 2 허용(isolationAllowEnvError)은 최후 수단 ----------
+
+test('종료 2 허용: tdd.md 는 isolation·건너뛰기를 먼저, isolationAllowEnvError 는 최후 수단(로컬 Red 첨부), init-project·MR 템플릿·review-mr 가 같은 문구', () => {
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  assert.match(tdd, /isolationAllowEnvError/);
+  assert.match(tdd, /allow_failure/);
+  assert.match(tdd, /최후 수단/);
+  assert.ok(tdd.indexOf('`isolation`으로 격리 검사') < tdd.indexOf('최후 수단'), '권장 순서: isolation·건너뛰기가 먼저');
+  const section = tdd.slice(tdd.indexOf('최후 수단') - 400, tdd.indexOf('최후 수단') + 400);
+  assert.match(section, /로컬 Red 결과를 MR 설명에/);
+  const init = read('skills/init-project/SKILL.md');
+  assert.match(init, /isolationAllowEnvError/);
+  assert.match(init, /최후 수단/);
+  assert.match(read('templates/gitlab/merge_request_templates/Default.md'), /종료 2 허용/);
+  const review = read('skills/review-mr/SKILL.md');
+  assert.match(review, /isolationAllowEnvError/);
+  assert.match(review, /로컬 Red 결과/);
+});
