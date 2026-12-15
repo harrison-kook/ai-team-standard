@@ -203,7 +203,7 @@ function stackLines(o) {
   }
   const proxied = o.frontends.filter((f) => ['react', 'vue', 'angular'].includes(f.stack));
   if (b.port && proxied.length) {
-    lines.push(`- 로컬 실행: 백엔드는 \`http://localhost:${b.port}\`, 프런트(${proxied.map((f) => f.name).join(', ')}) 개발 서버는 \`/api\` 요청을 백엔드로 넘긴다(Vite \`vite.config.js\`의 \`server.proxy\`, Angular \`proxy.conf.json\`). 포트를 바꾸면 함께 바꾼다.`);
+    lines.push(`- 로컬 실행: 백엔드는 \`http://localhost:${b.port}\`, 프런트(${proxied.map((f) => f.name).join(', ')}) 개발 서버는 \`/api\` 요청을 백엔드로 넘긴다(Vite \`vite.config.js\`의 \`server.proxy\`, Angular \`proxy.conf.cjs\`). 백엔드를 다른 포트로 띄우면 프런트 개발 서버를 환경변수 \`BACKEND_URL=http://localhost:<포트>\`로 띄운다(설정 파일은 고치지 않는다). 기본 포트를 바꾸면 그 파일도 바꾼다.`);
   }
   const db = byId(catalog.dbs, o.db);
   lines.push(o.db === 'none' ? '- DB: 없음' : `- DB: ${db.label} (접속 정보는 환경변수로 주고 저장소에 넣지 않는다)`);
