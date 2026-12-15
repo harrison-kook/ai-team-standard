@@ -239,6 +239,9 @@ test('parseTestSummary: surefire·gradle 출력에 컨텍스트 로드·환경 �
     'java.lang.IllegalStateException: Failed to load ApplicationContext',
     'Caused by: java.net.ConnectException: Connection refused',
     'java.lang.ClassNotFoundException: order.OrderRepository',
+    // PostgreSQL JDBC 의 실제 문구와 Spring JDBC 예외
+    'Caused by: org.postgresql.util.PSQLException: Connection to localhost:5432 refused. Check that the hostname and port are correct and that the postmaster is accepting TCP/IP connections.',
+    'org.springframework.jdbc.CannotGetJdbcConnectionException: Failed to obtain JDBC Connection',
   ];
   for (const line of env) {
     for (const summary of ['[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0', '1 tests completed, 1 failed']) {

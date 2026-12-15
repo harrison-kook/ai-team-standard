@@ -425,6 +425,19 @@ test('surefire ApplicationContext 로드 실패(Errors 만)는 Red 가 아니라
   assert.match(r.out, /Failed to load ApplicationContext/);
 });
 
+test('surefire DB 연결 실패(PostgreSQL "Connection to … refused", CannotGetJdbcConnectionException, Errors 만)는 Red 가 아니라 오류(종료 코드 2)', () => {
+  for (const line of [
+    'org.postgresql.util.PSQLException: Connection to localhost:5432 refused. Check that the hostname and port are correct and that the postmaster is accepting TCP/IP connections.',
+    'org.springframework.jdbc.CannotGetJdbcConnectionException: Failed to obtain JDBC Connection',
+  ]) {
+    const dir = repoWithRedOutput(`${line}\n[ERROR] Tests run: 2, Failures: 0, Errors: 2, Skipped: 0\n`);
+    const r = run(dir);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /테스트를 실행하지 못했/);
+    assert.ok(r.out.includes(line.split(':')[0]), r.out);
+  }
+});
+
 test('surefire 스텁 예외(Errors 만)는 Red 로 인정하고 "실패 단정 없이 예외로만 Red" INFO', () => {
   const dir = repoWithRedOutput('java.lang.UnsupportedOperationException: 구현 전\n[ERROR] Tests run: 3, Failures: 0, Errors: 3, Skipped: 0\n');
   const r = run(dir);
