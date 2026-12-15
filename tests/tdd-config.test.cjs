@@ -352,3 +352,17 @@ test('parseTestSummary: 건너뛴 테스트 이름을 찾을 수 있으면 skipp
   }
   assert.deepEqual(parseTestSummary('      Tests  3 skipped (3)\n').skippedNames, [], '못 찾으면 빈 배열');
 });
+
+test('loadConfig: isolation(격리 검사 전용 명령 덮어쓰기)은 선택, 있으면 객체이고 red·testCommand·compile 은 빈 값이 아닌 문자열', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-config-'));
+  const write = (isolation) =>
+    fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify({ profiles: [{ name: 'p', main: ['src/**'], test: ['tests/**'], isolation }] }));
+  write({ testCommand: './mvnw -B test -Pno-db', red: './mvnw -B test -Pno-db -Dtest={join:,:{name}}' });
+  assert.equal(loadConfig(dir).profiles[0].isolation.testCommand, './mvnw -B test -Pno-db');
+  write(undefined);
+  assert.equal(loadConfig(dir).profiles[0].isolation, undefined);
+  for (const bad of ['./mvnw test', [], { testCommand: '' }, { red: 3 }, { compile: ' ' }, { test: 'x' }]) {
+    write(bad);
+    assert.throws(() => loadConfig(dir), /p.*isolation/, JSON.stringify(bad));
+  }
+});

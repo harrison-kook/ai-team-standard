@@ -494,3 +494,31 @@ test('건너뜀이 없으면 Red 줄에 건너뜀을 보이지 않는다', () =>
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.out, /건너뜀/);
 });
+
+// ---------- v0.8.0 보충: 프로필별 격리 검사 명령 덮어쓰기(isolation) ----------
+
+test('프로필의 isolation.red·isolation.testCommand 가 있으면 Red 확인과 --green 에 그 명령을 쓴다(없으면 red·testCommand)', () => {
+  // 평소 명령은 외부 의존(DB)이 없어 실패하는 상황: red 는 실행 오류, testCommand 는 실패
+  const dir = makeRepo({
+    red: 'node -e "console.log(\'Connection refused\'); process.exit(1)"',
+    testCommand: 'node -e "console.log(\'DB-LESS-FAIL\'); process.exit(1)"',
+    isolation: { red: 'node runner.cjs {each:{file}}', testCommand: 'node runner.cjs' },
+  });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인/);
+  assert.match(r.out, /OK: \[p\] Green 확인/);
+  assert.doesNotMatch(r.out, /DB-LESS-FAIL/);
+});
+
+test('isolation 에 testCommand 만 있으면 Red 는 red 를 그대로 쓴다', () => {
+  const dir = makeRepo({ testCommand: 'node -e "process.exit(1)"', isolation: { testCommand: 'node runner.cjs' } });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인/);
+  assert.match(r.out, /OK: \[p\] Green 확인/);
+});
