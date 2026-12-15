@@ -137,4 +137,80 @@ function redTargets(files, config) {
   return targets;
 }
 
-module.exports = { CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };
+/**
+ * 테스트 러너 출력에서 테스트 단위 실패·통과 수 요약을 찾는다(프리셋 러너: vitest, jest, node --test, pytest,
+ * Gradle, Maven surefire, dotnet test, flutter test, Karma). 실행 자체의 실패(모듈 없음·컴파일 오류·러너 오류)와
+ * 테스트 실패(Red)를 가르는 근거다.
+ * @returns { failed, passed, runner, loadError?, errorsOnly? } 또는 null(요약을 찾지 못함).
+ *   loadError: 실패가 로드·환경 오류(node 모듈 없음뿐, JVM 컨텍스트 로드·연결 거부·클래스 없음·컴파일 오류)로 보일 때 그 줄 — Red 가 아니다.
+ *   errorsOnly: surefire 에서 Failures 0, Errors 만(실패 단정 없이 예외로만 Red).
+ */
+function parseTestSummary(output) {
+  // eslint-disable-next-line no-control-regex
+  const full = String(output || '').replace(/\x1b\[[0-9;]*m/g, '');
+  // node --test(spec)는 요약 뒤에 실패 테스트를 다시 찍는다("✖ failing tests:"). 그 재출력은 요약 판정에서 뺀다.
+  const text = full.replace(/^✖ failing tests:\s*$[\s\S]*/m, '');
+  const num = (re, line) => {
+    const m = re.exec(line);
+    return m ? Number(m[1]) : 0;
+  };
+  const last = (re) => {
+    let m;
+    let found = null;
+    const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    while ((m = g.exec(text))) found = m;
+    return found;
+  };
+  // JVM(surefire·gradle): 컨텍스트 로드·환경 오류가 출력에 있으면 테스트가 단정까지 가지 못한 것으로 본다(loadError).
+  const jvmLoad = /^.*(?:Failed to load ApplicationContext|Connection refused|Connection to \S+ refused|CannotGetJdbcConnectionException|ClassNotFoundException|COMPILATION ERROR|compileJava FAILED|compileTestJava FAILED).*$/m.exec(text);
+  const withLoad = (r) => (jvmLoad ? { ...r, loadError: jvmLoad[0].trim() } : r);
+  // 러너별 요약 [찾는 식, 결과 만들기]. 출력에 다른 러너의 요약 문구가 섞일 수 있어(단정 메시지·로그)
+  // 각 러너의 마지막 요약 중 출력에서 가장 뒤에 나온 것을 쓴다(러너는 요약을 끝에 찍는다).
+  const runners = [
+    // surefire·gradle 요약은 줄 처음(로그 수준 [INFO]·[ERROR] 뒤)에 있는 것만 본다(단정 메시지 중간의 문구 제외).
+    // Maven surefire: 마지막 "Tests run" 줄이 전체 합계. 예외로 끝난 테스트(Errors)도 실패로 센다(스텁의 "구현 전" 예외).
+    // Failures 0, Errors 만이면 errorsOnly(실패 단정 없이 예외로만 Red).
+    [
+      /^(?:\[\w+\]\s+)?Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+)(?:,\s*Skipped:\s*(\d+))?/m,
+      (m) => {
+        const failed = Number(m[2]) + Number(m[3]);
+        const r = { runner: 'surefire', failed, passed: Number(m[1]) - failed - Number(m[4] || 0) };
+        if (Number(m[2]) === 0 && Number(m[3]) > 0) r.errorsOnly = true;
+        return withLoad(r);
+      },
+    ],
+    // Gradle: "38 tests completed, 4 failed(, 2 skipped)". 실패와 예외(Errors)를 나누지 않는다.
+    [/^\s*(\d+) tests? completed, (\d+) failed(?:, (\d+) skipped)?/m, (m) => withLoad({ runner: 'gradle', failed: Number(m[2]), passed: Number(m[1]) - Number(m[2]) - Number(m[3] || 0) })],
+    // dotnet test: "Failed:     4, Passed:    34"
+    [/Failed:\s*(\d+),\s*Passed:\s*(\d+)/, (m) => ({ runner: 'dotnet', failed: Number(m[1]), passed: Number(m[2]) })],
+    // Karma: "Executed 38 of 38 (4 FAILED)" / "Executed 38 of 38 SUCCESS"
+    [/Executed (\d+) of \d+(?: \((\d+) FAILED\)| SUCCESS)?/, (m) => ({ runner: 'karma', failed: Number(m[2] || 0), passed: Number(m[1]) - Number(m[2] || 0) })],
+    // flutter test: "+34 -4: Some tests failed." / "+38: All tests passed!"
+    [/\+(\d+)(?: ~\d+)?(?: -(\d+))?: (?:Some tests failed|All tests passed)/, (m) => ({ runner: 'flutter', failed: Number(m[2] || 0), passed: Number(m[1]) })],
+    // jest: "Tests:       4 failed, 34 passed, 38 total"
+    [/^\s*Tests:\s+(.*)$/m, (m) => ({ runner: 'jest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]) })],
+    // vitest: "Tests  4 failed | 34 passed (38)", 로드 실패면 "Tests  no tests". 형식까지 맞는 줄만 본다(사용자 로그의 "Tests  …" 줄 제외).
+    [/^\s*Tests\s{2,}(\d+ \w+(?: \| \d+ \w+)* \(\d+\)|no tests)\s*$/m, (m) => ({ runner: 'vitest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]) })],
+    // node --test: spec "ℹ fail 4" / TAP "# fail 4"
+    [
+      /^(?:ℹ|#) fail (\d+)\s*$/m,
+      (m) => {
+        const r = { runner: 'node', failed: Number(m[1]), passed: Number((last(/^(?:ℹ|#) pass (\d+)\s*$/m) || [0, 0])[1]) };
+        // 실패가 모듈 없음(테스트 파일·구현 모듈 로드 실패)뿐이면 Red 가 아니다. 모듈 없음 수가 실패 수 이상이면 그것뿐으로 본다.
+        const missing = full.match(/^.*Cannot find (?:module|package) ['"].*$/gm) || [];
+        if (r.failed > 0 && missing.length >= r.failed) r.loadError = missing[0].replace(/^[#\s]+/, '').trim();
+        return r;
+      },
+    ],
+    // pytest: "==== 4 failed, 34 passed in 0.52s ====". 수집 오류(error)는 실패 테스트로 세지 않는다.
+    [/^=+ (.*\b(?:failed|passed|errors?|no tests ran)\b.*) in [\d.]+s/m, (m) => ({ runner: 'pytest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]) })],
+  ];
+  let best = null;
+  for (const [re, make] of runners) {
+    const m = last(re);
+    if (m && (!best || m.index > best.m.index)) best = { m, make };
+  }
+  return best ? best.make(best.m) : null;
+}
+
+module.exports = { parseTestSummary, CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };

@@ -450,6 +450,35 @@ const VITE_DEV = {
   vitest: '^5.1.2',
 };
 
+/**
+ * 프런트 개발 서버가 /api 요청을 넘길 백엔드 주소. 백엔드가 없으면 ''.
+ * o.backend.port 는 generate.cjs 가 카탈로그의 백엔드 기본 포트로 채운다.
+ */
+function apiProxyTarget(o) {
+  const b = (o && o.backend) || {};
+  return b.stack && b.stack !== 'none' && b.port ? `http://localhost:${b.port}` : '';
+}
+
+/** Vite 설정 파일 내용. 백엔드가 있으면 개발 서버가 /api 를 백엔드로 넘긴다. */
+function viteConfig(o, plugin, pkg) {
+  const target = apiProxyTarget(o);
+  const server = target ? `\n  server: { proxy: { '/api': '${target}' } },` : '';
+  return `import { defineConfig } from 'vite';
+import ${plugin} from '${pkg}';
+
+export default defineConfig({
+  plugins: [${plugin}()],${server}
+  test: { environment: 'jsdom' },
+});
+`;
+}
+
+/** 프록시 안내(생성 결과 notes) */
+function proxyNotes(o, app, file) {
+  const target = apiProxyTarget(o);
+  return target ? [`프런트 ${app.name}: 개발 서버가 /api 요청을 백엔드(${target})로 넘긴다. 백엔드 포트를 바꾸면 ${file} 도 바꾼다.`] : [];
+}
+
 function indexHtml(title, entry) {
   return `<!doctype html>
 <html lang="ko">
@@ -492,14 +521,7 @@ function react(o, app) {
       { path: 'index.html', content: indexHtml(o.displayName || o.projectName, '/src/main.jsx') },
       {
         path: 'vite.config.js',
-        content: `import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-
-export default defineConfig({
-  plugins: [react()],
-  test: { environment: 'jsdom' },
-});
-`,
+        content: viteConfig(o, 'react', '@vitejs/plugin-react'),
       },
       {
         path: 'src/main.jsx',
@@ -538,7 +560,7 @@ test('제목을 보여 준다', () => {
     ],
     profile: { ciImage: `node:${o.node}` },
     postSteps: [],
-    notes: [],
+    notes: proxyNotes(o, app, 'vite.config.js'),
   };
 }
 
@@ -561,14 +583,7 @@ function vue(o, app) {
       { path: 'index.html', content: indexHtml(o.displayName || o.projectName, '/src/main.js') },
       {
         path: 'vite.config.js',
-        content: `import { defineConfig } from 'vite';
-import vue from '@vitejs/plugin-vue';
-
-export default defineConfig({
-  plugins: [vue()],
-  test: { environment: 'jsdom' },
-});
-`,
+        content: viteConfig(o, 'vue', '@vitejs/plugin-vue'),
       },
       {
         path: 'src/main.js',
@@ -602,7 +617,7 @@ test('제목을 보여 준다', () => {
     ],
     profile: { ciImage: `node:${o.node}` },
     postSteps: [],
-    notes: [],
+    notes: proxyNotes(o, app, 'vite.config.js'),
   };
 }
 
@@ -642,6 +657,7 @@ function angular(o, app) {
           engines: { node: `>=${o.node}` },
         }),
       },
+      ...(apiProxyTarget(o) ? [{ path: 'proxy.conf.json', content: json({ '/api': { target: apiProxyTarget(o), secure: false } }) }] : []),
       {
         path: 'angular.json',
         content: json({
@@ -667,6 +683,7 @@ function angular(o, app) {
                 },
                 serve: {
                   builder: '@angular/build:dev-server',
+                  ...(apiProxyTarget(o) ? { options: { proxyConfig: 'proxy.conf.json' } } : {}),
                   configurations: {
                     production: { buildTarget: `${app.name}:build:production` },
                     development: { buildTarget: `${app.name}:build:development` },
@@ -762,7 +779,7 @@ describe('App', () => {
     ],
     profile: { ciImage: `node:${o.node}` },
     postSteps: [],
-    notes: [],
+    notes: proxyNotes(o, app, 'proxy.conf.json'),
   };
 }
 
@@ -838,4 +855,5 @@ module.exports = {
   backend: { 'spring-gradle': springGradle, 'egov-maven': egovMaven, aspnet, fastapi },
   frontend: { react, vue, angular, flutter },
   pascal,
+  apiProxyTarget,
 };

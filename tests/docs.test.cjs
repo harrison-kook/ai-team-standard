@@ -101,3 +101,253 @@ test('review-mr: 기존 테스트를 고치거나 지운 test: 커밋은 약하�
   const item1 = read('skills/review-mr/SKILL.md').split('\n').find((l) => l.startsWith('1. 테스트 격리'));
   assert.match(item1, /기존 테스트를 고치거나 지운 test: 커밋은 약하게 바꾼 것이 아닌지 본다/);
 });
+
+// ---------- v0.7.0 P1-1. 사람 리뷰 게이트와 재개 ----------
+
+test('new-feature: 멈춤 지점을 나열하고, 기본안으로 진행하지 않고 질문한 뒤 턴을 끝낸다', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const gate = section(s, '## 멈춤 지점').split('\n## ')[0];
+  assert.match(gate, /기본안으로 진행하지 않/);
+  assert.match(gate, /턴을 끝낸다/);
+  for (const stop of ['미결', '스텁 시그니처', '테스트 리뷰', '정하지 않은 동작', '명세와 다르', '실제 실행', 'push']) {
+    assert.ok(gate.includes(stop), `멈춤 지점 목록에 "${stop}" 가 없다`);
+  }
+  assert.match(gate, /답이 없다고 진행하지 않는다|답이 올 때까지/);
+  // 단계 본문에서도 멈춤을 가리킨다
+  assert.match(section(s, '4. **스텁**').split('\n5. ')[0], /멈춤 지점/);
+});
+
+test('new-feature: 답 대기 중 세션이 끝났을 때 재개 절차(브랜치·마지막 커밋·진행 표시·미결)', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const resume = section(s, '## 재개').split('\n## ')[0];
+  assert.match(resume, /git branch --show-current/);
+  assert.match(resume, /git log --oneline origin\/<기본 브랜치>\.\.HEAD/);
+  assert.match(resume, /git status/);
+  assert.match(resume, /tdd-flow\.cjs" status|tdd-flow status/);
+  assert.match(resume, /list-docs\.cjs --open/);
+  assert.match(resume, /chore:/);
+  assert.match(resume, /test:/);
+  assert.match(resume, /다시 묻/, '대기 중이던 질문을 다시 묻는다');
+});
+
+test('dev-workflow: 멈춤 지점에서 기다리는 것과 재개 요청 예시', () => {
+  const s = read('templates/project-docs/guide/dev-workflow.md');
+  assert.match(s, /멈춤 지점/);
+  assert.match(s, /이어서 해줘|이어서 진행해줘/);
+});
+
+// ---------- v0.7.0 P1-12. 화면 대조·DB 스크립트 스킬 ----------
+
+const frontmatterName = (s) => (/^---\n[\s\S]*?^name:\s*(\S+)/m.exec(s) || [])[1];
+
+test('compare-screens 스킬: 실제로 띄우고(포트 충돌 시 다른 포트) 화면설계서 스크린샷과 대조해 차이 목록을 남긴다', () => {
+  const s = read('skills/compare-screens/SKILL.md');
+  assert.equal(frontmatterName(s), 'compare-screens');
+  assert.match(s, /^description: .+/m);
+  assert.match(s, /`run`/, 'tdd.config.json 의 실행 명령');
+  assert.match(s, /다른 포트/);
+  assert.match(s, /끄지 않는다/, '이미 떠 있는 프로세스는 끄지 않는다');
+  assert.match(s, /\/api/, '프런트 프록시가 가리키는 백엔드 포트');
+  assert.match(s, /스크린샷/);
+  assert.match(s, /화면설계서/);
+  assert.match(s, /프로토타입/);
+  assert.match(s, /차이 목록/);
+  assert.match(s, /local\//);
+  assert.match(s, /open-issues|미결/);
+  assert.match(s, /record-decision/);
+});
+
+test('db-script 스킬: project-docs/db/ 에 DDL·DML 스크립트를 쓰고 실행은 사람이 한다', () => {
+  const s = read('skills/db-script/SKILL.md');
+  assert.equal(frontmatterName(s), 'db-script');
+  assert.match(s, /project-docs\/db\//);
+  assert.match(s, /DDL/);
+  assert.match(s, /DML/);
+  assert.match(s, /실행은 사람이 한다/);
+  assert.match(s, /실행하지 않는다/);
+  assert.match(s, /되돌리기/);
+  assert.match(s, /접속 정보/);
+  assert.match(s, /WHERE/);
+});
+
+test('스킬 목록: README·템플릿 CLAUDE.md 에 compare-screens·db-script, new-feature 점검 단계가 화면 대조 스킬을 쓴다', () => {
+  const readme = fs.readFileSync(path.join(PLUGIN, '../../README.md'), 'utf8');
+  const tpl = read('templates/CLAUDE.md');
+  for (const name of ['compare-screens', 'db-script']) {
+    assert.match(readme.split('\n').find((l) => l.startsWith('| 스킬 |')), new RegExp(`\`${name}\``), `README 스킬 목록에 ${name}`);
+    assert.match(tpl.split('\n').find((l) => l.startsWith('| 반복 절차 |')), new RegExp(`\`${name}\``), `템플릿 CLAUDE.md 반복 절차에 ${name}`);
+  }
+  const step7 = section(read('skills/new-feature/SKILL.md'), '7. **점검**').split('\n8. ')[0];
+  assert.match(step7, /compare-screens/);
+});
+
+// ---------- v0.7.0 P1-4. 브랜치 이름 규칙 ----------
+
+test('new-feature·init-project: 2레벨 ID 브랜치, 점(.)↔하이픈(-) 변환, 기능ID 없는 공통 작업 브랜치', () => {
+  const step3 = section(read('skills/new-feature/SKILL.md'), '3. **브랜치**').split('\n4. ')[0];
+  const init4 = read('skills/init-project/SKILL.md').split('\n').find((l) => l.startsWith('4. 브랜치 이름 규칙'));
+  for (const [name, s] of [['new-feature 3단계', step3], ['init-project 4번', init4]]) {
+    assert.match(s, /2레벨/, name);
+    assert.match(s, /점\(\.\)/, name);
+    assert.match(s, /하이픈\(-\)/, name);
+    assert.match(s, /feature\/common-/, name);
+  }
+});
+
+// ---------- v0.7.0 P1-5. 화면 기능 미결 체크리스트, 웹 접근성 ----------
+
+test('new-feature: 화면 기능 미결 체크리스트(검색 대상·정렬·페이징·코드값·권한·노출)를 미결 확인 단계에서 쓴다', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const list = section(s, '## 화면 기능 미결 체크리스트').split('\n## ')[0];
+  for (const k of ['검색 대상', '정렬', '페이징', '코드값', '권한', '노출']) assert.ok(list.includes(k), `체크리스트에 ${k}`);
+  assert.match(section(s, '2. **미결 확인**').split('\n3. ')[0], /화면 기능 미결 체크리스트/);
+});
+
+test('new-feature·review-mr: 웹 접근성 점검(본문 바로가기, 색 대비 4.5:1·3:1, hash 라우팅 앵커 링크)', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const a11y = section(s, '## 웹 접근성 점검').split('\n## ')[0];
+  assert.match(a11y, /본문 바로가기/);
+  assert.match(a11y, /4\.5:1/);
+  assert.match(a11y, /3:1/);
+  assert.match(a11y, /hash 라우팅/);
+  assert.match(a11y, /앵커/);
+  assert.match(a11y, /화면을 바꾸/);
+  assert.match(section(s, '7. **점검**').split('\n8. ')[0], /웹 접근성 점검/);
+  const review = read('skills/review-mr/SKILL.md');
+  assert.match(review, /웹 접근성/);
+  assert.match(review, /4\.5:1/);
+  assert.match(review, /hash 라우팅/);
+});
+
+// ---------- v0.7.0 P1-6. write-spec-tests: within 영역 조회, 미결은 open-issues/ ----------
+
+test('write-spec-tests: 화면 테스트는 within(영역) 안에서 찾고, 미결은 open-issues/ 에서 찾고 남긴다', () => {
+  const s = read('skills/write-spec-tests/SKILL.md');
+  assert.match(s, /within\(/);
+  assert.match(s, /공통 레이아웃/);
+  assert.match(s, /project-docs\/open-issues\//);
+  assert.match(s, /decisions\/ 가 아니라|decisions\/ 아님|decisions\/에서 찾지 않/);
+  assert.match(s, /list-docs\.cjs --open/);
+  const agent = read('agents/test-writer.md');
+  assert.match(agent, /project-docs\/open-issues\//);
+});
+
+// ---------- v0.7.0 P1-7. 스타일 커밋 ----------
+
+test('스타일 커밋 규칙: style: 접두어, 담당(진행 중 implementer, 진행 표시를 지운 뒤 메인 세션), feat 뒤', () => {
+  const core = read('rules/core.md');
+  assert.match(core, /`style:`/);
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  const sec = section(tdd, '## 스타일 커밋').split('\n## ')[0];
+  assert.match(sec, /`style:`/);
+  assert.match(sec, /implementer/);
+  assert.match(sec, /메인 세션/);
+  assert.match(sec, /feat/);
+  assert.match(sec, /뒤/);
+  assert.match(sec, /WARN/, 'test 보다 앞서면 격리 검사 WARN');
+  assert.match(sec, /동작이 바뀌면/);
+  assert.match(read('skills/new-feature/SKILL.md'), /`style:`/);
+  assert.match(read('skills/implement-to-tests/SKILL.md'), /`style:`/);
+});
+
+// ---------- v0.7.0 P1-8. 의존성 추가 승인 ----------
+
+test('의존성 추가·버전 변경은 사람 승인: implementer·implement-to-tests·write-spec-tests·new-feature 멈춤 지점·공통 규칙', () => {
+  for (const p of ['agents/implementer.md', 'skills/implement-to-tests/SKILL.md', 'skills/write-spec-tests/SKILL.md', 'rules/core.md']) {
+    assert.match(read(p), /의존성/, p);
+    assert.match(read(p), /승인/, p);
+  }
+  const gate = section(read('skills/new-feature/SKILL.md'), '## 멈춤 지점').split('\n## ')[0];
+  assert.match(gate, /의존성/);
+  assert.match(section(read('agents/implementer.md'), '## 끝낼 때 보고'), /의존성/);
+});
+
+// ---------- v0.7.0 P1-10. 진행 중 스텁 수정, 가드 범위, 보강 테스트 재리뷰 ----------
+
+test('new-feature: 진행 중 스텁 수정 절차(tdd-flow end → chore: → start), 가드 범위(빌드 파일), 보강 테스트 재리뷰 조건', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const stub = section(s, '## 진행 중 스텁 수정').split('\n## ')[0];
+  assert.match(stub, /tdd-flow\.cjs" end|tdd-flow end/);
+  assert.match(stub, /chore:/);
+  assert.match(stub, /tdd-flow\.cjs" start|tdd-flow start/);
+  assert.match(stub, /멈춤 지점|사용자/);
+  const guard = section(s, '## 가드 범위').split('\n## ')[0];
+  assert.match(guard, /`main`/);
+  assert.match(guard, /`test`/);
+  assert.match(guard, /빌드 파일/);
+  assert.match(guard, /package\.json|build\.gradle|pom\.xml/);
+  assert.match(guard, /막지 않는다/);
+  const rr = section(s, '## 보강 테스트 재리뷰').split('\n## ')[0];
+  assert.match(rr, /리뷰한 뒤/);
+  assert.match(rr, /test:/);
+  assert.match(rr, /git diff/);
+  assert.match(rr, /implementer/);
+});
+
+// ---------- v0.7.0 P1-11. 머지는 사람, auto-merge 예약 조건, MR 스크린샷 첨부 ----------
+
+test('공통 규칙·write-mr-description: 머지는 사람, auto-merge 예약은 CLAUDE.md 허용 + head_pipeline 확인 뒤 --sha', () => {
+  const core = read('rules/core.md');
+  assert.match(core, /머지는 사람이 한다/);
+  assert.match(core, /auto-merge/);
+  const s = read('skills/write-mr-description/SKILL.md');
+  const am = section(s, '## 자동 머지 예약').split('\n## ')[0];
+  assert.match(am, /CLAUDE\.md/);
+  assert.match(am, /glab mr view <번호> -F json/);
+  assert.match(am, /head_pipeline/);
+  assert.match(am, /--sha/);
+  assert.match(am, /--auto-merge/);
+  assert.match(am, /다시 push 하지 않/);
+});
+
+test('write-mr-description: 스크린샷은 curl 멀티파트로 uploads API 에 올리고 markdown 값을 설명에 붙인다(glab api -F 금지, 토큰은 환경 변수)', () => {
+  const s = read('skills/write-mr-description/SKILL.md');
+  const up = section(s, '## 스크린샷 첨부').split('\n## ')[0];
+  assert.match(up, /glab api -F 로 업로드하지 않는다/);
+  assert.match(up, /curl 멀티파트/);
+  assert.match(up, /--form "file=@/);
+  assert.match(up, /\/uploads/);
+  assert.match(up, /markdown/);
+  assert.match(up, /GITLAB_TOKEN/);
+  assert.match(up, /glab config get token/);
+  assert.match(up, /PRIVATE-TOKEN/);
+  assert.match(up, /400/);
+  assert.match(up, /glab mr update/);
+  assert.doesNotMatch(up, /glpat-[A-Za-z0-9]/, '실제 토큰 형태를 예시에 쓰지 않는다');
+});
+
+// ---------- v0.7.0 P1-12 보충. 띄운 서버는 기록한 PID 로만 끈다, tdd.md 격리 규칙 문구 ----------
+
+test('compare-screens·new-feature: 띄운 프로세스의 PID 를 기록해 그 PID 만 끄고, 포트로 찾아 끄지 않는다', () => {
+  const skill = read('skills/compare-screens/SKILL.md');
+  const step7 = section(read('skills/new-feature/SKILL.md'), '7. **점검**').split('\n8. ')[0];
+  for (const [name, s] of [['compare-screens', skill], ['new-feature 7단계', step7]]) {
+    assert.match(s, /PID/, name);
+    assert.match(s, /그 PID 만/, name);
+    assert.match(s, /포트로 찾아 (끄지|종료하지) 않는다/, name);
+    assert.match(s, /netstat/, name);
+    assert.match(s, /lsof/, name);
+    assert.match(s, /Get-NetTCPConnection/, name);
+    assert.match(s, /다른 포트/, name);
+  }
+});
+
+test('tdd.md: test: 가 아닌 커밋(chore: 포함)이 테스트 파일을 바꾸면 FAIL — 스크립트 동작과 같은 문구', () => {
+  const s = read('templates/project-docs/guide/tdd.md');
+  const iso = section(s, '## 테스트 격리 검사').split('\n## ')[0];
+  assert.match(iso, /`test:`가 아닌 커밋/);
+  assert.match(iso, /`chore:`/);
+  assert.doesNotMatch(iso, /`chore:`가 아닌 커밋의 구현 파일 변경\)이 테스트 파일을 바꾸면/);
+});
+
+// ---------- QA 반영: guard-push 사용 안내(--all·--mirror, git -C 한계) ----------
+
+test('README hook 안내: --all·--mirror 차단과 git -C <폴더> push 는 hook 입력의 cwd 로 판단하는 한계', () => {
+  const readme = fs.readFileSync(path.join(PLUGIN, '../../README.md'), 'utf8');
+  const line = readme.split('\n').find((l) => l.startsWith('| 역할 에이전트·hook |'));
+  assert.ok(line, 'README hook 줄');
+  assert.match(line, /--all/);
+  assert.match(line, /--mirror/);
+  assert.match(line, /git -C/);
+  assert.match(line, /cwd/);
+});

@@ -8,7 +8,8 @@ const { execFileSync } = require('node:child_process');
 
 const { start } = require('../plugins/team-tdd/scripts/new-project/server.cjs');
 const { writeProject } = require('../plugins/team-tdd/scripts/new-project/write.cjs');
-const { generate } = require('../plugins/team-tdd/scripts/new-project/generate.cjs');
+const generateMod = require('../plugins/team-tdd/scripts/new-project/generate.cjs');
+const { generate } = generateMod;
 
 // 첫 커밋 테스트가 PC·CI 의 git 작성자 설정에 따라 달라지지 않게 환경변수로 작성자를 준다.
 const IDENTITY = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
@@ -261,4 +262,92 @@ test('첫 커밋: git 작성자가 없으면 커밋하지 않고 설정 방법�
     for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
     Object.assign(process.env, saved);
   }
+});
+
+// ---------- v0.7.0 P1-9. 정화 뒤 :…@ 가 남으면 오류로 멈춘다 ----------
+
+const { leftoverCredentials } = require('../plugins/team-tdd/scripts/new-project/url.cjs');
+const LEFTOVER = [
+  ['인코딩 안 한 / 가 든 비밀번호', 'https://hong:pa/ss99@git.example.com/std/a.git', 'pa/ss99'],
+  ['# 가 든 비밀번호', 'https://hong:pa#ss99@git.example.com/std/a.git', 'pa#ss99'],
+  ['scp 형식 user:토큰@', 'hong:tok99x@git.example.com:std/a.git', 'tok99x'],
+  ['? 가 든 비밀번호(정화하면 https://hong:pa 가 남는다)', 'https://hong:pa?ss99@git.example.com/std/a.git', 'pa?ss99'],
+  ['숫자 비밀번호 뒤 ?(정화하면 포트처럼 보인다)', 'https://hong:1234?x9@git.example.com/std/a.git', '1234?x9'],
+];
+
+test('leftoverCredentials: 스킴 뒤에 :…@ 가 남은 주소를 찾는다(포트·scp git@·로컬 경로는 아님)', () => {
+  for (const [, url] of LEFTOVER) assert.equal(leftoverCredentials(url), true, url);
+  for (const u of ['https://git.example.com/std/a.git', 'ssh://git@git.example.com:2222/std/a.git', 'git@git.example.com:std/a.git', 'https://git.example.com:8443/std/a.git', 'C:\\std\\ai-team-standard', '/srv/std/a.git', '']) {
+    assert.equal(leftoverCredentials(u), false, u);
+  }
+});
+
+test('주소 정화: 지운 뒤에도 :…@ 가 남으면 오류로 멈추고, 오류 메시지에 비밀값을 넣지 않는다', () => {
+  for (const [name, url, secret] of LEFTOVER) {
+    assert.throws(
+      () => stripUrlCredentials(url),
+      (e) => {
+        assert.match(e.message, /계정·토큰/, name);
+        assert.ok(!e.message.includes(secret), `${name}: 오류 메시지에 비밀값`);
+        return true;
+      },
+      name,
+    );
+  }
+});
+
+test('생성 화면 입력: 정화할 수 없는 마켓플레이스 주소는 검증 오류(비밀값 없이), 생성하지 않는다', () => {
+  for (const [name, marketplaceUrl, secret] of LEFTOVER) {
+    const input = { projectName: 'order-portal', docs: [{ name: '기능구성도', featureIds: true }], frontends: [{ stack: 'react', name: 'web' }], marketplaceUrl };
+    const errors = generateMod.validate(input);
+    assert.ok(errors.some((e) => /마켓플레이스 주소/.test(e) && /계정·토큰/.test(e)), `${name}: ${errors.join(' / ')}`);
+    assert.ok(!errors.join(' ').includes(secret), `${name}: 검증 오류에 비밀값`);
+    assert.throws(() => generate(input), name);
+  }
+});
+
+test('마켓플레이스 주소 기본값: origin 주소를 정화할 수 없으면 빈 값', () => {
+  for (const [name, url] of LEFTOVER) assert.equal(marketplaceUrlFrom(tempRepo(url)), '', name);
+});
+
+test('leftoverCredentials: 정화 결과 호스트에 숫자가 아닌 포트(:비밀번호)가 남으면 찾는다(숫자 포트·IPv6 는 아님)', () => {
+  assert.equal(leftoverCredentials('https://hong:pa'), true);
+  assert.equal(leftoverCredentials('https://hong:pa/std/a.git'), true);
+  for (const u of ['https://git.example.com:8443', 'https://git.example.com:8443/std/a.git', 'https://[::1]:8443/std/a.git', 'https://[::1]/std/a.git', 'ssh://git@git.example.com:2222/std/a.git']) {
+    assert.equal(leftoverCredentials(u), false, u);
+  }
+  assert.equal(stripUrlCredentials('https://git.example.com:8443/std/a.git?private_token=t'), 'https://git.example.com:8443/std/a.git', '포트가 있는 주소의 쿼리 토큰은 지운다');
+});
+
+// ---------- QA 재리뷰: ':' 없는 토큰 사용자정보가 ? # / 뒤 @ 로 밀려난 주소 ----------
+
+const TOKEN_ONLY = [
+  ['? 가 든 토큰(정화하면 https://tok99q 가 남는다)', 'https://tok99q?x@git.example.com/std/a.git', 'tok99q'],
+  ['# 가 든 토큰', 'https://tok99q#x@git.example.com/std/a.git', 'tok99q'],
+  ['/ 가 든 토큰', 'https://tok99q/x@git.example.com/std/a.git', 'tok99q'],
+];
+
+test('주소 정화: ":" 없는 토큰 사용자정보도 ? # / 뒤에 @ 가 오면 오류로 멈추고, 오류 메시지에 비밀값을 넣지 않는다', () => {
+  for (const [name, url, secret] of TOKEN_ONLY) {
+    assert.throws(
+      () => stripUrlCredentials(url),
+      (e) => {
+        assert.equal(e.name, 'UrlCredentialError', name);
+        assert.ok(!e.message.includes(secret), `${name}: 오류 메시지에 비밀값`);
+        return true;
+      },
+      name,
+    );
+    const errors = generateMod.validate({ projectName: 'order-portal', docs: [{ name: '기능구성도', featureIds: true }], frontends: [{ stack: 'react', name: 'web' }], marketplaceUrl: url });
+    assert.ok(errors.some((e) => /마켓플레이스 주소/.test(e)), `${name}: ${errors.join(' / ')}`);
+    assert.ok(!errors.join(' ').includes(secret), `${name}: 검증 오류에 비밀값`);
+    assert.equal(marketplaceUrlFrom(tempRepo(url)), '', name);
+  }
+});
+
+test('주소 정화: 경로 뒤 쿼리의 @ 와 인코딩된 %40 은 그대로 정화한다(오류 아님)', () => {
+  assert.equal(stripUrlCredentials('https://git.example.com/std/a.git?ref=a@b'), 'https://git.example.com/std/a.git');
+  assert.equal(stripUrlCredentials('https://u%40x:tok@git.example.com/std/a.git'), 'https://git.example.com/std/a.git');
+  assert.equal(stripUrlCredentials('https://git.example.com/std/a%40b.git'), 'https://git.example.com/std/a%40b.git');
+  assert.equal(stripUrlCredentials('https://tok@git.example.com/std/a.git'), 'https://git.example.com/std/a.git');
 });

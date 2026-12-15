@@ -19,6 +19,8 @@ const catalog = {
     { id: 'none', label: '없음' },
     {
       id: 'spring-gradle',
+      // 로컬 실행 기본 포트(프런트 개발 서버의 /api 프록시 대상)
+      port: 8080,
       label: 'Java · Spring Boot (Gradle)',
       preset: 'java-gradle',
       versions: { java: ['21', '25', '17'], boot: ['4.2.0', '3.5.16'] },
@@ -29,6 +31,8 @@ const catalog = {
     },
     {
       id: 'egov-maven',
+      // 로컬 실행 기본 포트(프런트 개발 서버의 /api 프록시 대상)
+      port: 8080,
       label: 'Java · eGovFrame (Maven)',
       preset: 'java-maven',
       versions: { egov: ['5.0.0'], java: ['17', '21'] },
@@ -40,6 +44,8 @@ const catalog = {
     },
     {
       id: 'aspnet',
+      // 로컬 실행 기본 포트(프런트 개발 서버의 /api 프록시 대상)
+      port: 5000,
       label: 'C# · ASP.NET Core (.NET)',
       preset: 'dotnet',
       versions: { dotnet: ['8', '9', '10'] },
@@ -48,6 +54,8 @@ const catalog = {
     },
     {
       id: 'fastapi',
+      // 로컬 실행 기본 포트(프런트 개발 서버의 /api 프록시 대상)
+      port: 8000,
       label: 'Python · FastAPI',
       preset: 'python-pytest',
       versions: { python: ['3.12', '3.13'] },
@@ -94,6 +102,7 @@ function normalize(input) {
   }
   if (be && be.gradle) o.backend.gradle = be.gradle;
   if (!o.backend.dir) o.backend.dir = 'backend';
+  if (be && be.port) o.backend.port = be.port;
   if (be && be.bootOf) o.backend.boot = be.bootOf[o.backend.egov];
   if (be && be.javaPackage && !o.backend.basePackage && o.projectName) {
     o.backend.basePackage = `${be.javaPackage}.${String(o.projectName).replace(/[^a-z0-9]/g, '')}`;
@@ -108,8 +117,13 @@ function normalize(input) {
   o.docs = (o.docs || []).filter((d) => d && String(d.name || '').trim());
   // 화면에서 붙여 넣은 주소의 계정·토큰은 생성 파일(team-setup.md, .claude/settings.json)에 커밋되지 않게 지운다
   o.marketplaceUrl = String(o.marketplaceUrl || '').trim();
-  const clean = stripUrlCredentials(o.marketplaceUrl);
-  o.marketplaceUrlStripped = clean !== o.marketplaceUrl;
+  let clean = '';
+  try {
+    clean = stripUrlCredentials(o.marketplaceUrl);
+  } catch (e) {
+    o.marketplaceUrlError = `마켓플레이스 주소: ${e.message}`; // 비밀값은 메시지에 없다
+  }
+  o.marketplaceUrlStripped = !o.marketplaceUrlError && clean !== o.marketplaceUrl;
   o.marketplaceUrl = clean;
   return o;
 }
@@ -118,6 +132,7 @@ function normalize(input) {
 function validate(input) {
   const o = normalize(input);
   const errors = [];
+  if (o.marketplaceUrlError) errors.push(o.marketplaceUrlError);
   if (!NAME_RE.test(o.projectName || '')) errors.push('프로젝트 이름은 영문 소문자로 시작하는 3~50자 소문자·숫자·하이픈이어야 합니다(예: order-portal).');
   if (!/^[A-Za-z0-9._/-]+$/.test(o.defaultBranch)) errors.push('기본 브랜치 이름이 올바르지 않습니다.');
   if (!byId(catalog.backends, o.backend.stack)) errors.push(`알 수 없는 백엔드: ${o.backend.stack}`);
@@ -185,6 +200,10 @@ function stackLines(o) {
     if (f.stack === 'vue') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Vue ${f.vue} · Vite 6 · Vitest · Vue Test Utils (Node ${o.node})`);
     if (f.stack === 'angular') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Angular ${f.angular} · Vitest (unit-test 빌더) (Node ${o.node})`);
     if (f.stack === 'flutter') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Flutter (${f.flutter}) · flutter_test`);
+  }
+  const proxied = o.frontends.filter((f) => ['react', 'vue', 'angular'].includes(f.stack));
+  if (b.port && proxied.length) {
+    lines.push(`- 로컬 실행: 백엔드는 \`http://localhost:${b.port}\`, 프런트(${proxied.map((f) => f.name).join(', ')}) 개발 서버는 \`/api\` 요청을 백엔드로 넘긴다(Vite \`vite.config.js\`의 \`server.proxy\`, Angular \`proxy.conf.json\`). 포트를 바꾸면 함께 바꾼다.`);
   }
   const db = byId(catalog.dbs, o.db);
   lines.push(o.db === 'none' ? '- DB: 없음' : `- DB: ${db.label} (접속 정보는 환경변수로 주고 저장소에 넣지 않는다)`);
@@ -260,6 +279,12 @@ function generate(input) {
   const featureDoc = o.docs.find((d) => d.featureIds).name;
   const branchRule = [
     `\`feature/${level.pattern}-<계정>-<YYMMDD>\` (예: \`feature/${level.example}-hong-261208\`). 기능ID 는 ${featureDoc} 의 ${level.idDesc}, 계정은 GitLab 계정, 날짜는 브랜치를 만든 날.`,
+    ...(level.id === '2-3'
+      ? [
+          '  기능 하나가 같은 2레벨 아래 3레벨 여러 개를 덮으면 2레벨 ID 브랜치를 쓴다(예: `feature/AN1-hong-261208`). 기능ID 의 점(.)은 브랜치에서 하이픈(-)으로 바꾼다(예: `AN1.1` → `feature/AN1-1-hong-261208`). 커밋·MR 제목에는 원래 기능ID(`AN1.1`)를 쓴다.',
+        ]
+      : []),
+    '  기능ID 가 없는 공통 작업(공통 레이아웃·스타일·공통 컴포넌트·빌드 설정 등)은 `feature/common-<짧은 영문>-<계정>-<YYMMDD>` (예: `feature/common-layout-hong-261208`).',
     '  버그 수정은 접두어만 `fix/`로 바꿔 같은 형식을 쓰고, 문서·설정은 `docs/`·`chore/` 뒤에 짧은 영문 이름을 쓴다.',
   ].join('\n');
   const extraId = o.idRule && o.idRule.trim() && o.idRule.trim() !== '없음' ? `\n  그 밖의 식별자: ${o.idRule.trim()}` : '';

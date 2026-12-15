@@ -9,18 +9,22 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const SCRIPT = path.resolve(__dirname, '../plugins/team-tdd/scripts/check-test-isolation.cjs');
 
 // 가짜 테스트 러너: tests/<x>.txt 에 "expect:<값>"을 쓰면 src/<x>.txt 내용이 <값>이어야 통과한다.
-// 인자가 없으면 tests/ 전체를 본다(testCommand). 실행할 때마다 잡음(NOISE) 줄을 많이 찍는다(출력 요약 확인용).
+// 인자가 없으면 tests/ 전체를 본다(testCommand). 끝에 vitest 형식의 테스트 수 요약을 찍는다. 실행할 때마다 잡음(NOISE) 줄을 많이 찍는다(출력 요약 확인용).
 const RUNNER = `
 const fs = require('fs');
 for (let i = 0; i < 50; i++) console.log('NOISE runner output line ' + i);
 let ok = true;
+let failed = 0;
+let passed = 0;
 const files = process.argv.length > 2 ? process.argv.slice(2) : (fs.existsSync('tests') ? fs.readdirSync('tests').map((f) => 'tests/' + f) : []);
 for (const f of files) {
   const want = fs.readFileSync(f, 'utf8').trim().replace(/^expect:/, '');
   const src = f.replace(/^tests\\//, 'src/');
   const got = fs.existsSync(src) ? fs.readFileSync(src, 'utf8').trim() : null;
-  if (got !== want) { console.log('FAIL ' + f); ok = false; }
+  if (got !== want) { console.log('FAIL ' + f); ok = false; failed++; } else passed++;
 }
+// vitest 형식의 테스트 단위 요약(격리 검사는 이 요약으로 테스트 실패와 실행 실패를 가른다)
+console.log(failed ? '      Tests  ' + failed + ' failed | ' + passed + ' passed (' + (failed + passed) + ')' : '      Tests  ' + passed + ' passed (' + passed + ')');
 process.exit(ok ? 0 : 1);
 `;
 
@@ -337,4 +341,107 @@ test('기준 브랜치를 주지 않으면 사용법을 알려 준다', () => {
   const r = spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: 'utf8' });
   assert.equal(r.status, 2);
   assert.match(r.stdout + r.stderr, /사용법/);
+});
+
+// ---------- v0.7.0 13. 실행 실패는 Red 가 아니다, 테스트 단위 수 표시 ----------
+
+/** Red 명령을 가짜 러너 출력(픽스처)으로 바꾼 저장소: fake-red.cjs 가 OUTPUT 을 찍고 EXIT 로 끝난다 */
+function repoWithRedOutput(output, exit = 1) {
+  const dir = makeRepo({ red: 'node fake-red.cjs {each:{file}}' });
+  commit(dir, 'chore: 가짜 Red 러너', { 'fake-red.cjs': `process.stdout.write(${JSON.stringify(output)}); process.exit(${exit});\n` });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  return dir;
+}
+
+test('Red 명령이 테스트를 실행하지 못하면(모듈 없음) Red 로 세지 않고 오류(종료 코드 2)', () => {
+  const dir = repoWithRedOutput(
+    "failed to load config from vite.config.js\nError [ERR_MODULE_NOT_FOUND]: Cannot find package 'vitest' imported from /w/web/vite.config.js\n",
+  );
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.doesNotMatch(r.out, /OK: \[p\] Red 확인/);
+  assert.match(r.out, /테스트를 실행하지 못했/);
+  assert.match(r.out, /ERR_MODULE_NOT_FOUND/, '출력 끝부분을 보여 준다');
+  assert.doesNotMatch(r.out, /테스트 격리 검사 통과/);
+});
+
+test('러너 요약을 찾았어도 실패한 테스트가 0개면(로드 실패 등) Red 가 아니라 오류', () => {
+  const dir = repoWithRedOutput(' Test Files  1 failed (1)\n      Tests  no tests\n');
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /테스트를 실행하지 못했/);
+});
+
+test('일부만 실패해도 Red 로 보고 테스트 단위 실패·통과 수를 보여 준다', () => {
+  const dir = repoWithRedOutput(' Test Files  1 failed (1)\n      Tests  4 failed | 34 passed (38)\n');
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인 \([0-9a-f]{8}, .*실패 4 \/ 통과 34/);
+  assert.match(r.out, /구현 전에도 통과한 테스트 34개/, '파일 단위 판정 한계를 알린다');
+});
+
+test('--verbose 여도 러너 요약으로 판정한다(모듈 없음은 오류)', () => {
+  const dir = repoWithRedOutput("Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'vitest'\n");
+  const r = run(dir, '--verbose');
+  assert.equal(r.code, 2, r.out);
+});
+
+// ---------- v0.7.0 P1-7. style: 커밋 ----------
+
+test('style: 커밋은 구현 커밋으로 본다 — feat 뒤 구현 파일만 바꾸면 통과, 테스트 파일을 바꾸면 FAIL', () => {
+  const ok = makeRepo();
+  commit(ok, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(ok, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(ok, 'style: 여백 조정', { 'src/a.css': 'p{margin:0}' });
+  const r = run(ok);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /WARN/);
+  const bad = makeRepo();
+  commit(bad, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(bad, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(bad, 'style: 테스트 정렬', { 'tests/a.txt': 'expect:hello\n' });
+  const b = run(bad);
+  assert.equal(b.code, 1, b.out);
+  assert.match(b.out, /FAIL: .*style: 테스트 정렬.*테스트 파일을 변경/);
+});
+
+// ---------- QA 반영: 러너 로드·환경 오류는 오류, 예외로만 Red 는 INFO ----------
+
+test('node --test 실패가 모듈 없음뿐이면 Red 로 세지 않고 오류(종료 코드 2)', () => {
+  const dir = repoWithRedOutput("Error: Cannot find module '../src/a.cjs'\n  code: 'MODULE_NOT_FOUND',\n✖ tests/a.test.cjs\nℹ tests 1\nℹ pass 0\nℹ fail 1\n");
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /테스트를 실행하지 못했/);
+  assert.match(r.out, /Cannot find module/, '원인을 보여 준다');
+  assert.doesNotMatch(r.out, /OK: \[p\] Red 확인/);
+});
+
+test('surefire ApplicationContext 로드 실패(Errors 만)는 Red 가 아니라 오류(종료 코드 2)', () => {
+  const dir = repoWithRedOutput('java.lang.IllegalStateException: Failed to load ApplicationContext\n[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0\n');
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /테스트를 실행하지 못했/);
+  assert.match(r.out, /Failed to load ApplicationContext/);
+});
+
+test('surefire DB 연결 실패(PostgreSQL "Connection to … refused", CannotGetJdbcConnectionException, Errors 만)는 Red 가 아니라 오류(종료 코드 2)', () => {
+  for (const line of [
+    'org.postgresql.util.PSQLException: Connection to localhost:5432 refused. Check that the hostname and port are correct and that the postmaster is accepting TCP/IP connections.',
+    'org.springframework.jdbc.CannotGetJdbcConnectionException: Failed to obtain JDBC Connection',
+  ]) {
+    const dir = repoWithRedOutput(`${line}\n[ERROR] Tests run: 2, Failures: 0, Errors: 2, Skipped: 0\n`);
+    const r = run(dir);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /테스트를 실행하지 못했/);
+    assert.ok(r.out.includes(line.split(':')[0]), r.out);
+  }
+});
+
+test('surefire 스텁 예외(Errors 만)는 Red 로 인정하고 "실패 단정 없이 예외로만 Red" INFO', () => {
+  const dir = repoWithRedOutput('java.lang.UnsupportedOperationException: 구현 전\n[ERROR] Tests run: 3, Failures: 0, Errors: 3, Skipped: 0\n');
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인 .*실패 3 \/ 통과 0/);
+  assert.match(r.out, /INFO: \[p\] .*실패 단정 없이 예외로만 Red/);
 });

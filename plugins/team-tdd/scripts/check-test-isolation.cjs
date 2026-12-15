@@ -8,11 +8,12 @@
 //   - 구현 이후 순환의 test: 커밋이 이미 있던 테스트를 바꾸면 막지 않고 파일별 +추가/-삭제 줄 수와 함께 남긴다:
 //     줄을 지운 수정(M)·삭제(D)·바이너리는 WARN(리뷰어 확인), 줄 추가만 한 수정은 INFO.
 //   - --green: 마지막에 HEAD 에서 testCommand 가 통과하는지도 본다. --verbose: 명령 출력을 모두 보여 준다(기본은 요약).
-//   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경)
+//   - Red 는 러너의 테스트 단위 실패 요약(실패 1개 이상)으로 판정한다. 요약이 없거나 실패 0개면 실행 실패로 보고 종료 코드 2.
+//   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경·테스트 실행 실패)
 'use strict';
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
-const { loadConfig, classify, redTargets, expandTemplate, CONFIG_FILE } = require('./lib/tdd-config.cjs');
+const { loadConfig, classify, redTargets, expandTemplate, parseTestSummary, CONFIG_FILE } = require('./lib/tdd-config.cjs');
 
 const TEST_RE = /^test(\([^)]*\))?:/;
 const STUB_RE = /^chore(\([^)]*\))?:/;
@@ -39,13 +40,11 @@ const TAIL_LINES = 40;
 /** 명령을 돌린다. 기본은 출력을 모아 두었다가 실패를 알릴 때만 끝부분을 보여 주고, --verbose 면 그대로 흘려보낸다. */
 function run(command, cwd) {
   const sh = shell();
-  if (verbose) {
-    console.log(`$ ${command}`);
-    const r = spawnSync(sh.file, [...sh.args, command], { cwd, stdio: 'inherit' });
-    return { status: r.status === null ? 1 : r.status, output: '' };
-  }
+  if (verbose) console.log(`$ ${command}`);
+  // --verbose 여도 출력을 모은다(Red 판정에 러너의 테스트 실패 요약이 필요하다). 모은 뒤 그대로 보여 준다.
   const r = spawnSync(sh.file, [...sh.args, command], { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   const output = `${r.stdout || ''}${r.stderr || ''}${r.error ? String(r.error) : ''}`;
+  if (verbose) process.stdout.write(output);
   return { status: r.status === null ? 1 : r.status, output, command };
 }
 
@@ -211,7 +210,33 @@ function main() {
             showTail(r);
             return 1;
           }
-          console.log(`OK: [${profile.name}] Red 확인 (${short}, 테스트 ${items.length}개)`);
+          // 종료 코드만으로는 테스트 실패와 실행 실패(모듈 없음·컴파일 오류·러너 오류)를 가를 수 없다.
+          // 러너의 테스트 단위 요약에서 실패한 테스트가 1개 이상일 때만 Red 로 센다.
+          const sum = parseTestSummary(r.output);
+          if (!sum || sum.failed === 0 || sum.loadError) {
+            console.log(
+              `ERROR: [${profile.name}] Red 확인 명령이 테스트를 실행하지 못했습니다 (${short}): ` +
+                (!sum
+                  ? '러너의 테스트 실패 요약을 찾지 못했습니다'
+                  : sum.loadError
+                    ? `실패가 로드·환경 오류로 보입니다(${sum.loadError})`
+                    : '실패한 테스트가 0개입니다(테스트 파일 로드 실패 등)') +
+                '. 의존성 설치(예: npm ci)·컴파일 오류·러너 오류를 고친 뒤 다시 돌리세요. Red 로 세지 않았습니다.'
+            );
+            showTail(r);
+            return 2;
+          }
+          console.log(`OK: [${profile.name}] Red 확인 (${short}, 대상 ${items.length}개, 실패 ${sum.failed} / 통과 ${sum.passed})`);
+          if (sum.errorsOnly) {
+            console.log(
+              `INFO: [${profile.name}] 실패 단정 없이 예외로만 Red 입니다(${short}, Failures 0 / Errors ${sum.failed}) - 스텁의 "구현 전" 예외면 정상입니다. 예외가 스텁에서 났는지 리뷰어 확인 필요`
+            );
+          }
+          if (sum.passed > 0) {
+            console.log(
+              `INFO: [${profile.name}] 대상 파일에서 구현 전에도 통과한 테스트 ${sum.passed}개(기존 테스트 포함, ${short}) - Red 판정은 파일 단위라 새 테스트 일부가 이미 통과해도 OK 입니다. 새 테스트가 모두 실패했는지 리뷰어 확인 필요`
+            );
+          }
         }
       }
       // 3. HEAD Green 확인(선택)
