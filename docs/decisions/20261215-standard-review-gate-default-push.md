@@ -20,7 +20,9 @@ resolves: []
 3. guard-push 가 먼저 기본 브랜치 대상 push 를 막는다(종료 코드 2): 대상이 기본 브랜치인 refspec(`main`, `+main`, `HEAD:main`, `x:main`, `refs/heads/main`), 삭제(`:main`, `--delete main`), 현재 브랜치가 기본 브랜치일 때 대상 없는 push·`HEAD` push. 안내는 작업 브랜치 생성 → `git push -u origin <브랜치>` → MR.
 4. 기본 브랜치 이름: `tdd.config.json`의 `defaultBranch`(선택 필드) → CLAUDE.md 의 "기본 브랜치: \`이름\`" 줄(생성기·init-project 가 쓰는 기존 줄) → 둘 다 없으면 `main`·`master` 둘 다.
 5. (QA 반영) 기본 브랜치가 로컬에 있으면 `--all`·`--branches`·`--mirror` push 도 막는다(로컬 브랜치를 모두 보내 기본 브랜치도 간다). 안내는 `git push -u origin <브랜치>`처럼 브랜치를 지정한 push. 로컬에 기본 브랜치가 없으면 통과, `--tags`는 통과. 대상 토큰 앞뒤의 따옴표(`"main"`, `'main'`)는 벗겨 판정한다.
-6. 한계: `git -C <다른 폴더> push`는 그 폴더가 아니라 hook 입력의 cwd 저장소로 현재 브랜치·로컬 브랜치·기본 브랜치 이름을 본다(README hook 안내에도 적음).
+   QA 재리뷰 반영: `--mirror`는 로컬 기본 브랜치 유무와 관계없이 **늘 막는다**. 로컬에 없는 브랜치를 원격에서 지우므로 로컬에 기본 브랜치가 없으면 원격 기본 브랜치가 삭제될 수 있다. 안내는 원격 브랜치를 덮어쓰거나 지울 수 있다는 문장과 브랜치를 지정한 push. `--all`·`--branches`는 위 규칙(로컬에 기본 브랜치가 있을 때만)을 유지한다.
+6. 한계: `--prune`을 refspec 과 함께 쓰면(`git push --prune origin 'refs/heads/*:refs/heads/*'`) 로컬에 없는 원격 브랜치(기본 브랜치 포함)를 지울 수 있는데, 대상 refspec 에 기본 브랜치 이름이 직접 나오지 않아 막지 않는다. 와일드카드 refspec 을 펼쳐 판정하지 않는다.
+7. 한계: `git -C <다른 폴더> push`는 그 폴더가 아니라 hook 입력의 cwd 저장소로 현재 브랜치·로컬 브랜치·기본 브랜치 이름을 본다(README hook 안내에도 적음).
 
 내가 정한 값(다르게 정하면 바꾼다):
 
