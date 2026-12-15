@@ -14,13 +14,14 @@ const PUSH_SET_OPTS = ['--all', '--branches', '--mirror', '--tags'];
 /**
  * 셸 명령에서 대상 브랜치(refspec)를 주지 않은 `git push`를 찾는다.
  * 그런 push 는 upstream·push.default 설정에 따라 엉뚱한 브랜치(예: main)로 갈 수 있다.
+ * Bash·PowerShell 문법을 함께 본다(PowerShell 호출 연산자 `& git push`, `;`로 이은 명령).
  * 따옴표 안까지 정확히 해석하지는 않는다(흔한 형태만 본다).
  * @returns 찾은 명령 조각(문자열), 없으면 ''
  */
 function barePush(command) {
   for (const segment of String(command || '').split(/&&|\|\||[;|\n]/)) {
     const tokens = segment.trim().split(/\s+/).filter(Boolean);
-    let i = 0;
+    let i = tokens[0] === '&' ? 1 : 0; // PowerShell 호출 연산자
     while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) i++; // 앞의 VAR=값
     if (!/^(?:.*[\\/])?git(?:\.exe)?$/.test(tokens[i] || '')) continue;
     i++;
@@ -81,7 +82,7 @@ function missingIdentity(cwd, env = process.env) {
 /** 빠진 작성자 설정을 채우는 방법(사람에게 보여 줄 문장) */
 function identityHelp(missing) {
   return (
-    `git 작성자(${missing.join(', ')})가 설정되지 않아 커밋할 수 없습니다. 터미널에서 설정하세요: ` +
+    `git 작성자(${missing.join(', ')})가 설정되지 않아 커밋이 막히거나 잘못된 작성자로 남을 수 있습니다. 터미널에서 설정하세요: ` +
     '`git config --global user.name "이름"`, `git config --global user.email "메일 주소"` (확인: `git config user.email`).'
   );
 }

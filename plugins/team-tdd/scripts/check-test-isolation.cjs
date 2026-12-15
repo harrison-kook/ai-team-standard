@@ -5,6 +5,7 @@
 // 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>] [--green] [--verbose]
 //   - 작업 변경은 먼저 커밋한다(Red 확인 때 커밋을 checkout 한다).
 //   - test→feat 순환을 여러 번 해도 순환마다 그 test: 커밋에서 새·바뀐 테스트의 Red 를 확인한다.
+//   - 구현 이후 순환의 test: 커밋이 이미 있던 테스트를 고치거나(M) 지우면(D) 막지 않고 WARN 으로 파일 목록을 남긴다(리뷰어 확인).
 //   - --green: 마지막에 HEAD 에서 testCommand 가 통과하는지도 본다. --verbose: 명령 출력을 모두 보여 준다(기본은 요약).
 //   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경)
 'use strict';
@@ -114,6 +115,14 @@ function main() {
       if (!pending) pending = { commits: [], files: new Set() };
       pending.commits.push({ sha, subject, afterImpl: seenImpl });
       for (const f of lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', '--diff-filter=AM', sha))) pending.files.add(f);
+      if (seenImpl) {
+        // 구현 이후 순환에서 이미 있던 테스트를 고치거나 지웠으면 약하게 바꾼 것이 아닌지 리뷰어가 보게 남긴다
+        const changed = lines(git('diff-tree', '--no-commit-id', '--name-status', '-r', '--diff-filter=MD', sha))
+          .map((l) => l.split('\t'))
+          .filter(([, f]) => f && classify(f, config).kind === 'test')
+          .map(([st, f]) => `${f}(${st === 'D' ? '삭제' : '수정'})`);
+        if (changed.length) console.log(`WARN: 기존 테스트 변경 ${short} (${subject}): ${changed.join(', ')} - 약하게 바꾼 것이 아닌지 리뷰어 확인 필요`);
+      }
       continue;
     }
     if (files.some((f) => classify(f, config).kind === 'test')) {
