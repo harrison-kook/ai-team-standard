@@ -19,6 +19,8 @@ const catalog = {
     { id: 'none', label: '없음' },
     {
       id: 'spring-gradle',
+      // 로컬 실행 기본 포트(프런트 개발 서버의 /api 프록시 대상)
+      port: 8080,
       label: 'Java · Spring Boot (Gradle)',
       preset: 'java-gradle',
       versions: { java: ['21', '25', '17'], boot: ['4.2.0', '3.5.16'] },
@@ -29,6 +31,8 @@ const catalog = {
     },
     {
       id: 'egov-maven',
+      // 로컬 실행 기본 포트(프런트 개발 서버의 /api 프록시 대상)
+      port: 8080,
       label: 'Java · eGovFrame (Maven)',
       preset: 'java-maven',
       versions: { egov: ['5.0.0'], java: ['17', '21'] },
@@ -40,6 +44,8 @@ const catalog = {
     },
     {
       id: 'aspnet',
+      // 로컬 실행 기본 포트(프런트 개발 서버의 /api 프록시 대상)
+      port: 5000,
       label: 'C# · ASP.NET Core (.NET)',
       preset: 'dotnet',
       versions: { dotnet: ['8', '9', '10'] },
@@ -48,6 +54,8 @@ const catalog = {
     },
     {
       id: 'fastapi',
+      // 로컬 실행 기본 포트(프런트 개발 서버의 /api 프록시 대상)
+      port: 8000,
       label: 'Python · FastAPI',
       preset: 'python-pytest',
       versions: { python: ['3.12', '3.13'] },
@@ -94,6 +102,7 @@ function normalize(input) {
   }
   if (be && be.gradle) o.backend.gradle = be.gradle;
   if (!o.backend.dir) o.backend.dir = 'backend';
+  if (be && be.port) o.backend.port = be.port;
   if (be && be.bootOf) o.backend.boot = be.bootOf[o.backend.egov];
   if (be && be.javaPackage && !o.backend.basePackage && o.projectName) {
     o.backend.basePackage = `${be.javaPackage}.${String(o.projectName).replace(/[^a-z0-9]/g, '')}`;
@@ -185,6 +194,10 @@ function stackLines(o) {
     if (f.stack === 'vue') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Vue ${f.vue} · Vite 6 · Vitest · Vue Test Utils (Node ${o.node})`);
     if (f.stack === 'angular') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Angular ${f.angular} · Vitest (unit-test 빌더) (Node ${o.node})`);
     if (f.stack === 'flutter') lines.push(`- 프런트 ${f.name}(\`${f.dir}\`): Flutter (${f.flutter}) · flutter_test`);
+  }
+  const proxied = o.frontends.filter((f) => ['react', 'vue', 'angular'].includes(f.stack));
+  if (b.port && proxied.length) {
+    lines.push(`- 로컬 실행: 백엔드는 \`http://localhost:${b.port}\`, 프런트(${proxied.map((f) => f.name).join(', ')}) 개발 서버는 \`/api\` 요청을 백엔드로 넘긴다(Vite \`vite.config.js\`의 \`server.proxy\`, Angular \`proxy.conf.json\`). 포트를 바꾸면 함께 바꾼다.`);
   }
   const db = byId(catalog.dbs, o.db);
   lines.push(o.db === 'none' ? '- DB: 없음' : `- DB: ${db.label} (접속 정보는 환경변수로 주고 저장소에 넣지 않는다)`);
