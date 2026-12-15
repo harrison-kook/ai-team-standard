@@ -135,3 +135,48 @@ test('dev-workflow: 멈춤 지점에서 기다리는 것과 재개 요청 예시
   assert.match(s, /멈춤 지점/);
   assert.match(s, /이어서 해줘|이어서 진행해줘/);
 });
+
+// ---------- v0.7.0 P1-12. 화면 대조·DB 스크립트 스킬 ----------
+
+const frontmatterName = (s) => (/^---\n[\s\S]*?^name:\s*(\S+)/m.exec(s) || [])[1];
+
+test('compare-screens 스킬: 실제로 띄우고(포트 충돌 시 다른 포트) 화면설계서 스크린샷과 대조해 차이 목록을 남긴다', () => {
+  const s = read('skills/compare-screens/SKILL.md');
+  assert.equal(frontmatterName(s), 'compare-screens');
+  assert.match(s, /^description: .+/m);
+  assert.match(s, /`run`/, 'tdd.config.json 의 실행 명령');
+  assert.match(s, /다른 포트/);
+  assert.match(s, /끄지 않는다/, '이미 떠 있는 프로세스는 끄지 않는다');
+  assert.match(s, /\/api/, '프런트 프록시가 가리키는 백엔드 포트');
+  assert.match(s, /스크린샷/);
+  assert.match(s, /화면설계서/);
+  assert.match(s, /프로토타입/);
+  assert.match(s, /차이 목록/);
+  assert.match(s, /local\//);
+  assert.match(s, /open-issues|미결/);
+  assert.match(s, /record-decision/);
+});
+
+test('db-script 스킬: project-docs/db/ 에 DDL·DML 스크립트를 쓰고 실행은 사람이 한다', () => {
+  const s = read('skills/db-script/SKILL.md');
+  assert.equal(frontmatterName(s), 'db-script');
+  assert.match(s, /project-docs\/db\//);
+  assert.match(s, /DDL/);
+  assert.match(s, /DML/);
+  assert.match(s, /실행은 사람이 한다/);
+  assert.match(s, /실행하지 않는다/);
+  assert.match(s, /되돌리기/);
+  assert.match(s, /접속 정보/);
+  assert.match(s, /WHERE/);
+});
+
+test('스킬 목록: README·템플릿 CLAUDE.md 에 compare-screens·db-script, new-feature 점검 단계가 화면 대조 스킬을 쓴다', () => {
+  const readme = fs.readFileSync(path.join(PLUGIN, '../../README.md'), 'utf8');
+  const tpl = read('templates/CLAUDE.md');
+  for (const name of ['compare-screens', 'db-script']) {
+    assert.match(readme.split('\n').find((l) => l.startsWith('| 스킬 |')), new RegExp(`\`${name}\``), `README 스킬 목록에 ${name}`);
+    assert.match(tpl.split('\n').find((l) => l.startsWith('| 반복 절차 |')), new RegExp(`\`${name}\``), `템플릿 CLAUDE.md 반복 절차에 ${name}`);
+  }
+  const step7 = section(read('skills/new-feature/SKILL.md'), '7. **점검**').split('\n8. ')[0];
+  assert.match(step7, /compare-screens/);
+});
