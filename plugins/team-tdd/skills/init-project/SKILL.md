@@ -36,7 +36,7 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 - `name`(프로필 이름), `preset`(프리셋 이름, CI 생성에 쓴다), `dir`(폴더, 루트는 `.`)
 - `main`·`test`·`classRoots`·`redInclude`·`redExclude`의 glob 앞에 폴더를 붙인다(루트 제외). 예: `frontend/web/src/**`
 - Python 은 `main`을 실제 패키지 폴더로 바꾼다. 프리셋의 `notes`가 있으면 따른다.
-- DB·외부 서비스가 있어야 도는 테스트는 `redExclude`에 넣을지 사용자에게 묻는다.
+- DB·외부 서비스가 있어야 도는 테스트는 `redExclude`에 넣을지 사용자에게 묻는다. CI·팀원 PC 에 DB 가 없어 테스트를 건너뛰는 프로필·옵션(예: Maven `-P<프로필>`)이 있으면, 격리 검사만 그 명령을 쓰게 프로필에 `isolation`(`red`·`testCommand`·`compile` 중 필요한 것, 없는 항목은 프로필 값)을 넣을지 묻는다. 예: `"isolation": { "red": "./mvnw -B test -Pno-db -Dtest={join:,:{name}}", "testCommand": "./mvnw -B test -Pno-db" }`.
 작성 후 내용을 보여 준다.
 
 ## 5. tools/tdd 복사 (CI·팀원이 플러그인 없이 쓰는 스크립트)

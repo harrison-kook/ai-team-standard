@@ -17,7 +17,7 @@
 ## 3. Git 과 MR
 - 기본 브랜치에 직접 push 하지 않고 브랜치에서 MR 로 합친다(기본 브랜치 대상 push 와 기본 브랜치에서 대상 없는 push 는 hook 이 막는다). 브랜치 이름 규칙은 프로젝트 CLAUDE.md 를 따른다.
 - 브랜치는 `git switch --no-track -c <브랜치> origin/<기본 브랜치>`로 만들고(upstream 이 기본 브랜치가 되지 않게), push 는 대상을 준다: `git push -u origin <브랜치>`. 대상 없는 `git push`는 upstream 이 다른 이름의 브랜치면 hook 이 막는다.
-- 커밋 접두어: `feat:` `fix:` `refactor:` `chore:` `docs:` `test:` `style:` (범위를 붙여 `test(AU1):`도 된다). `style:`은 동작이 바뀌지 않는 보기 변경(CSS·클래스·여백·글꼴)만, 해당 `feat:` 뒤에 둔다(`project-docs/guide/tdd.md` "스타일 커밋", 플러그인 `new-feature` 스킬).
+- 커밋 접두어: `feat:` `fix:` `refactor:` `chore:` `docs:` `test:` `style:` (범위를 붙여 `test(AU1):`도 된다). 기능이 아닌 **기반 작업**(DB·공통 설정 등, 공통 작업 브랜치)도 test→구현 순서를 쓰면 구현 커밋은 `feat(db):`처럼 `feat(<영역>):`·`fix:`·`refactor:`로 한다. 격리 검사는 `chore:`를 스텁으로 본다. 그래서 `chore:`로 구현하면 Red 를 확인하지 않는다(WARN). `style:`은 동작이 바뀌지 않는 보기 변경(CSS·클래스·여백·글꼴)만, 해당 `feat:` 뒤에 둔다(`project-docs/guide/tdd.md` "스타일 커밋", 플러그인 `new-feature` 스킬).
 - **Claude 는 브랜치 생성과 커밋까지만 한다. `git push`(원격 브랜치 삭제 포함)는 사용자에게 먼저 확인해 허락받는다.** 사용자가 "푸시해줘"처럼 명시하면 그것이 허락이다. "MR 만들어줘"까지 요청하면 `write-mr-description` 스킬로 설명을 쓰고 `glab mr create`까지 한다. **머지는 사람이 한다.** 자동 머지 예약(`glab mr merge --auto-merge`)도 머지다: 프로젝트 CLAUDE.md 가 명시적으로 허용하고 사용자가 MR 생성을 요청한 경우에만, `write-mr-description`의 "자동 머지 예약" 순서(파이프라인 확인 뒤 `--sha`)로 한다.
 - MR 설명은 저장소의 MR 템플릿 항목을 빠짐없이 채운다. 대화에 없는 내용은 지어내지 않고 "확인 필요"로 둔다. 실행하지 않은 테스트를 통과했다고 쓰지 않는다.
 - 머지 뒤 정리는 `after-merge`, 기본 브랜치 최신 반영은 `sync-with-main` 스킬을 쓴다.
