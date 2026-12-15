@@ -31,6 +31,23 @@ QA 가 따로 없다고 보고 테스트를 유일한 안전장치로 다룬다.
 | `redInclude` / `redExclude` | Red 확인 대상 테스트 거르기(예: DB 가 필요한 테스트 제외) |
 | `isolation` | (선택) 격리 검사만 쓰는 명령 덮어쓰기 `{ "red", "testCommand", "compile" }`. 없는 항목은 프로필 값. 예: DB 없는 Maven 프로필 `"isolation": { "red": "./mvnw -B test -Pno-db -Dtest={join:,:{name}}", "testCommand": "./mvnw -B test -Pno-db" }` |
 
+## 생성 CI 확장 지점
+`.gitlab-ci.yml`은 `tdd.config.json`으로 다시 만든다(init-project). 생성본을 손으로 고치면 재생성 때 사라지므로 아래 두 곳에 둔다.
+
+- 프로필별 `ci`: 그 프로필의 빌드 작업과 `test-isolation-<프로필>` 작업에 함께 들어간다.
+  ```json
+  "ci": {
+    "services": ["postgres:16"],
+    "variables": { "POSTGRES_DB": "order", "DB_PASSWORD": "$CI_DB_PASSWORD" },
+    "scriptBefore": ["./scripts/wait-db.sh"],
+    "scriptAfter": [],
+    "isolationImage": "<JDK 와 Node 18+ 가 든 이미지:태그>"
+  }
+  ```
+  `scriptBefore`·`scriptAfter`는 빌드·격리 검사 명령의 앞뒤에 붙는다. `isolationImage`는 격리 검사 작업만 쓰는 이미지다. 격리 검사 작업은 이미지에 node 가 없으면 apt 로 설치하는데 버전이 이미지마다 달라, Node 18 미만이면 멈춘다. 그때 Node 18+ 가 든 이미지(태그 고정)를 준다.
+- `.gitlab-ci.local.yml`: 있으면 생성본이 include 한다. 새 작업이나 생성 작업에 **없는** 키(예: `tags`)를 더할 때 쓴다. GitLab 은 include 한 파일보다 `.gitlab-ci.yml`의 값을 우선하므로, 생성 작업에 이미 있는 키(`script`·`image` 등)는 이 파일로 덮어쓸 수 없다. 그런 것은 `profiles[].ci`나 프로필 명령으로 바꾼다.
+- **비밀값은 GitLab CI 변수로** 둔다(설정 > CI/CD > 변수, masked). `tdd.config.json`은 커밋되므로 `PASSWORD`·`TOKEN`·`SECRET`·`API_KEY` 같은 이름의 변수에 값을 직접 적으면 생성기와 격리 검사가 WARN 을 낸다. `$CI_DB_PASSWORD`처럼 참조로 쓴다.
+
 ## 스타일 커밋
 - 접두어 `style:`(범위를 붙여 `style(OR1):`). **동작이 바뀌지 않는** 보기 변경만: CSS·스타일 파일, 클래스 이름, 여백·색·글꼴, 마크업의 장식 요소. 화면설계서 대조에서 나온 차이를 고칠 때 주로 쓴다.
 - **동작이 바뀌면**(보이는 항목·문구·상태·순서가 바뀌어 테스트로 확인할 수 있는 것) 스타일이 아니다. test→feat 순환으로 한다.
