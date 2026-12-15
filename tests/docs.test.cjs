@@ -339,3 +339,15 @@ test('tdd.md: test: 가 아닌 커밋(chore: 포함)이 테스트 파일을 바�
   assert.match(iso, /`chore:`/);
   assert.doesNotMatch(iso, /`chore:`가 아닌 커밋의 구현 파일 변경\)이 테스트 파일을 바꾸면/);
 });
+
+// ---------- QA 반영: guard-push 사용 안내(--all·--mirror, git -C 한계) ----------
+
+test('README hook 안내: --all·--mirror 차단과 git -C <폴더> push 는 hook 입력의 cwd 로 판단하는 한계', () => {
+  const readme = fs.readFileSync(path.join(PLUGIN, '../../README.md'), 'utf8');
+  const line = readme.split('\n').find((l) => l.startsWith('| 역할 에이전트·hook |'));
+  assert.ok(line, 'README hook 줄');
+  assert.match(line, /--all/);
+  assert.match(line, /--mirror/);
+  assert.match(line, /git -C/);
+  assert.match(line, /cwd/);
+});
