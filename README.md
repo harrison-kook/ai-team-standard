@@ -10,7 +10,7 @@
 | 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지(test→feat 순환마다). `--green`이면 HEAD 테스트 통과도, 출력은 요약(`--verbose` 전체). 로컬과 CI 에서 |
 | 결정·미결 기록 | `project-docs/decisions/`·`open-issues/`에 파일 하나씩, 목록 도구 |
 | 새 프로젝트 생성 화면 | start.spring.io 처럼 백엔드·프런트·버전·DB·기준 문서·규칙을 고르면 표준 파일 + 언어별 최소 골격 + git 첫 커밋을 만든다(로컬 화면) |
-| 스킬 | `new-project`, `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
+| 스킬 | `new-project`, `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `compare-screens`(실제 실행·화면설계서 대조), `db-script`(DDL·DML 작성, 실행은 사람), `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
 | 언어 프리셋 | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`(Karma), `angular-vitest`, `flutter` |
 | GitLab CI 생성 | 프로필마다 빌드·테스트 작업과 격리 검사 작업. 최상위 `GIT_LFS_SKIP_SMUDGE: "1"`(LFS 파일을 받지 않는다), 더할 변수는 `tdd.config.json`의 `ci.variables` |
 
