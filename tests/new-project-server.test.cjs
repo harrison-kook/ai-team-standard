@@ -318,3 +318,36 @@ test('leftoverCredentials: 정화 결과 호스트에 숫자가 아닌 포트(:�
   }
   assert.equal(stripUrlCredentials('https://git.example.com:8443/std/a.git?private_token=t'), 'https://git.example.com:8443/std/a.git', '포트가 있는 주소의 쿼리 토큰은 지운다');
 });
+
+// ---------- QA 재리뷰: ':' 없는 토큰 사용자정보가 ? # / 뒤 @ 로 밀려난 주소 ----------
+
+const TOKEN_ONLY = [
+  ['? 가 든 토큰(정화하면 https://tok99q 가 남는다)', 'https://tok99q?x@git.example.com/std/a.git', 'tok99q'],
+  ['# 가 든 토큰', 'https://tok99q#x@git.example.com/std/a.git', 'tok99q'],
+  ['/ 가 든 토큰', 'https://tok99q/x@git.example.com/std/a.git', 'tok99q'],
+];
+
+test('주소 정화: ":" 없는 토큰 사용자정보도 ? # / 뒤에 @ 가 오면 오류로 멈추고, 오류 메시지에 비밀값을 넣지 않는다', () => {
+  for (const [name, url, secret] of TOKEN_ONLY) {
+    assert.throws(
+      () => stripUrlCredentials(url),
+      (e) => {
+        assert.equal(e.name, 'UrlCredentialError', name);
+        assert.ok(!e.message.includes(secret), `${name}: 오류 메시지에 비밀값`);
+        return true;
+      },
+      name,
+    );
+    const errors = generateMod.validate({ projectName: 'order-portal', docs: [{ name: '기능구성도', featureIds: true }], frontends: [{ stack: 'react', name: 'web' }], marketplaceUrl: url });
+    assert.ok(errors.some((e) => /마켓플레이스 주소/.test(e)), `${name}: ${errors.join(' / ')}`);
+    assert.ok(!errors.join(' ').includes(secret), `${name}: 검증 오류에 비밀값`);
+    assert.equal(marketplaceUrlFrom(tempRepo(url)), '', name);
+  }
+});
+
+test('주소 정화: 경로 뒤 쿼리의 @ 와 인코딩된 %40 은 그대로 정화한다(오류 아님)', () => {
+  assert.equal(stripUrlCredentials('https://git.example.com/std/a.git?ref=a@b'), 'https://git.example.com/std/a.git');
+  assert.equal(stripUrlCredentials('https://u%40x:tok@git.example.com/std/a.git'), 'https://git.example.com/std/a.git');
+  assert.equal(stripUrlCredentials('https://git.example.com/std/a%40b.git'), 'https://git.example.com/std/a%40b.git');
+  assert.equal(stripUrlCredentials('https://tok@git.example.com/std/a.git'), 'https://git.example.com/std/a.git');
+});
