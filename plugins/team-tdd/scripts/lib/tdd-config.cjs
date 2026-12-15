@@ -162,7 +162,7 @@ function parseTestSummary(output) {
     return found;
   };
   // JVM(surefire·gradle): 컨텍스트 로드·환경 오류가 출력에 있으면 테스트가 단정까지 가지 못한 것으로 본다(loadError).
-  const jvmLoad = /^.*(?:Failed to load ApplicationContext|Connection refused|ClassNotFoundException|COMPILATION ERROR|compileJava FAILED|compileTestJava FAILED).*$/m.exec(text);
+  const jvmLoad = /^.*(?:Failed to load ApplicationContext|Connection refused|Connection to \S+ refused|CannotGetJdbcConnectionException|ClassNotFoundException|COMPILATION ERROR|compileJava FAILED|compileTestJava FAILED).*$/m.exec(text);
   const withLoad = (r) => (jvmLoad ? { ...r, loadError: jvmLoad[0].trim() } : r);
   // 러너별 요약 [찾는 식, 결과 만들기]. 출력에 다른 러너의 요약 문구가 섞일 수 있어(단정 메시지·로그)
   // 각 러너의 마지막 요약 중 출력에서 가장 뒤에 나온 것을 쓴다(러너는 요약을 끝에 찍는다).
