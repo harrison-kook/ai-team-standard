@@ -466,3 +466,55 @@ test('생성: 프로필마다 로컬 실행 명령(run)을 넣고 CLAUDE.md 표�
   assert.match(md, /\| backend \| `backend` \|.*\| `\.\/gradlew bootRun` \|/);
   assert.match(md, /\| web \| .*\| `npm run dev` \|/);
 });
+
+// ---------- v0.7.0 P1-3. 프런트 개발 서버의 /api 프록시 ----------
+
+const { apiProxyTarget } = require('../plugins/team-tdd/scripts/new-project/skeletons.cjs');
+const BACKEND_PORTS = { 'spring-gradle': 8080, 'egov-maven': 8080, aspnet: 5000, fastapi: 8000 };
+
+test('카탈로그: 백엔드마다 로컬 실행 기본 포트(port)', () => {
+  for (const [id, port] of Object.entries(BACKEND_PORTS)) {
+    assert.equal(catalog.backends.find((b) => b.id === id).port, port, id);
+  }
+});
+
+test('apiProxyTarget: 백엔드 포트로 http://localhost:<포트>, 백엔드가 없으면 빈 값', () => {
+  assert.equal(apiProxyTarget({ backend: { stack: 'fastapi', port: 8000 } }), 'http://localhost:8000');
+  assert.equal(apiProxyTarget({ backend: { stack: 'none' } }), '');
+  assert.equal(apiProxyTarget({}), '');
+});
+
+test('React·Vue: vite.config.js 의 개발 서버가 /api 를 고른 백엔드 포트로 넘긴다', () => {
+  for (const [stack, port] of Object.entries(BACKEND_PORTS)) {
+    const r = generate({ ...base, backend: { stack }, frontends: [{ stack: 'react', name: 'admin' }, { stack: 'vue', name: 'user' }] });
+    for (const app of ['admin', 'user']) {
+      const cfg = file(r, `frontend/${app}/vite.config.js`);
+      assert.match(cfg, /server:\s*\{\s*proxy:\s*\{\s*'\/api':\s*'http:\/\/localhost:(\d+)'/, `${stack}/${app}`);
+      assert.equal(cfg.match(/localhost:(\d+)/)[1], String(port), `${stack}/${app}`);
+      assert.match(cfg, /test:\s*\{\s*environment:\s*'jsdom'/, '테스트 설정은 그대로');
+    }
+  }
+});
+
+test('React·Vue: 백엔드가 없으면 프록시를 넣지 않는다', () => {
+  const r = generate({ ...base, frontends: [{ stack: 'react', name: 'web' }] });
+  assert.doesNotMatch(file(r, 'frontend/web/vite.config.js'), /proxy/);
+});
+
+test('Angular: proxy.conf.json 과 serve 의 proxyConfig 로 /api 를 백엔드 포트로 넘긴다', () => {
+  const r = generate({ ...base, backend: { stack: 'aspnet' }, frontends: [{ stack: 'angular', name: 'console' }] });
+  const proxy = JSON.parse(file(r, 'frontend/console/proxy.conf.json'));
+  assert.equal(proxy['/api'].target, 'http://localhost:5000');
+  const ng = JSON.parse(file(r, 'frontend/console/angular.json'));
+  assert.equal(Object.values(ng.projects)[0].architect.serve.options.proxyConfig, 'proxy.conf.json');
+  const none = generate({ ...base, frontends: [{ stack: 'angular', name: 'console' }] });
+  assert.ok(!has(none, 'frontend/console/proxy.conf.json'));
+});
+
+test('생성 안내: 프런트 /api 프록시가 가리키는 백엔드 포트와 바꿀 곳을 알린다', () => {
+  const r = generate({ ...base, backend: { stack: 'spring-gradle' }, frontends: [{ stack: 'react', name: 'web' }] });
+  assert.ok(r.notes.some((n) => /\/api/.test(n) && /8080/.test(n) && /vite\.config\.js/.test(n)), r.notes.join('\n'));
+  const md = file(r, 'CLAUDE.md');
+  assert.match(md, /\/api/);
+  assert.match(md, /localhost:8080/);
+});
