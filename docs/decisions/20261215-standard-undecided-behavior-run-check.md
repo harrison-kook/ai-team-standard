@@ -23,6 +23,7 @@ resolves: []
 
 - 프리셋 `run`: `java-gradle`·`kotlin-gradle` `./gradlew bootRun`, `java-maven` `./mvnw spring-boot:run`, `js-vitest` `npm run dev`, `js-jest`·`angular`·`angular-vitest` `npm start`, `flutter` `flutter run`. `dotnet`·`python-pytest`는 실행할 프로젝트·진입점이 프로젝트마다 달라 비워 두고 init-project 가 묻는다. init-project 는 프리셋 값도 제안으로만 쓰고 사용자에게 확인한다.
 - 생성기 `run`: Spring Boot(Gradle) `./gradlew bootRun`, eGovFrame(Maven, wrapper 없음) `mvn spring-boot:run`, ASP.NET Core `dotnet run --project src/<이름>.Api`, FastAPI `python -m uvicorn app.main:app --reload`, React·Vue `npm run dev`, Angular `npm start`, Flutter `flutter run`.
+- Maven 은 프리셋(`./mvnw`)과 생성 골격(`mvn`)을 다르게 둔다(QA 리뷰 반영). 프리셋은 wrapper 가 흔한 기존 저장소용이라 다른 명령(`testCommand` 등)과 같이 `./mvnw`, eGovFrame 골격은 wrapper 를 만들지 않아 모든 명령이 `mvn`이다. Git Bash 로 도는 Windows 에서도 `./mvnw`는 돈다. 규칙은 한 프로필 안에서 `run`과 `testCommand`의 실행 파일을 섞지 않는 것이고(테스트로 고정), 프리셋 `notes`에 mvnw 가 없으면 모든 명령을 `mvn`으로 바꾸라고 적었다.
 - 스크린샷은 `local/` 아래에 두고 MR 에 첨부한다(저장소에 커밋하지 않는다).
 - 미결 초안은 implementer 가 구현 커밋에 함께 넣어도 된다(테스트·구현 파일이 아니라 hook 이 막지 않는다).
 - 생성 골격의 Vite 설정에 `/api` 프록시를 넣는 것은 이번에 하지 않았다. 백엔드 포트·경로를 정해야 하는 일이라 따로 정한다.
