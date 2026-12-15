@@ -330,7 +330,7 @@ test('defaultBranchPush: 기본 브랜치가 로컬에 있으면 --all·--branch
   assert.equal(defaultBranchPush('git push --tags origin', ctx), null, '--tags 는 브랜치를 보내지 않는다');
   const noLocal = { current: 'feature/x', defaults: ['main'], local: ['feature/x'] };
   assert.equal(defaultBranchPush('git push --all origin', noLocal), null, '기본 브랜치가 로컬에 없으면 막지 않는다');
-  assert.equal(defaultBranchPush('git push --mirror origin', noLocal), null);
+  assert.equal(defaultBranchPush('git push --branches origin', noLocal), null);
 });
 
 test('defaultBranchHelp: --all·--mirror 차단 안내는 브랜치를 지정한 push 를 알려 준다', () => {
@@ -369,4 +369,32 @@ test('guard-push: 따옴표로 감싼 기본 브랜치 대상도 막는다', () 
     assert.equal(r.code, 2, `${c} ${r.err}`);
     assert.match(r.err, /기본 브랜치/);
   }
+});
+
+// ---------- QA 재리뷰: --mirror 는 로컬 기본 브랜치 유무와 관계없이 막는다 ----------
+
+test('defaultBranchPush: --mirror 는 로컬에 기본 브랜치가 없어도 찾는다(원격에만 있는 기본 브랜치를 지운다)', () => {
+  const noLocal = { current: 'feature/x', defaults: ['main'], local: ['feature/x'] };
+  for (const c of ['git push --mirror origin', 'git push origin --mirror', '& git push --mirror origin', 'git push --mirror']) {
+    const r = defaultBranchPush(c, noLocal);
+    assert.ok(r, `막아야 한다: ${c}`);
+    assert.equal(r.branch, 'main', c);
+    assert.equal(r.setOpt, '--mirror', c);
+  }
+  const msg = defaultBranchHelp(defaultBranchPush('git push --mirror origin', noLocal));
+  assert.match(msg, /--mirror/);
+  assert.match(msg, /지울/, '원격 브랜치를 지울 수 있다고 알린다');
+  assert.match(msg, /git push -u origin <브랜치>/);
+});
+
+test('guard-push: 로컬에 기본 브랜치가 없는 저장소에서도 git push --mirror origin 을 막는다', () => {
+  const work = cloneWithBranch('feature/x', { track: false });
+  git(work, 'branch', '-q', '-D', 'main');
+  for (const tool of ['Bash', 'PowerShell']) {
+    const c = 'git push --mirror origin';
+    const r = guardPush(work, tool === 'PowerShell' ? `& ${c}` : c, process.env, tool);
+    assert.equal(r.code, 2, `${tool}: ${c} ${r.err}`);
+    assert.match(r.err, /--mirror/);
+  }
+  assert.equal(guardPush(work, 'git push --branches origin').code, 0, '--branches 는 지금 규칙(로컬에 기본 브랜치가 없으면 통과)');
 });
