@@ -7,7 +7,7 @@
  * 지운 뒤에도 사용자정보(:…@)가 남으면 UrlCredentialError 를 던진다.
  */
 function stripUrlCredentials(url) {
-  if (queryInPassword(url)) throw new UrlCredentialError();
+  if (credentialsPastAuthority(url)) throw new UrlCredentialError();
   const clean = stripOnce(url);
   if (leftoverCredentials(clean)) throw new UrlCredentialError();
   return clean;
@@ -28,12 +28,15 @@ function stripOnce(url) {
 }
 
 /**
- * 원본 주소에서 비밀번호에 인코딩 안 한 ? · # 가 있어 사용자정보(user:…@)가 쿼리·조각 쪽으로 밀려난 경우
- * (https://u:p?x@호스트/…). 정화하면 https://u:p 처럼 비밀번호가 호스트·포트로 남는다(숫자 비밀번호면 포트와 구분이 안 된다).
+ * 원본 주소에서 사용자정보에 인코딩 안 한 ? · # · / 가 있어 사용자정보가 쿼리·조각·경로 쪽으로 밀려난 경우.
+ * - user:비밀번호 형식: https://u:p?x@호스트/… (정화하면 https://u:p 가 남는다. 숫자 비밀번호면 포트와 구분이 안 된다)
+ * - ':' 없는 토큰 형식: https://tok?x@호스트/…, https://tok#x@호스트/…, https://tok/x@호스트/… (정화하면 https://tok 이 호스트로 남는다)
+ * 판정: 스킴 뒤 첫 ? · # 바로 뒤(다음 / 전) 또는 첫 / 바로 뒤 경로 조각(다음 / ? # 전)에 @ 가 있다.
+ * 한계: 첫 경로 조각에 @ 가 든 정상 주소(https://호스트/a@b/…)·경로 없이 쿼리에 @ 가 든 주소(https://호스트?x=a@b)도 오류로 본다.
  */
-function queryInPassword(url) {
+function credentialsPastAuthority(url) {
   const m = /^[a-z][a-z0-9+.-]*:\/\/(.*)$/is.exec(String(url || ''));
-  return !!m && /^[^@/?#]*:[^@/?#]*[?#][^@/]*@/.test(m[1]);
+  return !!m && /^[^@/?#]*(?:[?#][^@/]*|\/[^@/?#]*)@/.test(m[1]);
 }
 
 /**
