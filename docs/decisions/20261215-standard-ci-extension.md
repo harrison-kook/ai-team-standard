@@ -16,6 +16,7 @@ resolves: []
 2. 생성본 위쪽에 `include: local .gitlab-ci.local.yml`(`rules: exists`, 파일이 없으면 무시). 새 작업이나 생성 작업에 **없는** 키를 더할 때 쓴다. GitLab 은 include 한 파일보다 `.gitlab-ci.yml`의 값을 우선하므로 생성 작업의 키는 덮어쓸 수 없다(가이드에 적었다, PM 지시). 숨은 템플릿 `extends` 방식은 같은 우선 규칙 때문에 덮어쓰기가 헷갈려 넣지 않았다.
 3. 격리 검사 작업 `before_script`: node 설치 뒤 Node 18 미만이면 `isolationImage`를 안내하며 멈춘다. node 이미지 프로필은 고른 `node:<버전>` 태그 그대로다(세부 태그 고정은 하지 않는다, PM 확인).
 4. 비밀값(PM 지시): `tdd.config.json`은 커밋되므로 이름이 `PASSWORD`·`PASSWD`·`TOKEN`·`SECRET`·`API_KEY`·`PRIVATE_KEY`·`CREDENTIAL`을 포함(대소문자 무시)하는 변수에 값이 직접 적혀 있으면 생성기(표준 오류)와 격리 검사가 WARN 을 낸다(최상위 `ci.variables`와 `profiles[].ci.variables`). `$VAR`·`${VAR}` 참조는 통과, 경고에 값은 넣지 않는다. 가이드에 "비밀값은 GitLab CI 변수로".
+5. (이월, 2026-12-16) 격리 검사 종료 2 허용 `profiles[].ci.isolationAllowEnvError`(참거짓, 기본 `false`). `true`면 생성 CI 의 그 프로필 `test-isolation-<프로필>` 작업에만 `allow_failure: { exit_codes: [2] }`를 넣는다(환경 오류 ERROR 는 경고로 넘어가고 FAIL, 종료 1 은 그대로 막는다). 빌드 작업·다른 프로필에는 넣지 않는다. 참거짓이 아니면 생성기와 `loadConfig`(격리 검사·hook)가 오류. 가이드 권장 순서: 1) CI 용 격리 검사 명령(`isolation`)·건너뛰기로 외부 의존 테스트를 빼고 건너뜀 WARN 대로 로컬 Red 첨부, 2) 종료 2 허용은 최후 수단이고 이때 MR 설명에 로컬 Red 결과 첨부. init-project 는 먼저 제안하지 않고 1) 로도 안 될 때만 묻는다. MR 템플릿의 로컬 Red 첨부 항목과 review-mr 점검에 이 경우를 더했다.
 
 내가 정한 값(다르게 정하면 바꾼다):
 
@@ -29,6 +30,7 @@ resolves: []
 
 ## 영향
 
+- `isolationAllowEnvError`는 기본 `false`라 기존 프로젝트는 그대로다. 쓰려면 `tdd.config.json`에 넣고 `.gitlab-ci.yml`을 다시 만든다.
 - 플러그인 업데이트(0.8.0) 뒤 init-project 로 `.gitlab-ci.yml`을 다시 만들어야 include·Node 확인·`profiles[].ci`가 들어간다. 손으로 고친 생성본은 그 내용을 `profiles[].ci`·`.gitlab-ci.local.yml`로 옮긴 뒤 재생성한다.
 
 ## 관련
