@@ -3,10 +3,13 @@
 //   - 프로필마다 빌드·테스트 작업(MR 에서는 그 프로필 경로가 바뀐 경우만, 기본 브랜치는 항상)
 //   - 프로필마다 격리 검사 작업(MR 에서만, 그 언어 이미지에서 --profile 로 Red 확인)
 //   - 최상위 variables: GIT_LFS_SKIP_SMUDGE "1" + tdd.config.json 의 ci.variables
+//   - 확장 지점: profiles[].ci(services·variables·scriptBefore·scriptAfter·isolationImage)는 그 프로필 작업에 넣고,
+//     .gitlab-ci.local.yml 이 있으면 include 한다(새 작업·생성 작업에 없는 키를 손으로 더할 때. 생성 작업에 있는 키는 덮어쓸 수 없다).
 // 사용법: node gen-gitlab-ci.cjs [--config tdd.config.json] > .gitlab-ci.yml
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { secretVariableWarnings } = require('./lib/tdd-config.cjs');
 
 const PRESETS = path.join(__dirname, '..', 'profiles');
 const q = (s) => JSON.stringify(String(s));
@@ -45,7 +48,7 @@ function variablesBlock(profile, ci, extra = {}) {
   for (const k of Object.keys(vars)) {
     vars[k] = String(vars[k]).replace('$CI_PROJECT_DIR/', `$CI_PROJECT_DIR/${inDir(profile.dir, '')}`.replace(/\/\/$/, '/'));
   }
-  Object.assign(vars, extra);
+  Object.assign(vars, profileCi(profile).variables || {}, extra);
   const keys = Object.keys(vars);
   if (!keys.length) return [];
   return ['  variables:', ...keys.map((k) => `    ${k}: ${q(vars[k])}`)];
@@ -62,6 +65,38 @@ function cacheBlock(profile, ci, policy) {
   return out;
 }
 
+const PROFILE_CI_KEYS = ['services', 'variables', 'scriptBefore', 'scriptAfter', 'isolationImage'];
+const VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** tdd.config.json 프로필의 ci(확장 지점) 검사. 없으면 빈 객체. */
+function profileCi(profile) {
+  const ci = profile.ci;
+  if (ci === undefined) return {};
+  const where = `tdd.config.json 의 ${profile.name} 의 ci`;
+  if (!ci || typeof ci !== 'object' || Array.isArray(ci)) throw new Error(`${where} 는 객체여야 합니다(예: { "services": ["postgres:16"] })`);
+  for (const k of Object.keys(ci)) if (!PROFILE_CI_KEYS.includes(k)) throw new Error(`${where} 에 모르는 항목 "${k}" 가 있습니다(쓸 수 있는 것: ${PROFILE_CI_KEYS.join(', ')})`);
+  const nonEmpty = (s) => typeof s === 'string' && s.trim() !== '';
+  if (ci.services !== undefined && (!Array.isArray(ci.services) || !ci.services.every((s) => nonEmpty(s) || (s && typeof s === 'object' && !Array.isArray(s) && nonEmpty(s.name)))))
+    throw new Error(`${where}.services 는 이미지 이름(문자열) 또는 { "name": ... } 객체의 배열이어야 합니다`);
+  for (const k of ['scriptBefore', 'scriptAfter'])
+    if (ci[k] !== undefined && (!Array.isArray(ci[k]) || !ci[k].every(nonEmpty))) throw new Error(`${where}.${k} 는 빈 값이 아닌 명령 문자열의 배열이어야 합니다`);
+  if (ci.isolationImage !== undefined && !nonEmpty(ci.isolationImage)) throw new Error(`${where}.isolationImage 는 빈 값이 아닌 이미지 이름이어야 합니다`);
+  if (ci.variables !== undefined) {
+    if (!ci.variables || typeof ci.variables !== 'object' || Array.isArray(ci.variables)) throw new Error(`${where}.variables 는 객체여야 합니다`);
+    for (const [k, v] of Object.entries(ci.variables)) {
+      if (!VAR_NAME.test(k)) throw new Error(`${where}.variables 의 키 "${k}" 는 변수명 형식이어야 합니다`);
+      if (!['string', 'number', 'boolean'].includes(typeof v)) throw new Error(`${where}.variables 의 값(${k})은 문자열·숫자·참거짓이어야 합니다`);
+    }
+  }
+  return ci;
+}
+
+function servicesBlock(profile) {
+  const s = profileCi(profile).services;
+  return s && s.length ? ['  services:', ...s.map((x) => `    - ${typeof x === 'string' ? q(x) : JSON.stringify(x)}`)] : [];
+}
+const scriptLines = (profile, key) => (profileCi(profile)[key] || []).map((s) => `    - ${s}`);
+
 const cdLine = (profile) => (isRoot(profile.dir) ? [] : [`    - cd ${q(profile.dir)}`]);
 
 function buildJob(profile) {
@@ -72,6 +107,7 @@ function buildJob(profile) {
     `${profile.name}:`,
     '  stage: test',
     `  image: ${profile.ciImage || ci.image}`, // 언어 버전을 고르면 프로필에 ciImage 가 있다
+    ...servicesBlock(profile),
     ...variablesBlock(profile, ci),
     ...cacheBlock(profile, ci),
     '  rules:',
@@ -81,7 +117,9 @@ function buildJob(profile) {
     '  script:',
     ...cdLine(profile),
     ...(ci.setup || []).map((s) => `    - ${s}`),
+    ...scriptLines(profile, 'scriptBefore'),
     `    - ${command}`,
+    ...scriptLines(profile, 'scriptAfter'),
   ];
   if (ci.junitReports) {
     // 결과 파일 이름에 한글 등 비 ASCII 가 있으면 Runner 업로드가 실패할 수 있어 영문 이름으로 복사한다
@@ -105,6 +143,9 @@ function buildJob(profile) {
   return out.join('\n');
 }
 
+const NODE_CHECK =
+  'node -e "process.exit(Number(process.versions.node.split(\'.\')[0]) >= 18 ? 0 : 1)" || { echo "ERROR - 격리 검사는 Node 18 이상이 필요합니다(지금 $(node --version)). tdd.config.json 의 profiles[].ci.isolationImage 로 Node 18+ 가 든 이미지를 주세요"; exit 1; }';
+
 function isolationJob(profile) {
   const p = preset(profile.preset);
   const ci = p.ci || {};
@@ -112,7 +153,8 @@ function isolationJob(profile) {
   return [
     `test-isolation-${profile.name}:`,
     '  stage: isolation',
-    `  image: ${profile.ciImage || ci.image}`,
+    `  image: ${profileCi(profile).isolationImage || profile.ciImage || ci.image}`,
+    ...servicesBlock(profile),
     '  needs: []',
     ...variablesBlock(profile, ci, { GIT_DEPTH: '0' }),
     ...cacheBlock(profile, ci, 'pull'),
@@ -121,11 +163,15 @@ function isolationJob(profile) {
     '  before_script:',
     '    - command -v git > /dev/null || (apt-get update -qq && apt-get install -y -qq git > /dev/null)',
     '    - command -v node > /dev/null || (apt-get update -qq && apt-get install -y -qq nodejs > /dev/null)',
+    // apt 로 깐 nodejs 버전은 이미지마다 다르다. 격리 검사 스크립트는 Node 18+ 가 필요하다.
+    `    - ${q(NODE_CHECK)}`,
     '    - git config --global --add safe.directory "$CI_PROJECT_DIR"',
     '    - git fetch -q origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"',
     ...setup,
+    ...scriptLines(profile, 'scriptBefore'),
     '  script:',
     `    - node tools/tdd/check-test-isolation.cjs "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --profile ${profile.name}`,
+    ...scriptLines(profile, 'scriptAfter'),
   ].join('\n');
 }
 
@@ -153,10 +199,20 @@ function topVariables(config) {
 
 function generate(config) {
   const profiles = config.profiles.map((p) => ({ dir: '.', ...p }));
-  profiles.forEach((p) => preset(p.preset)); // 프리셋 확인(없으면 오류)
+  profiles.forEach((p) => {
+    preset(p.preset); // 프리셋 확인(없으면 오류)
+    profileCi(p); // 확장 지점 형식 확인
+  });
   return [
     '# GitLab CI - team-tdd 표준으로 생성했다(gen-gitlab-ci). 프로필·명령은 tdd.config.json 에 있다.',
     '# MR 파이프라인: 바뀐 프로필의 빌드·테스트 + 프로필별 테스트 격리 검사. 기본 브랜치: 모든 빌드·테스트.',
+    '',
+    '# 손으로 더할 것(새 작업, 생성 작업에 없는 키)은 .gitlab-ci.local.yml 에 둔다. 생성 작업에 있는 키는 그 파일로 덮어쓸 수 없다.',
+    '# 작업별 services·variables·스크립트 앞뒤는 tdd.config.json 의 profiles[].ci 로 준다(재생성해도 남는다).',
+    'include:',
+    '  - local: ".gitlab-ci.local.yml"',
+    '    rules:',
+    '      - exists: [".gitlab-ci.local.yml"]',
     '',
     'workflow:',
     '  rules:',
@@ -177,12 +233,16 @@ function generate(config) {
 
 module.exports = { generate };
 
+
 if (require.main === module) {
   const args = process.argv.slice(2);
   const i = args.indexOf('--config');
   const file = i >= 0 ? args[i + 1] : path.join(process.cwd(), 'tdd.config.json');
   try {
-    process.stdout.write(generate(JSON.parse(fs.readFileSync(file, 'utf8'))));
+    const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const yaml = generate(config);
+    for (const w of secretVariableWarnings(config)) console.error('WARN: ' + w);
+    process.stdout.write(yaml);
   } catch (e) {
     console.error('ERROR: ' + e.message);
     process.exit(1);

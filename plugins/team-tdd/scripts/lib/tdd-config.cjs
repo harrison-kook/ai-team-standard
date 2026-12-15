@@ -267,4 +267,29 @@ function skippedNames(text) {
   return names;
 }
 
-module.exports = { isolationCommands, parseTestSummary, CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };
+/** 비밀값으로 보이는 변수 이름(대소문자 무시) */
+const SECRET_NAME_RE = /PASSWORD|PASSWD|TOKEN|SECRET|API_?KEY|PRIVATE_?KEY|CREDENTIAL/i;
+/** GitLab CI 변수 참조만 있는 값($VAR, ${VAR})은 비밀값을 직접 적은 것이 아니다 */
+const VAR_REF_RE = /^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$/;
+
+/**
+ * tdd.config.json 의 CI 변수(최상위 ci.variables, profiles[].ci.variables) 중 비밀값으로 보이는 이름에 값이 직접 적힌 것을 찾는다.
+ * tdd.config.json 은 커밋되므로 비밀값은 GitLab CI 변수(설정 > CI/CD > 변수)로 두고 $VAR 로 참조해야 한다. 경고에 값은 넣지 않는다.
+ */
+function secretVariableWarnings(config) {
+  const out = [];
+  const scan = (vars, where) => {
+    if (!vars || typeof vars !== 'object' || Array.isArray(vars)) return;
+    for (const [k, v] of Object.entries(vars)) {
+      if (!SECRET_NAME_RE.test(k)) continue;
+      const s = String(v === null || v === undefined ? '' : v).trim();
+      if (!s || VAR_REF_RE.test(s)) continue;
+      out.push(`${where}.${k} 에 값이 직접 적혀 있습니다(비밀값으로 보임). tdd.config.json 은 커밋되므로 비밀값은 GitLab CI 변수로 두고 $${k} 처럼 참조하세요`);
+    }
+  };
+  scan(config && config.ci && config.ci.variables, 'ci.variables');
+  for (const p of (config && config.profiles) || []) scan(p && p.ci && p.ci.variables, `profiles[${p.name}].ci.variables`);
+  return out;
+}
+
+module.exports = { secretVariableWarnings, isolationCommands, parseTestSummary, CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };

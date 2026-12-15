@@ -17,7 +17,7 @@
 'use strict';
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
-const { loadConfig, classify, redTargets, isolationCommands, expandTemplate, parseTestSummary, CONFIG_FILE } = require('./lib/tdd-config.cjs');
+const { loadConfig, classify, redTargets, isolationCommands, secretVariableWarnings, expandTemplate, parseTestSummary, CONFIG_FILE } = require('./lib/tdd-config.cjs');
 
 const TEST_RE = /^test(\([^)]*\))?:/;
 const STUB_RE = /^chore(\([^)]*\))?:/;
@@ -104,6 +104,7 @@ function main() {
     console.error(`ERROR: ${CONFIG_FILE} 이 없습니다. Claude Code 에서 /team-tdd:init-project 로 만드세요.`);
     return 2;
   }
+  for (const w of secretVariableWarnings(config)) console.log('WARN: ' + w);
   if (onlyProfile && !config.profiles.some((p) => p.name === onlyProfile)) {
     console.error(`ERROR: ${CONFIG_FILE} 에 "${onlyProfile}" 프로필이 없습니다 (있는 것: ${config.profiles.map((p) => p.name).join(', ')})`);
     return 2;
