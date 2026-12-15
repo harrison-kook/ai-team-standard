@@ -2,6 +2,8 @@
 // 세션 시작 안내(session-context), push 확인 hook(guard-push), 새 프로젝트 첫 커밋(new-project/write)이 함께 쓴다.
 // 외부 패키지 없이 Node 18+ 에서 돈다.
 'use strict';
+const fs = require('fs');
+const path = require('path');
 const { execFileSync } = require('child_process');
 
 // git 다음에 값을 하나 더 받는 전역 옵션
@@ -11,14 +13,17 @@ const PUSH_OPTS_WITH_VALUE = ['-o', '--push-option', '--repo', '--receive-pack',
 // 브랜치 대상이 아니라 정해진 묶음을 보내는 옵션(대상 없는 push 로 보지 않는다)
 const PUSH_SET_OPTS = ['--all', '--branches', '--mirror', '--tags'];
 
+// push 다음에 오는 삭제 옵션(뒤의 이름이 지울 원격 브랜치다)
+const PUSH_DELETE_OPTS = ['-d', '--delete'];
+
 /**
- * 셸 명령에서 대상 브랜치(refspec)를 주지 않은 `git push`를 찾는다.
- * 그런 push 는 upstream·push.default 설정에 따라 엉뚱한 브랜치(예: main)로 갈 수 있다.
- * Bash·PowerShell 문법을 함께 본다(PowerShell 호출 연산자 `& git push`, `;`로 이은 명령).
+ * 셸 명령에서 `git push` 조각을 찾아 나눈다. Bash·PowerShell 문법을 함께 본다
+ * (PowerShell 호출 연산자 `& git push`, `;`로 이은 명령, 앞의 `VAR=값`, git 전역 옵션).
  * 따옴표 안까지 정확히 해석하지는 않는다(흔한 형태만 본다).
- * @returns 찾은 명령 조각(문자열), 없으면 ''
+ * @returns [{ segment, positionals, setOpt, del }] positionals 는 원격 이름과 refspec 들
  */
-function barePush(command) {
+function pushCommands(command) {
+  const found = [];
   for (const segment of String(command || '').split(/&&|\|\||[;|\n]/)) {
     const tokens = segment.trim().split(/\s+/).filter(Boolean);
     let i = tokens[0] === '&' ? 1 : 0; // PowerShell 호출 연산자
@@ -27,20 +32,33 @@ function barePush(command) {
     i++;
     while (i < tokens.length && tokens[i].startsWith('-')) i += GIT_OPTS_WITH_VALUE.includes(tokens[i]) ? 2 : 1;
     if (tokens[i] !== 'push') continue;
-    let positional = 0;
+    const positionals = [];
     let setOpt = false;
+    let del = false;
     for (i++; i < tokens.length; i++) {
       const t = tokens[i];
       if (t.startsWith('-')) {
         if (PUSH_SET_OPTS.includes(t)) setOpt = true;
+        if (PUSH_DELETE_OPTS.includes(t)) del = true;
         if (PUSH_OPTS_WITH_VALUE.includes(t)) i++;
         continue;
       }
-      positional++;
+      if (/^\d?>/.test(t) || t === '2>&1') break; // 리다이렉션부터는 인자가 아니다
+      positionals.push(t);
     }
-    if (!setOpt && positional <= 1) return segment.trim(); // 없음 또는 원격 이름만
+    found.push({ segment: segment.trim(), positionals, setOpt, del });
   }
-  return '';
+  return found;
+}
+
+/**
+ * 셸 명령에서 대상 브랜치(refspec)를 주지 않은 `git push`를 찾는다.
+ * 그런 push 는 upstream·push.default 설정에 따라 엉뚱한 브랜치(예: main)로 갈 수 있다.
+ * @returns 찾은 명령 조각(문자열), 없으면 ''
+ */
+function barePush(command) {
+  const p = pushCommands(command).find((x) => !x.setOpt && x.positionals.length <= 1); // 없음 또는 원격 이름만
+  return p ? p.segment : '';
 }
 
 /**
@@ -48,7 +66,20 @@ function barePush(command) {
  * 둘 다 없으면 ['main', 'master'].
  */
 function defaultBranches(cwd) {
-  throw new Error('구현 전');
+  const root = gitOut(cwd, ['rev-parse', '--show-toplevel']) || cwd;
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(root, 'tdd.config.json'), 'utf8'));
+    if (typeof cfg.defaultBranch === 'string' && cfg.defaultBranch.trim()) return [cfg.defaultBranch.trim()];
+  } catch (e) {
+    // 없거나 못 읽으면 CLAUDE.md 로
+  }
+  try {
+    const m = /기본 브랜치\s*[:：]\s*`([^`\s]+)`/.exec(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'));
+    if (m) return [m[1]];
+  } catch (e) {
+    // 없으면 기본값
+  }
+  return ['main', 'master'];
 }
 
 /**
@@ -59,8 +90,32 @@ function defaultBranches(cwd) {
  * @param {{ current: string, defaults: string[] }} ctx 현재 브랜치 이름(분리된 HEAD 면 ''), 기본 브랜치 목록
  * @returns { segment, branch } 또는 null
  */
-function defaultBranchPush(command, ctx) {
-  throw new Error('구현 전');
+function defaultBranchPush(command, { current = '', defaults = [] } = {}) {
+  const isDefault = (name) => !!name && defaults.includes(name);
+  for (const p of pushCommands(command)) {
+    if (p.setOpt) continue;
+    const refspecs = p.positionals.slice(1);
+    if (refspecs.length === 0) {
+      if (isDefault(current)) return { segment: p.segment, branch: current };
+      continue;
+    }
+    for (const spec of refspecs) {
+      const r = spec.replace(/^\+/, '');
+      let dest = p.del ? r : r.includes(':') ? r.slice(r.indexOf(':') + 1) : r;
+      if (dest === 'HEAD' || dest === '@') dest = current;
+      dest = dest.replace(/^refs\/heads\//, '');
+      if (isDefault(dest)) return { segment: p.segment, branch: dest };
+    }
+  }
+  return null;
+}
+
+/** 기본 브랜치 대상 push 를 막을 때 보여 줄 문장 */
+function defaultBranchHelp({ branch }) {
+  return (
+    `기본 브랜치(${branch})에는 직접 push 하지 않습니다. 작업 브랜치를 만들어(\`git switch --no-track -c <브랜치> origin/${branch}\`) ` +
+    '커밋을 옮기고, `git push -u origin <브랜치>` 뒤 MR 로 합칩니다. 머지는 사람이 합니다.'
+  );
 }
 
 function gitOut(cwd, args, env) {
@@ -115,4 +170,4 @@ function upstreamHelp({ branch, upstream }) {
   );
 }
 
-module.exports = { barePush, defaultBranches, defaultBranchPush, upstreamMismatch, missingIdentity, identityHelp, upstreamHelp };
+module.exports = { barePush, pushCommands, defaultBranches, defaultBranchPush, defaultBranchHelp, upstreamMismatch, missingIdentity, identityHelp, upstreamHelp };

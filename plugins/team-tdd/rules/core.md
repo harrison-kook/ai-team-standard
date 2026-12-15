@@ -15,7 +15,7 @@
 - 기능을 만들거나 고치기 전에 관련 결정을 찾아보고, 결정과 다르게 구현하지 않는다. 명세에 없는 기능·메뉴·필드를 임의로 추가하지 않는다.
 
 ## 3. Git 과 MR
-- 기본 브랜치에 직접 push 하지 않고 브랜치에서 MR 로 합친다. 브랜치 이름 규칙은 프로젝트 CLAUDE.md 를 따른다.
+- 기본 브랜치에 직접 push 하지 않고 브랜치에서 MR 로 합친다(기본 브랜치 대상 push 와 기본 브랜치에서 대상 없는 push 는 hook 이 막는다). 브랜치 이름 규칙은 프로젝트 CLAUDE.md 를 따른다.
 - 브랜치는 `git switch --no-track -c <브랜치> origin/<기본 브랜치>`로 만들고(upstream 이 기본 브랜치가 되지 않게), push 는 대상을 준다: `git push -u origin <브랜치>`. 대상 없는 `git push`는 upstream 이 다른 이름의 브랜치면 hook 이 막는다.
 - 커밋 접두어: `feat:` `fix:` `refactor:` `chore:` `docs:` `test:` (범위를 붙여 `test(AU1):`도 된다).
 - **Claude 는 브랜치 생성과 커밋까지만 한다. `git push`(원격 브랜치 삭제 포함)는 사용자에게 먼저 확인해 허락받는다.** 사용자가 "푸시해줘"처럼 명시하면 그것이 허락이다. "MR 만들어줘"까지 요청하면 `write-mr-description` 스킬로 설명을 쓰고 `glab mr create`까지 한다. **머지는 사람이 한다.**
