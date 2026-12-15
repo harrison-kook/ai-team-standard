@@ -116,7 +116,7 @@ function main() {
   // 1. 커밋 규칙 + 순환 나누기. 순환 = 연달아 나온 test: 커밋들(사이의 chore: 스텁 포함) 뒤에 오는 구현 커밋.
   //    Red 는 순환마다 마지막 test: 커밋에서, 그 순환의 test: 커밋들이 더하거나 바꾼 테스트로 확인한다.
   let seenImpl = false;
-  let pending = null; // { commits: [{sha, subject, afterImpl}], files: Set }
+  let pending = null; // { commits: [{sha, subject, afterImpl}], files: Set, trailingStubs: [{sha, subject}] }
   const cycles = [];
   let status = 0;
   for (const sha of lines(git('rev-list', '--reverse', `${base}..HEAD`))) {
@@ -124,7 +124,8 @@ function main() {
     const files = lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', sha));
     const short = sha.slice(0, 8);
     if (TEST_RE.test(subject)) {
-      if (!pending) pending = { commits: [], files: new Set() };
+      if (!pending) pending = { commits: [], files: new Set(), trailingStubs: [] };
+      pending.trailingStubs = []; // test: 사이의 chore: 는 스텁 수정이다(뒤에 test: 가 더 있음)
       pending.commits.push({ sha, subject, afterImpl: seenImpl });
       for (const f of lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', '--diff-filter=AM', sha))) pending.files.add(f);
       if (seenImpl) {
@@ -157,6 +158,7 @@ function main() {
       status = 1;
     }
     // 스텁(chore:)은 구현 코드를 건드려도 구현으로 세지 않는다
+    if (pending && STUB_RE.test(subject) && files.some((f) => classify(f, config).kind === 'main')) pending.trailingStubs.push({ sha, subject });
     if (!STUB_RE.test(subject) && files.some((f) => classify(f, config).kind === 'main')) {
       seenImpl = true;
       if (pending) {
@@ -180,6 +182,13 @@ function main() {
 
   // 뒤에 구현 커밋이 없는 test: 커밋
   if (pending) {
+    // test: 뒤에 구현 파일을 바꾼 chore: 만 있으면 구현을 chore: 로 커밋했을 수 있다(기반 작업 브랜치). chore: 는 스텁으로 세어 Red 를 확인하지 않는다.
+    for (const c of pending.trailingStubs) {
+      console.log(
+        `WARN: test: 뒤 chore: 커밋 ${c.sha.slice(0, 8)} (${c.subject}) 가 구현 파일을 바꿨고 뒤에 구현 커밋이 없어 Red 확인을 생략했습니다 - ` +
+          'chore: 는 스텁으로 셉니다. 기반 작업의 구현이면 feat(<영역>):·fix:·refactor: 접두어로 커밋하세요(예: feat(db):). 리뷰어 확인 필요'
+      );
+    }
     if (!seenImpl) {
       // 구현 커밋이 없는 MR(테스트 정리·기존 기능 테스트 보강)은 Red 확인을 하지 않는다
       console.log('OK: 구현 커밋이 없어 Red 확인을 생략합니다');
