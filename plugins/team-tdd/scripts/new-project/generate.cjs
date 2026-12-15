@@ -273,6 +273,12 @@ function generate(input) {
   const featureDoc = o.docs.find((d) => d.featureIds).name;
   const branchRule = [
     `\`feature/${level.pattern}-<계정>-<YYMMDD>\` (예: \`feature/${level.example}-hong-261208\`). 기능ID 는 ${featureDoc} 의 ${level.idDesc}, 계정은 GitLab 계정, 날짜는 브랜치를 만든 날.`,
+    ...(level.id === '2-3'
+      ? [
+          '  기능 하나가 같은 2레벨 아래 3레벨 여러 개를 덮으면 2레벨 ID 브랜치를 쓴다(예: `feature/AN1-hong-261208`). 기능ID 의 점(.)은 브랜치에서 하이픈(-)으로 바꾼다(예: `AN1.1` → `feature/AN1-1-hong-261208`). 커밋·MR 제목에는 원래 기능ID(`AN1.1`)를 쓴다.',
+        ]
+      : []),
+    '  기능ID 가 없는 공통 작업(공통 레이아웃·스타일·공통 컴포넌트·빌드 설정 등)은 `feature/common-<짧은 영문>-<계정>-<YYMMDD>` (예: `feature/common-layout-hong-261208`).',
     '  버그 수정은 접두어만 `fix/`로 바꿔 같은 형식을 쓰고, 문서·설정은 `docs/`·`chore/` 뒤에 짧은 영문 이름을 쓴다.',
   ].join('\n');
   const extraId = o.idRule && o.idRule.trim() && o.idRule.trim() !== '없음' ? `\n  그 밖의 식별자: ${o.idRule.trim()}` : '';
