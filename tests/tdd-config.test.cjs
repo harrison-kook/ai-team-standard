@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const {
+  parseTestSummary,
   globToRegExp,
   matchAny,
   loadConfig,
@@ -145,5 +146,45 @@ test('loadConfig: run(로컬 실행 명령)은 선택, 있으면 빈 값이 아�
   for (const bad of ['', '  ', 3, ['npm', 'start']]) {
     write(bad);
     assert.throws(() => loadConfig(dir), /p.*run/, JSON.stringify(bad));
+  }
+});
+
+// ---------- parseTestSummary: 러너별 테스트 단위 실패·통과 수 ----------
+
+test('parseTestSummary: 프리셋 러너별 실패·통과 수 요약을 찾는다', () => {
+  const cases = [
+    ['vitest', ' Test Files  1 failed (1)\n      Tests  4 failed | 34 passed (38)\n   Duration  1.2s', 4, 34],
+    ['vitest 모두 통과', '      Tests  38 passed (38)\n', 0, 38],
+    ['jest', 'Tests:       4 failed, 34 passed, 38 total\nTime: 1s', 4, 34],
+    ['node --test(spec)', 'ℹ tests 38\nℹ suites 0\nℹ pass 34\nℹ fail 4\nℹ cancelled 0', 4, 34],
+    ['node --test(TAP)', '# tests 38\n# pass 34\n# fail 4\n', 4, 34],
+    ['pytest', 'FAILED tests/test_a.py::test_x\n========= 4 failed, 34 passed in 0.52s =========', 4, 34],
+    ['gradle', '> Task :test FAILED\n38 tests completed, 4 failed\n', 4, 34],
+    ['maven surefire(Failures+Errors)', '[INFO] Tests run: 10, Failures: 1, Errors: 0, Skipped: 0\n[INFO] Results:\n[ERROR] Tests run: 38, Failures: 3, Errors: 1, Skipped: 0\n', 4, 34],
+    ['dotnet test', 'Failed!  - Failed:     4, Passed:    34, Skipped:     0, Total:    38, Duration: 1 s', 4, 34],
+    ['flutter test', '00:03 +34 -4: Some tests failed.\n', 4, 34],
+    ['karma', 'Chrome Headless: Executed 38 of 38 (4 FAILED) (0.2 secs)', 4, 34],
+  ];
+  for (const [name, out, failed, passed] of cases) {
+    const r = parseTestSummary(out);
+    assert.ok(r, `${name}: 요약을 찾아야 한다`);
+    assert.equal(r.failed, failed, `${name} 실패 수`);
+    assert.equal(r.passed, passed, `${name} 통과 수`);
+  }
+});
+
+test('parseTestSummary: 실행 자체의 실패(모듈 없음·컴파일 오류·수집 오류)는 실패 테스트 0 또는 null', () => {
+  for (const out of [
+    "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'vitest' imported from /w/vite.config.js",
+    '[ERROR] COMPILATION ERROR :\n[ERROR] /w/src/A.java:[3,8] cannot find symbol',
+    'error CS0246: The type or namespace name could not be found',
+    'sh: 1: vitest: not found',
+    '',
+  ]) {
+    assert.equal(parseTestSummary(out), null, out);
+  }
+  for (const out of [' Test Files  1 failed (1)\n      Tests  no tests\n', 'ERROR collecting tests/test_a.py\nE   ModuleNotFoundError\n=========== 1 error in 0.10s ===========']) {
+    const r = parseTestSummary(out);
+    assert.ok(!r || r.failed === 0, `실패 테스트로 세지 않는다: ${out}`);
   }
 });
