@@ -2,11 +2,13 @@
 // 테스트 격리 검사: 구현 커밋이 테스트를 바꾸지 않았는지, 구현 전 테스트가 Red(실패)였는지 확인한다.
 // 언어와 무관하다. 무엇이 테스트·구현인지, Red 를 어떻게 확인하는지는 프로젝트 루트의 tdd.config.json 이 정한다.
 //
-// 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>] [--green] [--verbose]
+// 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>] [--green | --red-only] [--verbose]
 //   - 작업 변경은 먼저 커밋한다(Red 확인 때 커밋을 checkout 한다).
 //   - test→feat 순환을 여러 번 해도 순환마다 그 test: 커밋에서 새·바뀐 테스트의 Red 를 확인한다.
 //   - 구현 이후 순환의 test: 커밋이 이미 있던 테스트를 바꾸면 막지 않고 파일별 +추가/-삭제 줄 수와 함께 남긴다:
 //     줄을 지운 수정(M)·삭제(D)·바이너리는 WARN(리뷰어 확인), 줄 추가만 한 수정은 INFO.
+//   - --red-only: 사람 리뷰 게이트(test: 커밋 직후, 구현 전)용. HEAD 가 test: 커밋이어야 하고, 마지막 구현 커밋 이후
+//     test: 커밋들(사이의 chore: 스텁 포함)이 더하거나 바꾼 테스트의 Red 만 확인한다. 커밋 규칙 검사는 그대로 한다.
 //   - --green: 마지막에 HEAD 에서 testCommand 가 통과하는지도 본다. --verbose: 명령 출력을 모두 보여 준다(기본은 요약).
 //   - Red 는 러너의 테스트 단위 실패 요약(실패 1개 이상)으로 판정한다. 요약이 없거나 실패 0개면 실행 실패로 보고 종료 코드 2.
 //   - 새 테스트가 모두 건너뛰어졌으면(외부 의존이 없어 조건·프로필로 건너뜀) FAIL 이 아니라 WARN(건너뛴 테스트 이름, 못 찾으면 파일).
@@ -67,8 +69,9 @@ function listShort(names, max = 10) {
 }
 
 function usage() {
-  console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>] [--green] [--verbose]  (예: origin/<기본 브랜치>, CLAUDE.md 참고)');
+  console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>] [--green | --red-only] [--verbose]  (예: origin/<기본 브랜치>, CLAUDE.md 참고)');
   console.error('  --green    마지막에 HEAD 에서 프로필의 testCommand 가 통과하는지도 본다');
+  console.error('  --red-only HEAD 가 test: 커밋일 때(구현 전, 사람 리뷰 게이트) 마지막 구현 이후 새 테스트의 Red 만 확인한다');
   console.error('  --verbose  명령 출력을 모두 보여 준다(기본은 요약, 실패 때만 끝부분)');
   return 2;
 }
@@ -82,6 +85,8 @@ function main() {
   };
   verbose = take('--verbose');
   const green = take('--green');
+  const redOnly = take('--red-only');
+  if (redOnly && green) return usage();
   const pi = args.indexOf('--profile');
   const onlyProfile = pi >= 0 ? args[pi + 1] : undefined;
   if (pi >= 0) args.splice(pi, 2);
@@ -161,6 +166,17 @@ function main() {
     }
   }
   if (status !== 0) return status;
+
+  // --red-only: 구현 전(사람 리뷰 게이트)에 HEAD 의 test: 커밋까지의 순환만 Red 확인한다.
+  if (redOnly) {
+    if (!pending || !TEST_RE.test(git('log', '-1', '--format=%s', 'HEAD'))) {
+      console.error('ERROR: --red-only: HEAD 가 test: 커밋이 아닙니다. 테스트 커밋 직후(구현 전)에 쓰세요. 구현 뒤에는 옵션 없이(또는 --green) 돌립니다.');
+      return 2;
+    }
+    cycles.length = 0;
+    cycles.push({ redCommit: pending.commits[pending.commits.length - 1].sha, files: [...pending.files] });
+    pending = null;
+  }
 
   // 뒤에 구현 커밋이 없는 test: 커밋
   if (pending) {
@@ -285,7 +301,7 @@ function main() {
       git('checkout', '-q', original);
     }
   }
-  console.log('OK: 테스트 격리 검사 통과');
+  console.log(redOnly ? 'OK: 테스트 격리 검사 통과 (--red-only: 구현 전 Red 만 확인)' : 'OK: 테스트 격리 검사 통과');
   return 0;
 }
 
