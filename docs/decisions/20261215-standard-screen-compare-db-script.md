@@ -16,6 +16,9 @@ resolves: []
 12b. `db-script`: 명세·결정 근거(없는 컬럼·타입은 묻는다), `project-docs/db/<YYYYMMDD>-<NN>-<ddl|dml>-<주제>.sql`과 `.rollback.sql`, 머리 주석(목적·근거·대상 DB·선행·실행 기록 칸), 접속 정보 금지, 데이터가 사라질 수 있는 문은 사전 확인, Claude 는 DB 에 접속하거나 실행하지 않는다 — 실행은 사람이 하고 결과를 받아 고친다. 커밋 `chore(db):`.
 9. `stripUrlCredentials`가 지운 결과의 스킴 뒤에 `:…@`가 남으면 `UrlCredentialError`(메시지에 비밀값 없음)를 던진다: 인코딩 안 한 `/`·`#`가 든 비밀번호, scp `user:토큰@호스트:경로`. 생성 화면은 검증 오류로 생성하지 않고, 표준 저장소 origin 에서 가져오는 마켓플레이스 기본값은 빈 값.
 
+12c. 서버 종료 규칙(오너 보충, 파일럿에서 자기 서버를 끄며 8080 을 쓰던 다른 앱을 PID 로 강제 종료한 사고): 띄운 프로세스의 PID 를 기록하고 그 PID 만 끈다. 포트로 찾아 끄지 않는다(`netstat`·`lsof`·`Get-NetTCPConnection`으로 찾은 PID kill 금지). 포트가 쓰이고 있으면 다른 포트를 쓰거나 멈추고 보고한다. `compare-screens`와 `new-feature` 7단계.
+12d. `guide/tdd.md` 격리 규칙 문구를 스크립트 동작에 맞췄다: `test:`가 아닌 커밋(`chore:` 포함)이 테스트 파일을 바꾸면 FAIL.
+
 내가 정한 값(다르게 정하면 바꾼다):
 
 - 차이 목록은 `local/`(커밋 안 함)에 두고 MR 설명으로 옮긴다. 저장소에 남길 차이는 미결 파일이 된다.
