@@ -147,7 +147,9 @@ function redTargets(files, config) {
  */
 function parseTestSummary(output) {
   // eslint-disable-next-line no-control-regex
-  const text = String(output || '').replace(/\x1b\[[0-9;]*m/g, '');
+  const full = String(output || '').replace(/\x1b\[[0-9;]*m/g, '');
+  // node --test(spec)는 요약 뒤에 실패 테스트를 다시 찍는다("✖ failing tests:"). 그 재출력은 요약 판정에서 뺀다.
+  const text = full.replace(/^✖ failing tests:\s*$[\s\S]*/m, '');
   const num = (re, line) => {
     const m = re.exec(line);
     return m ? Number(m[1]) : 0;
@@ -165,10 +167,11 @@ function parseTestSummary(output) {
   // 러너별 요약 [찾는 식, 결과 만들기]. 출력에 다른 러너의 요약 문구가 섞일 수 있어(단정 메시지·로그)
   // 각 러너의 마지막 요약 중 출력에서 가장 뒤에 나온 것을 쓴다(러너는 요약을 끝에 찍는다).
   const runners = [
+    // surefire·gradle 요약은 줄 처음(로그 수준 [INFO]·[ERROR] 뒤)에 있는 것만 본다(단정 메시지 중간의 문구 제외).
     // Maven surefire: 마지막 "Tests run" 줄이 전체 합계. 예외로 끝난 테스트(Errors)도 실패로 센다(스텁의 "구현 전" 예외).
     // Failures 0, Errors 만이면 errorsOnly(실패 단정 없이 예외로만 Red).
     [
-      /Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+)(?:,\s*Skipped:\s*(\d+))?/,
+      /^(?:\[\w+\]\s+)?Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+)(?:,\s*Skipped:\s*(\d+))?/m,
       (m) => {
         const failed = Number(m[2]) + Number(m[3]);
         const r = { runner: 'surefire', failed, passed: Number(m[1]) - failed - Number(m[4] || 0) };
@@ -177,7 +180,7 @@ function parseTestSummary(output) {
       },
     ],
     // Gradle: "38 tests completed, 4 failed(, 2 skipped)". 실패와 예외(Errors)를 나누지 않는다.
-    [/(\d+) tests? completed, (\d+) failed(?:, (\d+) skipped)?/, (m) => withLoad({ runner: 'gradle', failed: Number(m[2]), passed: Number(m[1]) - Number(m[2]) - Number(m[3] || 0) })],
+    [/^\s*(\d+) tests? completed, (\d+) failed(?:, (\d+) skipped)?/m, (m) => withLoad({ runner: 'gradle', failed: Number(m[2]), passed: Number(m[1]) - Number(m[2]) - Number(m[3] || 0) })],
     // dotnet test: "Failed:     4, Passed:    34"
     [/Failed:\s*(\d+),\s*Passed:\s*(\d+)/, (m) => ({ runner: 'dotnet', failed: Number(m[1]), passed: Number(m[2]) })],
     // Karma: "Executed 38 of 38 (4 FAILED)" / "Executed 38 of 38 SUCCESS"
@@ -194,7 +197,7 @@ function parseTestSummary(output) {
       (m) => {
         const r = { runner: 'node', failed: Number(m[1]), passed: Number((last(/^(?:ℹ|#) pass (\d+)\s*$/m) || [0, 0])[1]) };
         // 실패가 모듈 없음(테스트 파일·구현 모듈 로드 실패)뿐이면 Red 가 아니다. 모듈 없음 수가 실패 수 이상이면 그것뿐으로 본다.
-        const missing = text.match(/^.*Cannot find (?:module|package) ['"].*$/gm) || [];
+        const missing = full.match(/^.*Cannot find (?:module|package) ['"].*$/gm) || [];
         if (r.failed > 0 && missing.length >= r.failed) r.loadError = missing[0].replace(/^[#\s]+/, '').trim();
         return r;
       },
