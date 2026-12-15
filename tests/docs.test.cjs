@@ -315,3 +315,27 @@ test('write-mr-description: 스크린샷은 curl 멀티파트로 uploads API 에
   assert.match(up, /glab mr update/);
   assert.doesNotMatch(up, /glpat-[A-Za-z0-9]/, '실제 토큰 형태를 예시에 쓰지 않는다');
 });
+
+// ---------- v0.7.0 P1-12 보충. 띄운 서버는 기록한 PID 로만 끈다, tdd.md 격리 규칙 문구 ----------
+
+test('compare-screens·new-feature: 띄운 프로세스의 PID 를 기록해 그 PID 만 끄고, 포트로 찾아 끄지 않는다', () => {
+  const skill = read('skills/compare-screens/SKILL.md');
+  const step7 = section(read('skills/new-feature/SKILL.md'), '7. **점검**').split('\n8. ')[0];
+  for (const [name, s] of [['compare-screens', skill], ['new-feature 7단계', step7]]) {
+    assert.match(s, /PID/, name);
+    assert.match(s, /그 PID 만/, name);
+    assert.match(s, /포트로 찾아 (끄지|종료하지) 않는다/, name);
+    assert.match(s, /netstat/, name);
+    assert.match(s, /lsof/, name);
+    assert.match(s, /Get-NetTCPConnection/, name);
+    assert.match(s, /다른 포트/, name);
+  }
+});
+
+test('tdd.md: test: 가 아닌 커밋(chore: 포함)이 테스트 파일을 바꾸면 FAIL — 스크립트 동작과 같은 문구', () => {
+  const s = read('templates/project-docs/guide/tdd.md');
+  const iso = section(s, '## 테스트 격리 검사').split('\n## ')[0];
+  assert.match(iso, /`test:`가 아닌 커밋/);
+  assert.match(iso, /`chore:`/);
+  assert.doesNotMatch(iso, /`chore:`가 아닌 커밋의 구현 파일 변경\)이 테스트 파일을 바꾸면/);
+});
