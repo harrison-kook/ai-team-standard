@@ -260,3 +260,24 @@ test('parseTestSummary: vitest 요약은 형식까지 맞는 줄만 본다(사�
   assert.equal(r.passed, 3);
   assert.equal(parseTestSummary('stdout | a.test.ts\n  Tests  3 failed earlier in setup\n'), null, '요약 형식이 아니면 요약 없음');
 });
+
+test('parseTestSummary: 출력에 다른 러너의 요약 문구가 섞여도(단정 메시지 등) 마지막에 나온 러너 요약으로 판정한다', () => {
+  const out = [
+    '✖ 픽스처 판정 (1ms)',
+    '  AssertionError: loadError 여야 한다: java.lang.IllegalStateException: Failed to load ApplicationContext / [ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0',
+    '  Tests  4 failed | 1 passed (5)',
+    '  1 tests completed, 1 failed',
+    'ℹ tests 9',
+    'ℹ pass 7',
+    'ℹ fail 2',
+    '',
+  ].join('\n');
+  const r = parseTestSummary(out);
+  assert.equal(r.runner, 'node');
+  assert.equal(r.failed, 2);
+  assert.equal(r.passed, 7);
+  assert.ok(!r.loadError, '다른 러너 문구의 환경 오류는 보지 않는다');
+  const mvn = parseTestSummary('ℹ fail 1\n[INFO] Tests run: 5, Failures: 2, Errors: 0, Skipped: 0\n[INFO] BUILD FAILURE\n');
+  assert.equal(mvn.runner, 'surefire', '마지막 요약이 surefire 면 surefire');
+  assert.equal(mvn.failed, 2);
+});
