@@ -225,7 +225,7 @@ function main() {
           console.log(`OK: [${profile.name}] Red 확인 (${short}, 대상 ${items.length}개, 실패 ${sum.failed} / 통과 ${sum.passed})`);
           if (sum.passed > 0) {
             console.log(
-              `INFO: [${profile.name}] 구현 전에도 통과한 테스트 ${sum.passed}개 (${short}) - Red 판정은 파일 단위라 새 테스트 일부가 이미 통과해도 OK 입니다. 새 테스트가 모두 실패했는지 리뷰어 확인 필요`
+              `INFO: [${profile.name}] 대상 파일에서 구현 전에도 통과한 테스트 ${sum.passed}개(기존 테스트 포함, ${short}) - Red 판정은 파일 단위라 새 테스트 일부가 이미 통과해도 OK 입니다. 새 테스트가 모두 실패했는지 리뷰어 확인 필요`
             );
           }
         }
