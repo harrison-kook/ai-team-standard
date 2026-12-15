@@ -144,7 +144,50 @@ function redTargets(files, config) {
  * @returns { failed, passed, runner } 또는 null(요약을 찾지 못함)
  */
 function parseTestSummary(output) {
-  throw new Error('구현 전');
+  // eslint-disable-next-line no-control-regex
+  const text = String(output || '').replace(/\x1b\[[0-9;]*m/g, '');
+  const num = (re, line) => {
+    const m = re.exec(line);
+    return m ? Number(m[1]) : 0;
+  };
+  const last = (re) => {
+    let m;
+    let found = null;
+    const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    while ((m = g.exec(text))) found = m;
+    return found;
+  };
+  // Maven surefire: 마지막 "Tests run" 줄이 전체 합계. 예외로 끝난 테스트(Errors)도 실패로 센다(스텁의 "구현 전" 예외).
+  let m = last(/Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+)(?:,\s*Skipped:\s*(\d+))?/);
+  if (m) {
+    const failed = Number(m[2]) + Number(m[3]);
+    return { runner: 'surefire', failed, passed: Number(m[1]) - failed - Number(m[4] || 0) };
+  }
+  // Gradle: "38 tests completed, 4 failed(, 2 skipped)"
+  m = last(/(\d+) tests? completed, (\d+) failed(?:, (\d+) skipped)?/);
+  if (m) return { runner: 'gradle', failed: Number(m[2]), passed: Number(m[1]) - Number(m[2]) - Number(m[3] || 0) };
+  // dotnet test: "Failed:     4, Passed:    34"
+  m = last(/Failed:\s*(\d+),\s*Passed:\s*(\d+)/);
+  if (m) return { runner: 'dotnet', failed: Number(m[1]), passed: Number(m[2]) };
+  // Karma: "Executed 38 of 38 (4 FAILED)" / "Executed 38 of 38 SUCCESS"
+  m = last(/Executed (\d+) of \d+(?: \((\d+) FAILED\)| SUCCESS)?/);
+  if (m) return { runner: 'karma', failed: Number(m[2] || 0), passed: Number(m[1]) - Number(m[2] || 0) };
+  // flutter test: "+34 -4: Some tests failed." / "+38: All tests passed!"
+  m = last(/\+(\d+)(?: ~\d+)?(?: -(\d+))?: (?:Some tests failed|All tests passed)/);
+  if (m) return { runner: 'flutter', failed: Number(m[2] || 0), passed: Number(m[1]) };
+  // jest: "Tests:       4 failed, 34 passed, 38 total"
+  m = last(/^\s*Tests:\s+(.*)$/m);
+  if (m) return { runner: 'jest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]) };
+  // vitest: "Tests  4 failed | 34 passed (38)", 로드 실패면 "Tests  no tests"
+  m = last(/^\s*Tests\s{2,}(.*)$/m);
+  if (m) return { runner: 'vitest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]) };
+  // node --test: spec "ℹ fail 4" / TAP "# fail 4"
+  m = last(/^(?:ℹ|#) fail (\d+)\s*$/m);
+  if (m) return { runner: 'node', failed: Number(m[1]), passed: Number((last(/^(?:ℹ|#) pass (\d+)\s*$/m) || [0, 0])[1]) };
+  // pytest: "==== 4 failed, 34 passed in 0.52s ====". 수집 오류(error)는 실패 테스트로 세지 않는다.
+  m = last(/^=+ (.*\b(?:failed|passed|errors?|no tests ran)\b.*) in [\d.]+s/m);
+  if (m) return { runner: 'pytest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]) };
+  return null;
 }
 
 module.exports = { parseTestSummary, CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };
