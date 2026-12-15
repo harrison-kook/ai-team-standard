@@ -351,3 +351,45 @@ test('README hook 안내: --all·--mirror 차단과 git -C <폴더> push 는 hoo
   assert.match(line, /git -C/);
   assert.match(line, /cwd/);
 });
+
+// ---------- v0.8.0 P1 ----------
+
+test('P1-1 review-mr·MR 템플릿: 격리 검사 건너뜀 WARN 이 있으면 로컬 Red 결과를 MR 설명에 붙인다', () => {
+  const review = read('skills/review-mr/SKILL.md');
+  assert.match(review, /건너뜀 WARN/);
+  assert.match(review, /로컬 Red 결과를 MR 설명에 붙/);
+  for (const tpl of [read('templates/gitlab/merge_request_templates/Default.md'), fs.readFileSync(path.resolve(__dirname, '../.gitlab/merge_request_templates/Default.md'), 'utf8')]) {
+    assert.match(tpl, /건너뜀 WARN/);
+    assert.match(tpl, /로컬 Red 결과/);
+  }
+});
+
+test('P1-1 tdd.md·init-project: 외부 의존 테스트 — 건너뜀 WARN, redExclude, 프로필별 격리 검사 명령(isolation)', () => {
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  assert.match(tdd, /`isolation`/);
+  assert.match(tdd, /건너뛰/);
+  assert.match(tdd, /redExclude/);
+  const init = read('skills/init-project/SKILL.md');
+  assert.match(init, /`isolation`/);
+});
+
+test('P1-2 new-feature·tdd.md: 테스트 리뷰 게이트에서 --red-only 로 새 테스트 Red 를 확인한다', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const step = section(s, '5. **테스트**').split('\n6. ')[0];
+  assert.match(step, /check-test-isolation\.cjs origin\/<기본 브랜치> --red-only/);
+  assert.match(read('templates/project-docs/guide/tdd.md'), /--red-only/);
+});
+
+test('P1-5 compare-screens: 같은 hash 로 이동하면 SPA 상태가 남으므로 reload 후 확인한다', () => {
+  const s = read('skills/compare-screens/SKILL.md');
+  assert.match(s, /같은 hash/);
+  assert.match(s, /reload/);
+});
+
+test('P1-6 공통 규칙·tdd.md: 기반 작업(기능 아닌 작업)의 구현 커밋 접두어는 feat(<영역>):·fix:·refactor: 이고 chore: 가 아니다', () => {
+  for (const s of [read('rules/core.md'), read('templates/project-docs/guide/tdd.md')]) {
+    assert.match(s, /기반 작업/);
+    assert.match(s, /feat\(db\):/);
+    assert.match(s, /chore:.*스텁으로 (본다|세)/);
+  }
+});

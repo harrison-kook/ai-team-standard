@@ -584,3 +584,41 @@ test('--red-only 는 커밋 규칙도 검사하고, --green 과 함께 쓸 수 �
   assert.equal(both.code, 2, both.out);
   assert.match(both.out, /사용법/);
 });
+
+// ---------- v0.8.0 P1-6. 기반 작업(기능 아닌 작업)의 구현 커밋 접두어 ----------
+
+test('기반 작업의 구현 커밋 feat(db):·refactor: 는 구현 커밋으로 보고 Red 를 확인한다', () => {
+  for (const prefix of ['feat(db):', 'refactor:', 'fix(db):']) {
+    const dir = makeRepo();
+    commit(dir, 'chore(db): 스텁', { 'src/a.txt': 'stub' });
+    commit(dir, 'test(db): a 테스트', { 'tests/a.txt': 'expect:hello' });
+    commit(dir, `${prefix} a 구현`, { 'src/a.txt': 'hello' });
+    const r = run(dir);
+    assert.equal(r.code, 0, `${prefix}\n${r.out}`);
+    assert.match(r.out, /OK: \[p\] Red 확인/, prefix);
+  }
+});
+
+test('test: 뒤의 chore: 커밋이 구현 파일을 바꾸고 뒤에 구현 커밋이 없으면 Red 확인 생략을 WARN 으로 알린다(구현 접두어 안내)', () => {
+  const dir = makeRepo();
+  commit(dir, 'test(db): a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'chore(db): a 구현', { 'src/a.txt': 'hello' });
+  const c = short(dir, 'HEAD');
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  const warn = r.out.split(/\r?\n/).find((l) => /^WARN:.*chore/.test(l));
+  assert.ok(warn, r.out);
+  assert.match(warn, new RegExp(c));
+  assert.match(warn, /구현 파일/);
+  assert.match(warn, /feat\(<영역>\):/);
+});
+
+test('test: 사이의 chore: 스텁 수정(뒤에 test: 가 더 있음)은 경고하지 않는다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'chore: 스텁 보완', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트 보강', { 'tests/b.txt': 'expect:x' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /WARN/);
+});
