@@ -6,6 +6,7 @@
   "test": ["**/*.test.{js,jsx,ts,tsx}", "**/*.spec.{js,jsx,ts,tsx}", "**/__tests__/**", "tests/**"],
   "testCommand": "npm test",
   "buildCommand": "npm test && npm run build",
+  "run": "npm start",
   "red": "npx jest {each:{file}}",
   "redInclude": ["**/*.test.*", "**/*.spec.*"],
   "ci": {

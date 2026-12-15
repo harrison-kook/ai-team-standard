@@ -441,3 +441,28 @@ test('init-project: 마켓플레이스 주소의 계정·토큰을 지우고 제
   const sec4 = skill.split('## 4. tdd.config.json')[1].split('\n## ')[0];
   assert.match(sec4, /최상위 `ci\.variables`/);
 });
+
+test('생성: 프로필마다 로컬 실행 명령(run)을 넣고 CLAUDE.md 표에 실행 열을 둔다', () => {
+  const expected = {
+    'spring-gradle': './gradlew bootRun',
+    'egov-maven': 'mvn spring-boot:run',
+    aspnet: 'dotnet run --project src/OrderPortal.Api',
+    fastapi: 'python -m uvicorn app.main:app --reload',
+  };
+  for (const [stack, run] of Object.entries(expected)) {
+    const r = generate({ ...base, backend: { stack } });
+    const p = JSON.parse(file(r, 'tdd.config.json')).profiles.find((x) => x.name === 'backend');
+    assert.equal(p.run, run, stack);
+    assert.equal(p.run.split(' ')[0], p.testCommand.split(' ')[0], `${stack}: run 과 testCommand 의 실행 파일이 같아야 한다`);
+  }
+  const fe = { react: 'npm run dev', vue: 'npm run dev', angular: 'npm start', flutter: 'flutter run' };
+  for (const [stack, run] of Object.entries(fe)) {
+    const r = generate({ ...base, frontends: [{ stack, name: 'web' }] });
+    assert.equal(JSON.parse(file(r, 'tdd.config.json')).profiles[0].run, run, stack);
+  }
+  const r = generate({ ...base, backend: { stack: 'spring-gradle' }, frontends: [{ stack: 'react', name: 'web' }] });
+  const md = file(r, 'CLAUDE.md');
+  assert.match(md, /\| 프로필 \| 폴더 \| 테스트 \| 빌드\(CI\) \| 실행 \|/);
+  assert.match(md, /\| backend \| `backend` \|.*\| `\.\/gradlew bootRun` \|/);
+  assert.match(md, /\| web \| .*\| `npm run dev` \|/);
+});

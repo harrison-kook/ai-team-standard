@@ -6,6 +6,7 @@
   "test": ["src/test/**"],
   "testCommand": "./gradlew test",
   "buildCommand": "./gradlew build",
+  "run": "./gradlew bootRun",
   "compile": "./gradlew compileTestJava -q",
   "red": "./gradlew test -q {each:--tests {class}}",
   "classRoots": ["src/test/java/"],

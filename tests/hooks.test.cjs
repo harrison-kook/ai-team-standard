@@ -54,6 +54,18 @@ test('implementer 는 테스트 파일을 고칠 수 없다(프로필마다)', (
   assert.equal(guard(dir, 'implementer', edit(path.join(dir, 'web/src/App.tsx'))).code, 0);
 });
 
+test('implementer 는 project-docs/open-issues 에 미결 초안을 쓸 수 있다(역할 세션·역할 에이전트, 프리셋마다)', () => {
+  const PROFILES = path.resolve(SCRIPTS, '../profiles');
+  for (const f of fs.readdirSync(PROFILES).filter((x) => x.endsWith('.json'))) {
+    const preset = JSON.parse(fs.readFileSync(path.join(PROFILES, f), 'utf8'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-hook-'));
+    fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify({ profiles: [{ name: 'x', dir: '.', main: preset.main, test: preset.test }] }));
+    const draft = { tool_name: 'Write', tool_input: { file_path: path.join(dir, 'project-docs/open-issues/20261215-order-cancel-rule.md'), content: 'x' } };
+    assert.equal(guard(dir, 'implementer', draft).code, 0, `${f}: AI_ROLE=implementer`);
+    assert.equal(guard(dir, undefined, { ...draft, agent_type: 'team-tdd:implementer' }).code, 0, `${f}: team-tdd:implementer`);
+  }
+});
+
 test('test-writer 는 구현 파일을 고칠 수 없다', () => {
   const dir = project();
   const r = guard(dir, 'test-writer', edit(path.join(dir, 'src/main/A.java')));

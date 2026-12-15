@@ -6,6 +6,7 @@
   "test": ["test/**", "integration_test/**"],
   "testCommand": "flutter test",
   "buildCommand": "flutter analyze && flutter test",
+  "run": "flutter run",
   "red": "flutter test {each:{file}}",
   "redInclude": ["test/**/*_test.dart"],
   "ci": {

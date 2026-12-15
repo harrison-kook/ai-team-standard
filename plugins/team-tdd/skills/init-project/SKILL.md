@@ -9,12 +9,13 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 **가정하지 않는다.** 아래 3단계의 질문은 감지 결과가 분명해 보여도 사용자에게 확인한다. 기존 파일은 덮어쓰기 전에 차이를 보여 주고 묻는다.
 
 ## 0. 모드 판단
-- 루트에 `tdd.config.json`이 **있으면 갱신 모드**: 5단계(tools/tdd 복사)만 하고, 템플릿 문서 중 저장소에 없는 것만 추가할지 묻는다. 프로필마다 `testCommand`·`buildCommand`·`red`를 그 프리셋 JSON 과 비교해, 다르면 차이를 보여 주고 프리셋 값으로 바꿀지 묻는다(직접 고친 값일 수 있으니 묻지 않고 바꾸지 않는다. 예: 0.3.1 부터 `dotnet`·`js-vitest`·`js-jest`·`angular`의 `buildCommand`가 테스트도 돌린다). CI 를 다시 만들지도 묻는다(6단계). 그 뒤 8단계.
+- 루트에 `tdd.config.json`이 **있으면 갱신 모드**: 5단계(tools/tdd 복사)만 하고, 템플릿 문서 중 저장소에 없는 것만 추가할지 묻는다. 프로필마다 `testCommand`·`buildCommand`·`red`·`run`을 그 프리셋 JSON 과 비교해, 다르면 차이를 보여 주고 프리셋 값으로 바꿀지 묻는다(직접 고친 값일 수 있으니 묻지 않고 바꾸지 않는다. 예: 0.3.1 부터 `dotnet`·`js-vitest`·`js-jest`·`angular`의 `buildCommand`가 테스트도 돌린다). CI 를 다시 만들지도 묻는다(6단계). 그 뒤 8단계.
 - 없으면 처음부터 1~8단계.
 
 ## 1. 저장소 상태
 - git 저장소인지, 기본 브랜치 이름, 커밋하지 않은 변경이 없는지 확인한다. 변경이 있으면 멈추고 묻는다.
-- 기본 브랜치에 있으면 `chore/team-tdd-init` 브랜치를 만든다.
+- 기본 브랜치에 있으면 `git switch --no-track -c chore/team-tdd-init` 로 브랜치를 만든다(upstream 을 기본 브랜치로 잡지 않는다).
+- `git config user.email`·`git config user.name`이 비어 있으면 커밋할 수 없으니 먼저 설정하게 안내한다(`team-setup.md` 1장).
 
 ## 2. 언어·폴더 감지
 - 각 프리셋의 `detect` 패턴을 루트와 하위 2단계 폴더에서 Glob 으로 찾는다(`node_modules`, `build`, `dist`, `bin`, `obj`, `.git` 제외).
@@ -31,7 +32,7 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 7. 마켓플레이스 주소(이 플러그인을 받는 사내 Git 저장소 URL). `claude plugin marketplace list`에 `ai-team-standard`가 있으면 그 주소를 기본값으로 제안한다. 주소에 계정·토큰이 있으면 지우고 제안한다(`https://계정:토큰@` → `https://`, ssh 는 `ssh://git@`처럼 사용자명만, `?private_token=` 같은 쿼리도 지운다). 만든 파일에 커밋되기 때문이다. 모르면 비워 두고 `.claude/settings.json`을 만들지 않는다(팀원이 `team-setup.md`대로 직접 등록한다).
 
 ## 4. tdd.config.json
-프로필마다 프리셋 JSON 에서 `main`·`test`·`testCommand`·`buildCommand`·`compile`·`red`·`classRoots`·`redInclude`·`redExclude`를 가져와 아래처럼 쓴다. `detect`·`description`·`ci`·`notes`는 넣지 않는다(예외: 최상위 `ci.variables`는 프로젝트가 CI 전체 변수를 더하거나 바꿀 때만 넣는다. 예: `"ci": { "variables": { "GIT_LFS_SKIP_SMUDGE": "0" } }`. 객체여야 하고 키는 변수명 형식이어야 한다).
+프로필마다 프리셋 JSON 에서 `main`·`test`·`testCommand`·`buildCommand`·`compile`·`red`·`run`·`classRoots`·`redInclude`·`redExclude`를 가져와 아래처럼 쓴다. `run`은 로컬에서 앱을 띄우는 실행 명령(화면 기능의 실제 실행 확인용)이다. 프리셋 값은 제안일 뿐이니 프로필마다 사용자에게 확인하고, 프리셋에 없으면(`dotnet`·`python-pytest`, 예: `dotnet run --project src/<앱>`, `python -m uvicorn app.main:app --reload`) 묻는다. 띄울 앱이 없는 프로필(라이브러리·배치)은 넣지 않는다. `detect`·`description`·`ci`·`notes`는 넣지 않는다(예외: 최상위 `ci.variables`는 프로젝트가 CI 전체 변수를 더하거나 바꿀 때만 넣는다. 예: `"ci": { "variables": { "GIT_LFS_SKIP_SMUDGE": "0" } }`. 객체여야 하고 키는 변수명 형식이어야 한다).
 - `name`(프로필 이름), `preset`(프리셋 이름, CI 생성에 쓴다), `dir`(폴더, 루트는 `.`)
 - `main`·`test`·`classRoots`·`redInclude`·`redExclude`의 glob 앞에 폴더를 붙인다(루트 제외). 예: `frontend/web/src/**`
 - Python 은 `main`을 실제 패키지 폴더로 바꾼다. 프리셋의 `notes`가 있으면 따른다.
@@ -49,7 +50,7 @@ cp "${CLAUDE_PLUGIN_ROOT}/scripts/lib/tdd-config.cjs" tools/tdd/lib/
 ## 6. 문서·설정 파일
 | 만들 파일 | 원본(`${CLAUDE_PLUGIN_ROOT}/templates/`) | 비고 |
 |---|---|---|
-| `CLAUDE.md` | `CLAUDE.md` | `{{...}}`를 3단계 답으로 채운다. `{{PROFILE_TABLE}}`은 프로필·폴더·테스트·빌드 명령 표 |
+| `CLAUDE.md` | `CLAUDE.md` | `{{...}}`를 3단계 답으로 채운다. `{{PROFILE_TABLE}}`은 프로필·폴더·테스트·빌드·실행 명령 표 |
 | `project-docs/decisions/README.md`, `_template.md` | `project-docs/decisions/` | |
 | `project-docs/open-issues/README.md`, `_template.md` | `project-docs/open-issues/` | |
 | `project-docs/guide/tdd.md`, `dev-workflow.md`, `team-setup.md` | `project-docs/guide/` | |

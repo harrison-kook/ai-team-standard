@@ -5,6 +5,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
 const { stripUrlCredentials } = require('./url.cjs');
+const { missingIdentity, identityHelp } = require('../lib/git-checks.cjs');
 
 class ProjectError extends Error {
   constructor(message, status) {
@@ -130,6 +131,11 @@ function writeProject(gen, opts) {
     // 전역 user.name·email 이 없는 PC 를 위해 화면에서 받은 작성자를 이 커밋에만 쓴다(설정 파일은 바꾸지 않는다).
     const a = opts.author || {};
     const who = a.name && a.email ? ['-c', `user.name=${a.name}`, '-c', `user.email=${a.email}`] : [];
+    const missing = who.length ? [] : missingIdentity(dir);
+    if (missing.length) {
+      steps.push({ name: 'git', ok: false, message: `첫 커밋을 하지 않았다(저장소와 파일은 만들었다). 화면의 "첫 커밋 작성자"를 채우거나, ${identityHelp(missing)} 그 뒤 ${dir} 에서 \`git commit -m "chore: team-tdd 표준으로 프로젝트 생성"\`.` });
+      return { dir, steps };
+    }
     try {
       git(dir, ...who, 'commit', '-q', '-m', 'chore: team-tdd 표준으로 프로젝트 생성');
       steps.push({ name: 'git', ok: true, message: `${branch} 브랜치 첫 커밋` });

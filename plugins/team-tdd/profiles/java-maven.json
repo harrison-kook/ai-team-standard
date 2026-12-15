@@ -6,8 +6,10 @@
   "test": ["src/test/**"],
   "testCommand": "./mvnw -q test",
   "buildCommand": "./mvnw -q verify",
+  "run": "./mvnw spring-boot:run",
   "compile": "./mvnw -q test-compile",
   "red": "./mvnw -q test -Dsurefire.failIfNoSpecifiedTests=false -Dtest={join:,:{name}}",
+  "notes": ["명령은 Maven wrapper(./mvnw)를 쓴다. 저장소에 mvnw 가 없으면(예: eGovFrame 생성 골격) 모든 명령을 설치된 mvn 으로 바꾼다(mvn -q test, mvn -q verify, mvn -q test-compile, mvn spring-boot:run, red 도 같게). run 과 testCommand 의 실행 파일을 섞지 않는다."],
   "classRoots": ["src/test/java/"],
   "redInclude": ["**/*Test.java", "**/*Tests.java"],
   "ci": {

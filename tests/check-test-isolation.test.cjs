@@ -9,10 +9,13 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const SCRIPT = path.resolve(__dirname, '../plugins/team-tdd/scripts/check-test-isolation.cjs');
 
 // 가짜 테스트 러너: tests/<x>.txt 에 "expect:<값>"을 쓰면 src/<x>.txt 내용이 <값>이어야 통과한다.
+// 인자가 없으면 tests/ 전체를 본다(testCommand). 실행할 때마다 잡음(NOISE) 줄을 많이 찍는다(출력 요약 확인용).
 const RUNNER = `
 const fs = require('fs');
+for (let i = 0; i < 50; i++) console.log('NOISE runner output line ' + i);
 let ok = true;
-for (const f of process.argv.slice(2)) {
+const files = process.argv.length > 2 ? process.argv.slice(2) : (fs.existsSync('tests') ? fs.readdirSync('tests').map((f) => 'tests/' + f) : []);
+for (const f of files) {
   const want = fs.readFileSync(f, 'utf8').trim().replace(/^expect:/, '');
   const src = f.replace(/^tests\\//, 'src/');
   const got = fs.existsSync(src) ? fs.readFileSync(src, 'utf8').trim() : null;
@@ -48,6 +51,7 @@ function makeRepo(profileOverrides = {}) {
     main: ['src/**'],
     test: ['tests/**'],
     red: 'node runner.cjs {each:{file}}',
+    testCommand: 'node runner.cjs',
     ...profileOverrides,
   };
   commit(dir, 'chore: 초기 설정', {
@@ -113,7 +117,7 @@ test('구현 커밋이 없는 MR 은 Red 확인을 생략한다', () => {
   assert.match(r.out, /Red 확인을 생략/);
 });
 
-test('구현 이후의 테스트 변경은 경고만 한다', () => {
+test('구현 이후의 테스트 변경 뒤에 구현 커밋이 없으면 경고만 한다', () => {
   const dir = makeRepo();
   commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
   commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
@@ -121,15 +125,170 @@ test('구현 이후의 테스트 변경은 경고만 한다', () => {
   const r = run(dir);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /WARN: 구현 이후 테스트 변경/);
+  assert.match(r.out, /뒤에 구현 커밋이 없/);
 });
 
-test('compile 명령이 실패하면 "컴파일되지 않습니다"로 실패한다', () => {
-  const dir = makeRepo({ compile: 'node -e "process.exit(3)"' });
+const short = (dir, rev) => git(dir, 'rev-parse', '--short=8', rev);
+
+test('구현 이후 test: 커밋이 기존 테스트를 고치거나 지우면 막지 않고 파일 목록과 함께 경고한다', () => {
+  const dir = makeRepo();
+  // 기준 시점(main)에 이미 있던 테스트
+  git(dir, 'checkout', '-q', 'main');
+  commit(dir, 'feat: 기존 기능', { 'tests/old.txt': 'expect:old', 'src/old.txt': 'old' });
+  git(dir, 'checkout', '-q', 'feature');
+  git(dir, 'merge', '-q', '--ff-only', 'main');
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  // 다음 순환: 이전 순환의 테스트(a)를 고치고, 기준 시점의 테스트(old)를 지우고, 새 테스트(b)를 더한다
+  git(dir, 'rm', '-q', 'tests/old.txt');
+  commit(dir, 'test: b 테스트, a 조건 변경', { 'tests/a.txt': 'expect:hello2', 'tests/b.txt': 'expect:world' });
+  const t2 = short(dir, 'HEAD');
+  commit(dir, 'feat: b 구현', { 'src/a.txt': 'hello2', 'src/b.txt': 'world' });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  const warn = r.out.split(/\r?\n/).find((l) => /기존 테스트 변경/.test(l));
+  assert.ok(warn, r.out);
+  assert.match(warn, /^WARN:/);
+  assert.match(warn, new RegExp(t2));
+  assert.match(warn, /tests\/a\.txt/);
+  assert.match(warn, /tests\/old\.txt/);
+  assert.doesNotMatch(warn, /tests\/b\.txt/, '새로 더한 테스트는 기존 테스트 변경이 아니다');
+  assert.match(r.out, new RegExp(`Red 확인 \\(${t2}`));
+});
+
+test('기존 테스트 변경 수위: 줄 추가만 한 수정은 INFO, 줄을 지운 수정과 삭제는 WARN, 파일별 +추가/-삭제 줄 수를 보여 준다', () => {
+  const dir = makeRepo();
+  git(dir, 'checkout', '-q', 'main');
+  commit(dir, 'feat: 기존 기능', {
+    'tests/grow.txt': 'expect:g\n',
+    'tests/edit.txt': 'expect:e\nexpect:keep\n',
+    'tests/gone.txt': 'expect:x\n',
+    'src/grow.txt': 'g',
+  });
+  git(dir, 'checkout', '-q', 'feature');
+  git(dir, 'merge', '-q', '--ff-only', 'main');
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  git(dir, 'rm', '-q', 'tests/gone.txt');
+  commit(dir, 'test: b 테스트, 기존 테스트 손봄', {
+    'tests/grow.txt': 'expect:g\nexpect:g2\nexpect:g3\n', // 추가만 (+2/-0)
+    'tests/edit.txt': 'expect:e2\nexpect:keep\n', // 한 줄 바꿈 (+1/-1)
+    'tests/b.txt': 'expect:world',
+  });
+  const t2 = short(dir, 'HEAD');
+  commit(dir, 'feat: b 구현', { 'src/b.txt': 'world' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  const out = r.out.split(/\r?\n/);
+  const warn = out.find((l) => /^WARN:.*기존 테스트 변경/.test(l));
+  const info = out.find((l) => /^INFO:.*기존 테스트/.test(l));
+  assert.ok(warn, r.out);
+  assert.ok(info, r.out);
+  assert.match(warn, new RegExp(t2));
+  assert.match(info, new RegExp(t2));
+  assert.match(warn, /tests\/edit\.txt\(수정 \+1\/-1\)/, '줄을 지운 수정은 WARN');
+  assert.match(warn, /tests\/gone\.txt\(삭제/, '삭제는 WARN');
+  assert.doesNotMatch(warn, /grow\.txt/);
+  assert.match(info, /tests\/grow\.txt\(수정 \+2\/-0\)/, '줄 추가만 한 수정은 INFO');
+  assert.doesNotMatch(info, /edit\.txt|gone\.txt|b\.txt/);
+  assert.doesNotMatch(warn, /b\.txt/);
+});
+
+test('기존 테스트에 줄 추가만 했으면 WARN 을 내지 않는다', () => {
+  const dir = makeRepo();
+  git(dir, 'checkout', '-q', 'main');
+  commit(dir, 'feat: 기존 기능', { 'tests/grow.txt': 'expect:g\n', 'src/grow.txt': 'g' });
+  git(dir, 'checkout', '-q', 'feature');
+  git(dir, 'merge', '-q', '--ff-only', 'main');
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: b 테스트, 기존 테스트에 케이스 추가', { 'tests/grow.txt': 'expect:g\nexpect:g2\n', 'tests/b.txt': 'expect:world' });
+  commit(dir, 'feat: b 구현', { 'src/b.txt': 'world' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /WARN:.*기존 테스트 변경/);
+  assert.match(r.out, /INFO:.*tests\/grow\.txt\(수정 \+1\/-0\)/);
+});
+
+test('첫 순환의 test: 커밋은 기존 테스트 변경 경고를 내지 않는다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'test: a 테스트 수정', { 'tests/a.txt': 'expect:hello2' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello2' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /기존 테스트 변경/);
+});
+
+test('test→feat 순환을 여러 번 하면 test 커밋마다 Red 를 확인한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub', 'src/b.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const t1 = short(dir, 'HEAD');
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: b 테스트', { 'tests/b.txt': 'expect:world' });
+  const t2 = short(dir, 'HEAD');
+  commit(dir, 'feat: b 구현', { 'src/b.txt': 'world' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal((r.out.match(/Red 확인 \(/g) || []).length, 2, r.out);
+  assert.match(r.out, new RegExp(`Red 확인 \\(${t1}`));
+  assert.match(r.out, new RegExp(`Red 확인 \\(${t2}`));
+  assert.doesNotMatch(r.out, /WARN/);
+});
+
+test('보강 test 커밋의 새 테스트가 그 직전 커밋에서 이미 통과하면 실패한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello', 'src/b.txt': 'world' });
+  commit(dir, 'test: b 테스트', { 'tests/b.txt': 'expect:world' });
+  const t2 = short(dir, 'HEAD');
+  commit(dir, 'feat: b 구현', { 'src/c.txt': 'x' });
+  const r = run(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /구현 전에도 모두 통과/);
+  assert.match(r.out, new RegExp(t2));
+  assert.equal(git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'feature', '원래 브랜치로 돌아와야 한다');
+});
+
+test('--green 을 주면 HEAD 에서 testCommand 가 통과하는지도 본다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const ok = run(dir, '--green');
+  assert.equal(ok.code, 0, ok.out);
+  assert.match(ok.out, /Green 확인/);
+  assert.doesNotMatch(run(dir).out, /Green/, '옵션이 없으면 보지 않는다');
+
+  commit(dir, 'fix: a 망가뜨림', { 'src/a.txt': 'broken' });
+  assert.equal(run(dir).code, 0, 'Green 을 보지 않으면 통과');
+  const bad = run(dir, '--green');
+  assert.equal(bad.code, 1, bad.out);
+  assert.match(bad.out, /FAIL: \[p\] HEAD/);
+  assert.match(bad.out, /FAIL tests\/a\.txt/, '실패한 테스트의 핵심 출력을 보여 준다');
+});
+
+test('출력은 기본으로 요약하고 --verbose 면 명령 출력을 모두 보여 준다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const quiet = run(dir, '--green');
+  assert.equal(quiet.code, 0, quiet.out);
+  assert.doesNotMatch(quiet.out, /NOISE/);
+  assert.ok(quiet.out.length < 2000, `요약 출력이 너무 길다(${quiet.out.length}자)`);
+  const loud = run(dir, '--green', '--verbose');
+  assert.equal(loud.code, 0, loud.out);
+  assert.match(loud.out, /NOISE runner output line 49/);
+});
+
+test('compile 명령이 실패하면 "컴파일되지 않습니다"로 실패하고 명령 출력의 끝부분을 보여 준다', () => {
+  const dir = makeRepo({ compile: 'node -e "console.log(\'COMPILE-ERR-DETAIL\'); process.exit(3)"' });
   commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
   commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
   const r = run(dir);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /컴파일되지 않습니다/);
+  assert.match(r.out, /COMPILE-ERR-DETAIL/);
 });
 
 test('커밋하지 않은 변경이 있으면 시작하지 않는다', () => {

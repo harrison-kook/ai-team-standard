@@ -134,3 +134,16 @@ test('loadConfig: profiles 가 없거나 main·test 가 없으면 알기 쉬운 
   fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify({ profiles: [{ name: 'p', main: ['a/**'] }] }));
   assert.throws(() => loadConfig(dir), /p.*test/);
 });
+
+test('loadConfig: run(로컬 실행 명령)은 선택, 있으면 빈 값이 아닌 문자열', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-config-'));
+  const write = (run) => fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify({ profiles: [{ name: 'p', main: ['src/**'], test: ['tests/**'], run }] }));
+  write('npm run dev');
+  assert.equal(loadConfig(dir).profiles[0].run, 'npm run dev');
+  write(undefined);
+  assert.equal(loadConfig(dir).profiles[0].run, undefined);
+  for (const bad of ['', '  ', 3, ['npm', 'start']]) {
+    write(bad);
+    assert.throws(() => loadConfig(dir), /p.*run/, JSON.stringify(bad));
+  }
+});

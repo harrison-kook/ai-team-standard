@@ -7,6 +7,12 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const { start } = require('../plugins/team-tdd/scripts/new-project/server.cjs');
+const { writeProject } = require('../plugins/team-tdd/scripts/new-project/write.cjs');
+const { generate } = require('../plugins/team-tdd/scripts/new-project/generate.cjs');
+
+// 첫 커밋 테스트가 PC·CI 의 git 작성자 설정에 따라 달라지지 않게 환경변수로 작성자를 준다.
+const IDENTITY = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+Object.assign(process.env, IDENTITY);
 
 const options = {
   projectName: 'demo-app',
@@ -225,4 +231,34 @@ test('주소 정화: scp 형식·로컬 경로·계정 없는 주소는 그대�
 test('마켓플레이스 주소 기본값도 같은 정화를 쓴다(ssh 비밀번호, 쿼리 토큰)', () => {
   assert.equal(marketplaceUrlFrom(tempRepo('ssh://u:tok@git.example.com/std/a.git')), 'ssh://u@git.example.com/std/a.git');
   assert.equal(marketplaceUrlFrom(tempRepo('https://git.example.com/std/a.git?private_token=tok123')), 'https://git.example.com/std/a.git');
+});
+
+test('첫 커밋: git 작성자가 없으면 커밋하지 않고 설정 방법을 알려 준다(저장소·파일은 만든다)', () => {
+  const saved = { ...process.env };
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-home-'));
+  try {
+    for (const k of [...Object.keys(IDENTITY), 'EMAIL']) delete process.env[k];
+    process.env.GIT_CONFIG_GLOBAL = path.join(home, 'gitconfig');
+    fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, '');
+    process.env.GIT_CONFIG_NOSYSTEM = '1';
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-'));
+    const r = writeProject(generate(options), { parentDir: parent, git: true, verify: false });
+    const step = r.steps.find((s) => s.name === 'git');
+    assert.equal(step.ok, false);
+    assert.match(step.message, /user\.name/);
+    assert.match(step.message, /user\.email/);
+    assert.match(step.message, /git config --global user\.email/);
+    assert.match(step.message, /작성자/);
+    assert.ok(fs.existsSync(path.join(r.dir, '.git')), 'git 저장소는 만든다');
+    assert.ok(fs.existsSync(path.join(r.dir, 'CLAUDE.md')));
+    // 화면에서 작성자를 주면 설정 없이도 커밋한다
+    const parent2 = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-'));
+    const r2 = writeProject(generate(options), { parentDir: parent2, git: true, verify: false, author: { name: 'h', email: 'h@example.invalid' } });
+    assert.equal(r2.steps.find((s) => s.name === 'git').ok, true, JSON.stringify(r2.steps));
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  }
 });

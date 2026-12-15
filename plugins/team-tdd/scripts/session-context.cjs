@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { CONFIG_FILE } = require('./lib/tdd-config.cjs');
 const { readFlow } = require('./lib/tdd-flow.cjs');
+const { missingIdentity, upstreamMismatch, identityHelp, upstreamHelp } = require('./lib/git-checks.cjs');
 
 const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const role = process.env.AI_ROLE;
@@ -25,6 +26,14 @@ if (flow) {
     `\n## TDD 진행 중: ${flow.feature} (브랜치 ${flow.branch})\n이 기능은 역할 에이전트로 진행 중이다. 테스트는 \`team-tdd:test-writer\`, 구현은 \`team-tdd:implementer\` 에이전트만 고친다(hook 이 막는다). \`new-feature\` 스킬의 다음 단계로 이어 하고, 끝나면 사용자 확인 후 진행 표시를 지운다(\`tdd-flow end\`).`,
   );
 }
+
+// git 점검: 작성자 누락(커밋이 막힌다), upstream 이 다른 이름(대상 없는 push 가 엉뚱한 브랜치로 간다)
+const warnings = [];
+const missing = missingIdentity(projectDir);
+if (missing.length) warnings.push(`- ${identityHelp(missing)} 사용자에게 알리고, 설정 전에는 커밋을 시도하지 않는다.`);
+const mismatch = upstreamMismatch(projectDir);
+if (mismatch) warnings.push(`- ${upstreamHelp(mismatch)} 사용자에게 알린다.`);
+if (warnings.length) out.push('\n## git 설정 확인 필요\n' + warnings.join('\n'));
 
 if (role === 'test-writer') {
   out.push('\n## 역할 세션: AI_ROLE=test-writer\n이 세션은 테스트만 쓴다. 구현 코드는 수정할 수 없다(hook 이 막는다). `write-spec-tests` 스킬을 따른다.');

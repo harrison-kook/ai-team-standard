@@ -1,0 +1,98 @@
+// git 상태 점검 공통 로직: push 대상(upstream) 위험, git 작성자(user.name·user.email) 누락.
+// 세션 시작 안내(session-context), push 확인 hook(guard-push), 새 프로젝트 첫 커밋(new-project/write)이 함께 쓴다.
+// 외부 패키지 없이 Node 18+ 에서 돈다.
+'use strict';
+const { execFileSync } = require('child_process');
+
+// git 다음에 값을 하나 더 받는 전역 옵션
+const GIT_OPTS_WITH_VALUE = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'];
+// push 다음에 값을 하나 더 받는 옵션
+const PUSH_OPTS_WITH_VALUE = ['-o', '--push-option', '--repo', '--receive-pack', '--exec'];
+// 브랜치 대상이 아니라 정해진 묶음을 보내는 옵션(대상 없는 push 로 보지 않는다)
+const PUSH_SET_OPTS = ['--all', '--branches', '--mirror', '--tags'];
+
+/**
+ * 셸 명령에서 대상 브랜치(refspec)를 주지 않은 `git push`를 찾는다.
+ * 그런 push 는 upstream·push.default 설정에 따라 엉뚱한 브랜치(예: main)로 갈 수 있다.
+ * Bash·PowerShell 문법을 함께 본다(PowerShell 호출 연산자 `& git push`, `;`로 이은 명령).
+ * 따옴표 안까지 정확히 해석하지는 않는다(흔한 형태만 본다).
+ * @returns 찾은 명령 조각(문자열), 없으면 ''
+ */
+function barePush(command) {
+  for (const segment of String(command || '').split(/&&|\|\||[;|\n]/)) {
+    const tokens = segment.trim().split(/\s+/).filter(Boolean);
+    let i = tokens[0] === '&' ? 1 : 0; // PowerShell 호출 연산자
+    while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) i++; // 앞의 VAR=값
+    if (!/^(?:.*[\\/])?git(?:\.exe)?$/.test(tokens[i] || '')) continue;
+    i++;
+    while (i < tokens.length && tokens[i].startsWith('-')) i += GIT_OPTS_WITH_VALUE.includes(tokens[i]) ? 2 : 1;
+    if (tokens[i] !== 'push') continue;
+    let positional = 0;
+    let setOpt = false;
+    for (i++; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t.startsWith('-')) {
+        if (PUSH_SET_OPTS.includes(t)) setOpt = true;
+        if (PUSH_OPTS_WITH_VALUE.includes(t)) i++;
+        continue;
+      }
+      positional++;
+    }
+    if (!setOpt && positional <= 1) return segment.trim(); // 없음 또는 원격 이름만
+  }
+  return '';
+}
+
+function gitOut(cwd, args, env) {
+  try {
+    return execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch (e) {
+    return '';
+  }
+}
+
+/**
+ * 현재 브랜치의 upstream 이 이름이 다른 브랜치(예: feature/x 의 upstream 이 origin/main)인지 본다.
+ * @returns { branch, upstream } 또는 null(upstream 없음·이름 같음·git 저장소 아님·분리된 HEAD)
+ */
+function upstreamMismatch(cwd) {
+  const branch = gitOut(cwd, ['symbolic-ref', '-q', '--short', 'HEAD']);
+  if (!branch) return null;
+  const merge = gitOut(cwd, ['config', '--get', `branch.${branch}.merge`]);
+  if (!merge) return null;
+  const name = merge.replace(/^refs\/heads\//, '');
+  if (name === branch) return null;
+  const remote = gitOut(cwd, ['config', '--get', `branch.${branch}.remote`]);
+  return { branch, upstream: remote && remote !== '.' ? `${remote}/${name}` : name };
+}
+
+/**
+ * 커밋 작성자로 쓸 user.name·user.email 이 없으면 빠진 키 목록을 돌려준다.
+ * git 설정(저장소·전역·시스템)과 환경변수(GIT_AUTHOR_*·GIT_COMMITTER_*·EMAIL)를 함께 본다.
+ * @returns 예: ['user.email'], 모두 있으면 []
+ */
+function missingIdentity(cwd, env = process.env) {
+  const missing = [];
+  const fromEnv = (k) => !!(env[`GIT_AUTHOR_${k}`] && env[`GIT_COMMITTER_${k}`]);
+  if (!fromEnv('NAME') && !gitOut(cwd, ['config', '--get', 'user.name'], env)) missing.push('user.name');
+  if (!fromEnv('EMAIL') && !env.EMAIL && !gitOut(cwd, ['config', '--get', 'user.email'], env)) missing.push('user.email');
+  return missing;
+}
+
+/** 빠진 작성자 설정을 채우는 방법(사람에게 보여 줄 문장) */
+function identityHelp(missing) {
+  return (
+    `git 작성자(${missing.join(', ')})가 설정되지 않아 커밋이 막히거나 잘못된 작성자로 남을 수 있습니다. 터미널에서 설정하세요: ` +
+    '`git config --global user.name "이름"`, `git config --global user.email "메일 주소"` (확인: `git config user.email`).'
+  );
+}
+
+/** upstream 이 다른 이름일 때 바로잡는 방법 */
+function upstreamHelp({ branch, upstream }) {
+  return (
+    `현재 브랜치 ${branch} 의 upstream 이 ${upstream} 입니다. 대상 없이 \`git push\` 하면 ${upstream} 으로 갈 수 있습니다. ` +
+    `\`git branch --unset-upstream\` 으로 지우고, push 는 \`git push -u origin ${branch}\` 처럼 대상을 주세요.`
+  );
+}
+
+module.exports = { barePush, upstreamMismatch, missingIdentity, identityHelp, upstreamHelp };

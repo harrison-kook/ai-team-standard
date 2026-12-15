@@ -144,7 +144,7 @@ tasks.named('test') {
       { path: 'settings.gradle', content: `rootProject.name = '${o.projectName}'\n` },
       ...springSources(o, major),
     ],
-    profile: { ciImage: `eclipse-temurin:${o.java}-jdk` },
+    profile: { ciImage: `eclipse-temurin:${o.java}-jdk`, run: './gradlew bootRun' },
     postSteps: [{ kind: 'gradle-wrapper', version: o.gradle }],
     notes: [],
   };
@@ -233,6 +233,7 @@ function egovMaven(o) {
       buildCommand: 'mvn -q verify',
       compile: 'mvn -q test-compile',
       red: 'mvn -q test -Dsurefire.failIfNoSpecifiedTests=false -Dtest={join:,:{name}}',
+      run: 'mvn spring-boot:run',
     },
     postSteps: [],
     notes: [
@@ -380,7 +381,7 @@ public class HealthTests : IClassFixture<WebApplicationFactory<Program>>
 `,
       },
     ],
-    profile: { ciImage: `mcr.microsoft.com/dotnet/sdk:${o.dotnet}.0` },
+    profile: { ciImage: `mcr.microsoft.com/dotnet/sdk:${o.dotnet}.0`, run: `dotnet run --project src/${api}` },
     postSteps: [],
     notes: [],
   };
@@ -435,7 +436,7 @@ testpaths = ["tests"]
 `,
       },
     ],
-    profile: { ciImage: `python:${o.python}`, main: ['app/**/*.py'] },
+    profile: { ciImage: `python:${o.python}`, main: ['app/**/*.py'], run: 'python -m uvicorn app.main:app --reload' },
     postSteps: [],
     notes: [],
   };
