@@ -141,7 +141,8 @@ function redTargets(files, config) {
  * 테스트 러너 출력에서 테스트 단위 실패·통과 수 요약을 찾는다(프리셋 러너: vitest, jest, node --test, pytest,
  * Gradle, Maven surefire, dotnet test, flutter test, Karma). 실행 자체의 실패(모듈 없음·컴파일 오류·러너 오류)와
  * 테스트 실패(Red)를 가르는 근거다.
- * @returns { failed, passed, runner, loadError?, errorsOnly? } 또는 null(요약을 찾지 못함).
+ * @returns { failed, passed, skipped, skippedNames, runner, loadError?, errorsOnly? } 또는 null(요약을 찾지 못함).
+ *   skipped: 건너뛴 테스트 수(실패·통과와 따로 센다). skippedNames: 출력에서 찾은 건너뛴 테스트 이름(못 찾으면 빈 배열).
  *   loadError: 실패가 로드·환경 오류(node 모듈 없음뿐, JVM 컨텍스트 로드·연결 거부·클래스 없음·컴파일 오류)로 보일 때 그 줄 — Red 가 아니다.
  *   errorsOnly: surefire 에서 Failures 0, Errors 만(실패 단정 없이 예외로만 Red).
  */
@@ -174,43 +175,79 @@ function parseTestSummary(output) {
       /^(?:\[\w+\]\s+)?Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+)(?:,\s*Skipped:\s*(\d+))?/m,
       (m) => {
         const failed = Number(m[2]) + Number(m[3]);
-        const r = { runner: 'surefire', failed, passed: Number(m[1]) - failed - Number(m[4] || 0) };
+        const r = { runner: 'surefire', failed, passed: Number(m[1]) - failed - Number(m[4] || 0), skipped: Number(m[4] || 0) };
         if (Number(m[2]) === 0 && Number(m[3]) > 0) r.errorsOnly = true;
         return withLoad(r);
       },
     ],
     // Gradle: "38 tests completed, 4 failed(, 2 skipped)". 실패와 예외(Errors)를 나누지 않는다.
-    [/^\s*(\d+) tests? completed, (\d+) failed(?:, (\d+) skipped)?/m, (m) => withLoad({ runner: 'gradle', failed: Number(m[2]), passed: Number(m[1]) - Number(m[2]) - Number(m[3] || 0) })],
-    // dotnet test: "Failed:     4, Passed:    34"
-    [/Failed:\s*(\d+),\s*Passed:\s*(\d+)/, (m) => ({ runner: 'dotnet', failed: Number(m[1]), passed: Number(m[2]) })],
-    // Karma: "Executed 38 of 38 (4 FAILED)" / "Executed 38 of 38 SUCCESS"
-    [/Executed (\d+) of \d+(?: \((\d+) FAILED\)| SUCCESS)?/, (m) => ({ runner: 'karma', failed: Number(m[2] || 0), passed: Number(m[1]) - Number(m[2] || 0) })],
-    // flutter test: "+34 -4: Some tests failed." / "+38: All tests passed!"
-    [/\+(\d+)(?: ~\d+)?(?: -(\d+))?: (?:Some tests failed|All tests passed)/, (m) => ({ runner: 'flutter', failed: Number(m[2] || 0), passed: Number(m[1]) })],
-    // jest: "Tests:       4 failed, 34 passed, 38 total"
-    [/^\s*Tests:\s+(.*)$/m, (m) => ({ runner: 'jest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]) })],
+    [/^\s*(\d+) tests? completed, (\d+) failed(?:, (\d+) skipped)?/m, (m) => withLoad({ runner: 'gradle', failed: Number(m[2]), passed: Number(m[1]) - Number(m[2]) - Number(m[3] || 0), skipped: Number(m[3] || 0) })],
+    // dotnet test: "Failed:     4, Passed:    34, Skipped:     0"
+    [/Failed:\s*(\d+),\s*Passed:\s*(\d+)(?:,\s*Skipped:\s*(\d+))?/, (m) => ({ runner: 'dotnet', failed: Number(m[1]), passed: Number(m[2]), skipped: Number(m[3] || 0) })],
+    // Karma: "Executed 38 of 38 (4 FAILED)" / "Executed 38 of 38 SUCCESS" / "Executed 3 of 5 (1 FAILED) (skipped 2)"
+    [
+      /Executed (\d+) of (\d+)(?: \((\d+) FAILED\))?(?: \(skipped (\d+)\))?/,
+      (m) => ({ runner: 'karma', failed: Number(m[3] || 0), passed: Number(m[1]) - Number(m[3] || 0), skipped: m[4] !== undefined ? Number(m[4]) : Number(m[2]) - Number(m[1]) }),
+    ],
+    // flutter test: "+34 -4: Some tests failed." / "+38: All tests passed!" / 건너뜀 "~2"
+    [/\+(\d+)(?: ~(\d+))?(?: -(\d+))?: (?:Some tests failed|All tests passed)/, (m) => ({ runner: 'flutter', failed: Number(m[3] || 0), passed: Number(m[1]), skipped: Number(m[2] || 0) })],
+    // jest: "Tests:       4 failed, 1 skipped, 34 passed, 39 total"
+    [/^\s*Tests:\s+(.*)$/m, (m) => ({ runner: 'jest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]), skipped: num(/(\d+) skipped/, m[1]) })],
     // vitest: "Tests  4 failed | 34 passed (38)", 로드 실패면 "Tests  no tests". 형식까지 맞는 줄만 본다(사용자 로그의 "Tests  …" 줄 제외).
-    [/^\s*Tests\s{2,}(\d+ \w+(?: \| \d+ \w+)* \(\d+\)|no tests)\s*$/m, (m) => ({ runner: 'vitest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]) })],
+    [/^\s*Tests\s{2,}(\d+ \w+(?: \| \d+ \w+)* \(\d+\)|no tests)\s*$/m, (m) => ({ runner: 'vitest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]), skipped: num(/(\d+) skipped/, m[1]) })],
     // node --test: spec "ℹ fail 4" / TAP "# fail 4"
     [
       /^(?:ℹ|#) fail (\d+)\s*$/m,
       (m) => {
-        const r = { runner: 'node', failed: Number(m[1]), passed: Number((last(/^(?:ℹ|#) pass (\d+)\s*$/m) || [0, 0])[1]) };
+        const r = {
+          runner: 'node',
+          failed: Number(m[1]),
+          passed: Number((last(/^(?:ℹ|#) pass (\d+)\s*$/m) || [0, 0])[1]),
+          skipped: Number((last(/^(?:ℹ|#) skipped (\d+)\s*$/m) || [0, 0])[1]),
+        };
         // 실패가 모듈 없음(테스트 파일·구현 모듈 로드 실패)뿐이면 Red 가 아니다. 모듈 없음 수가 실패 수 이상이면 그것뿐으로 본다.
         const missing = full.match(/^.*Cannot find (?:module|package) ['"].*$/gm) || [];
         if (r.failed > 0 && missing.length >= r.failed) r.loadError = missing[0].replace(/^[#\s]+/, '').trim();
         return r;
       },
     ],
-    // pytest: "==== 4 failed, 34 passed in 0.52s ====". 수집 오류(error)는 실패 테스트로 세지 않는다.
-    [/^=+ (.*\b(?:failed|passed|errors?|no tests ran)\b.*) in [\d.]+s/m, (m) => ({ runner: 'pytest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]) })],
+    // pytest: "==== 4 failed, 34 passed, 2 skipped in 0.52s ====". 수집 오류(error)는 실패 테스트로 세지 않는다.
+    [
+      /^=+ (.*\b(?:failed|passed|skipped|errors?|no tests ran)\b.*) in [\d.]+s/m,
+      (m) => ({ runner: 'pytest', failed: num(/(\d+) failed/, m[1]), passed: num(/(\d+) passed/, m[1]), skipped: num(/(\d+) skipped/, m[1]) }),
+    ],
   ];
   let best = null;
   for (const [re, make] of runners) {
     const m = last(re);
     if (m && (!best || m.index > best.m.index)) best = { m, make };
   }
-  return best ? best.make(best.m) : null;
+  if (!best) return null;
+  const r = best.make(best.m);
+  return { ...r, skipped: r.skipped || 0, skippedNames: skippedNames(text) };
+}
+
+/**
+ * 출력에서 건너뛴 테스트 이름을 찾는다(러너가 이름을 찍을 때만). 못 찾으면 빈 배열.
+ * node(spec "﹣ 이름 (…ms) # SKIP", TAP "ok N - 이름 # SKIP"), vitest "↓ 이름", jest "○ skipped 이름",
+ * surefire 클래스별 "Skipped: N, Time elapsed: … - in 클래스", pytest -rs "SKIPPED [N] 파일:줄:", gradle testLogging "클래스 > 메서드 SKIPPED".
+ */
+function skippedNames(text) {
+  const res = [
+    /^\s*﹣ (.+?) \([\d.]+m?s\) # SKIP\b/gm,
+    /^\s*ok \d+ - (.+?) # SKIP\b/gm,
+    /^\s*↓ (.+?)(?: \[skipped\]| \(\d+ tests?[^)]*\))?\s*$/gm,
+    /^\s*○ skipped (.+?)\s*$/gm,
+    /^(?:\[\w+\]\s+)?Tests run:.*Skipped:\s*[1-9]\d*, Time elapsed:.*?\bin (\S+)\s*$/gm,
+    /^SKIPPED \[\d+\] ([^\s:]+:\d+)/gm,
+    /^\s*([^>\s].* > .+?) SKIPPED\s*$/gm,
+  ];
+  const names = [];
+  for (const re of res) {
+    let m;
+    while ((m = re.exec(text))) if (!names.includes(m[1])) names.push(m[1]);
+  }
+  return names;
 }
 
 module.exports = { parseTestSummary, CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };

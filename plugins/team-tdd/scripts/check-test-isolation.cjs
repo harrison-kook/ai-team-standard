@@ -9,6 +9,7 @@
 //     줄을 지운 수정(M)·삭제(D)·바이너리는 WARN(리뷰어 확인), 줄 추가만 한 수정은 INFO.
 //   - --green: 마지막에 HEAD 에서 testCommand 가 통과하는지도 본다. --verbose: 명령 출력을 모두 보여 준다(기본은 요약).
 //   - Red 는 러너의 테스트 단위 실패 요약(실패 1개 이상)으로 판정한다. 요약이 없거나 실패 0개면 실행 실패로 보고 종료 코드 2.
+//   - 새 테스트가 모두 건너뛰어졌으면(외부 의존이 없어 조건·프로필로 건너뜀) FAIL 이 아니라 WARN(건너뛴 테스트 이름, 못 찾으면 파일).
 //   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경·테스트 실행 실패)
 'use strict';
 const path = require('path');
@@ -57,6 +58,11 @@ function showTail(result) {
   console.log(`  $ ${result.command}`);
   if (all.length > tail.length) console.log(`  ... (앞 ${all.length - tail.length}줄 생략, 전체는 --verbose)`);
   for (const l of tail) console.log('  | ' + l);
+}
+
+/** 이름 목록을 앞 10개만 보이고 나머지는 "외 N개"로 줄인다 */
+function listShort(names, max = 10) {
+  return names.length > max ? `${names.slice(0, max).join(', ')} 외 ${names.length - max}개` : names.join(', ');
 }
 
 function usage() {
@@ -206,6 +212,17 @@ function main() {
           }
           const r = run(expandTemplate(profile.red, items), cwd);
           if (r.status === 0) {
+            // 외부 의존(DB 등)이 없는 환경에서 조건·프로필로 건너뛴 테스트는 Red 도 "구현 전 통과"도 아니다.
+            // 건너뛰게 만들어 Red 확인을 피할 수 있으므로 WARN 에 건너뛴 테스트 이름(못 찾으면 파일)을 보인다.
+            const s0 = parseTestSummary(r.output);
+            if (s0 && !s0.loadError && s0.failed === 0 && s0.passed === 0 && s0.skipped > 0) {
+              const what = s0.skippedNames.length ? `건너뛴 테스트 ${listShort(s0.skippedNames)}` : `건너뛴 테스트 파일 ${listShort(items.map((i) => i.file))}`;
+              console.log(
+                `WARN: [${profile.name}] 새 테스트가 모두 건너뛰어져 Red 를 확인하지 못했습니다 (${short}, 건너뜀 ${s0.skipped}): ${what} - ` +
+                  '외부 의존(DB 등)이 없어 조건·프로필로 건너뛴 것이면 그 의존이 있는 환경에서 Red 를 확인해 결과를 MR 설명에 붙이세요. 리뷰어 확인 필요'
+              );
+              continue;
+            }
             console.log(`FAIL: [${profile.name}] 새 테스트가 구현 전에도 모두 통과합니다 (테스트 커밋 ${short}, 의미 없는 테스트일 수 있음)`);
             showTail(r);
             return 1;
@@ -226,7 +243,12 @@ function main() {
             showTail(r);
             return 2;
           }
-          console.log(`OK: [${profile.name}] Red 확인 (${short}, 대상 ${items.length}개, 실패 ${sum.failed} / 통과 ${sum.passed})`);
+          console.log(`OK: [${profile.name}] Red 확인 (${short}, 대상 ${items.length}개, 실패 ${sum.failed} / 통과 ${sum.passed}${sum.skipped ? ` / 건너뜀 ${sum.skipped}` : ''})`);
+          if (sum.skipped > 0) {
+            console.log(
+              `INFO: [${profile.name}] 대상 파일에 건너뛴 테스트 ${sum.skipped}개(${short})${sum.skippedNames.length ? `: ${listShort(sum.skippedNames)}` : ''} - 건너뛴 테스트의 Red 는 확인하지 못했습니다. 리뷰어 확인 필요`
+            );
+          }
           if (sum.errorsOnly) {
             console.log(
               `INFO: [${profile.name}] 실패 단정 없이 예외로만 Red 입니다(${short}, Failures 0 / Errors ${sum.failed}) - 스텁의 "구현 전" 예외면 정상입니다. 예외가 스텁에서 났는지 리뷰어 확인 필요`
