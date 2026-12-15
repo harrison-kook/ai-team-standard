@@ -405,3 +405,30 @@ test('style: 커밋은 구현 커밋으로 본다 — feat 뒤 구현 파일만 
   assert.equal(b.code, 1, b.out);
   assert.match(b.out, /FAIL: .*style: 테스트 정렬.*테스트 파일을 변경/);
 });
+
+// ---------- QA 반영: 러너 로드·환경 오류는 오류, 예외로만 Red 는 INFO ----------
+
+test('node --test 실패가 모듈 없음뿐이면 Red 로 세지 않고 오류(종료 코드 2)', () => {
+  const dir = repoWithRedOutput("Error: Cannot find module '../src/a.cjs'\n  code: 'MODULE_NOT_FOUND',\n✖ tests/a.test.cjs\nℹ tests 1\nℹ pass 0\nℹ fail 1\n");
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /테스트를 실행하지 못했/);
+  assert.match(r.out, /Cannot find module/, '원인을 보여 준다');
+  assert.doesNotMatch(r.out, /OK: \[p\] Red 확인/);
+});
+
+test('surefire ApplicationContext 로드 실패(Errors 만)는 Red 가 아니라 오류(종료 코드 2)', () => {
+  const dir = repoWithRedOutput('java.lang.IllegalStateException: Failed to load ApplicationContext\n[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0\n');
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /테스트를 실행하지 못했/);
+  assert.match(r.out, /Failed to load ApplicationContext/);
+});
+
+test('surefire 스텁 예외(Errors 만)는 Red 로 인정하고 "실패 단정 없이 예외로만 Red" INFO', () => {
+  const dir = repoWithRedOutput('java.lang.UnsupportedOperationException: 구현 전\n[ERROR] Tests run: 3, Failures: 0, Errors: 3, Skipped: 0\n');
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인 .*실패 3 \/ 통과 0/);
+  assert.match(r.out, /INFO: \[p\] .*실패 단정 없이 예외로만 Red/);
+});

@@ -188,3 +188,75 @@ test('parseTestSummary: 실행 자체의 실패(모듈 없음·컴파일 오류�
     assert.ok(!r || r.failed === 0, `실패 테스트로 세지 않는다: ${out}`);
   }
 });
+
+// ---------- QA 반영: 러너의 로드·환경 오류는 Red 가 아니다(loadError), 예외로만 Red(errorsOnly) ----------
+
+// node --test(spec): 없는 모듈을 require 하는 테스트 파일 하나 — 파일 자체가 실패 1개로 잡힌다
+const NODE_LOAD_FAIL = [
+  "Error: Cannot find module '../src/order.cjs'",
+  'Require stack:',
+  '- /w/tests/order.test.cjs',
+  "  code: 'MODULE_NOT_FOUND',",
+  '✖ tests/order.test.cjs (84ms)',
+  'ℹ tests 1',
+  'ℹ pass 0',
+  'ℹ fail 1',
+  '',
+].join('\n');
+
+test('parseTestSummary: node --test 실패가 모듈 없음뿐이면 loadError(Red 아님)', () => {
+  for (const out of [
+    NODE_LOAD_FAIL,
+    NODE_LOAD_FAIL.replace(/ℹ /g, '# '),
+    "Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/w/src/order.mjs' imported from /w/tests/order.test.mjs\n✖ tests/order.test.mjs\nℹ pass 0\nℹ fail 1\n",
+  ]) {
+    const r = parseTestSummary(out);
+    assert.equal(r.runner, 'node', out);
+    assert.ok(r.loadError, `loadError 여야 한다: ${out}`);
+  }
+});
+
+test('parseTestSummary: node --test 에 모듈 없음 말고도 실패 단정이 있으면 loadError 아님', () => {
+  const out = NODE_LOAD_FAIL.replace('ℹ pass 0\nℹ fail 1', "✖ 주문 합계 (1ms)\n  AssertionError [ERR_ASSERTION]: 1 !== 2\nℹ pass 3\nℹ fail 2");
+  const r = parseTestSummary(out);
+  assert.equal(r.failed, 2);
+  assert.ok(!r.loadError, '실제 실패가 섞이면 Red');
+  assert.ok(!parseTestSummary('✖ 합계\nℹ pass 0\nℹ fail 1\n').loadError, '모듈 없음이 없으면 Red');
+});
+
+test('parseTestSummary: surefire Errors 만(스텁 예외)은 Red 로 세되 errorsOnly 로 알린다', () => {
+  const out = 'java.lang.UnsupportedOperationException: 구현 전\n\tat order.OrderService.total(OrderService.java:9)\n[ERROR] Tests run: 3, Failures: 0, Errors: 3, Skipped: 0\n';
+  const r = parseTestSummary(out);
+  assert.equal(r.runner, 'surefire');
+  assert.equal(r.failed, 3);
+  assert.equal(r.errorsOnly, true);
+  assert.ok(!r.loadError);
+  assert.ok(!parseTestSummary('[ERROR] Tests run: 3, Failures: 1, Errors: 2, Skipped: 0\n').errorsOnly, '실패 단정이 있으면 errorsOnly 아님');
+});
+
+test('parseTestSummary: surefire·gradle 출력에 컨텍스트 로드·환경 오류가 있으면 loadError', () => {
+  const env = [
+    'java.lang.IllegalStateException: Failed to load ApplicationContext',
+    'Caused by: java.net.ConnectException: Connection refused',
+    'java.lang.ClassNotFoundException: order.OrderRepository',
+  ];
+  for (const line of env) {
+    for (const summary of ['[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0', '1 tests completed, 1 failed']) {
+      const r = parseTestSummary(`${line}\n\tat x.y(Z.java:1)\n${summary}\n`);
+      assert.ok(r, `${line} / ${summary}`);
+      assert.ok(r.loadError, `loadError 여야 한다: ${line} / ${summary}`);
+    }
+  }
+  const stub = parseTestSummary('java.lang.UnsupportedOperationException: 구현 전\n3 tests completed, 3 failed\n');
+  assert.equal(stub.runner, 'gradle');
+  assert.equal(stub.failed, 3);
+  assert.ok(!stub.loadError, 'gradle 스텁 예외는 Red');
+});
+
+test('parseTestSummary: vitest 요약은 형식까지 맞는 줄만 본다(사용자 로그의 "Tests  …" 줄 무시)', () => {
+  const r = parseTestSummary(' Test Files  1 failed (1)\n      Tests  2 failed | 1 skipped | 3 passed (6)\n   Duration  1s\n  Tests  재시도 4 failed 로그\n');
+  assert.equal(r.runner, 'vitest');
+  assert.equal(r.failed, 2);
+  assert.equal(r.passed, 3);
+  assert.equal(parseTestSummary('stdout | a.test.ts\n  Tests  3 failed earlier in setup\n'), null, '요약 형식이 아니면 요약 없음');
+});
