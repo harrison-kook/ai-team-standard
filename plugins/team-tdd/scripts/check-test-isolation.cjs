@@ -2,8 +2,10 @@
 // 테스트 격리 검사: 구현 커밋이 테스트를 바꾸지 않았는지, 구현 전 테스트가 Red(실패)였는지 확인한다.
 // 언어와 무관하다. 무엇이 테스트·구현인지, Red 를 어떻게 확인하는지는 프로젝트 루트의 tdd.config.json 이 정한다.
 //
-// 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>]
+// 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>] [--green] [--verbose]
 //   - 작업 변경은 먼저 커밋한다(Red 확인 때 커밋을 checkout 한다).
+//   - test→feat 순환을 여러 번 해도 순환마다 그 test: 커밋에서 새·바뀐 테스트의 Red 를 확인한다.
+//   - --green: 마지막에 HEAD 에서 testCommand 가 통과하는지도 본다. --verbose: 명령 출력을 모두 보여 준다(기본은 요약).
 //   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경)
 'use strict';
 const path = require('path');
@@ -29,23 +31,54 @@ function shell() {
   return { file: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c'] };
 }
 
+let verbose = false;
+const TAIL_LINES = 40;
+
+/** 명령을 돌린다. 기본은 출력을 모아 두었다가 실패를 알릴 때만 끝부분을 보여 주고, --verbose 면 그대로 흘려보낸다. */
 function run(command, cwd) {
   const sh = shell();
-  console.log(`$ ${command}`);
-  const r = spawnSync(sh.file, [...sh.args, command], { cwd, stdio: 'inherit' });
-  return r.status === null ? 1 : r.status;
+  if (verbose) {
+    console.log(`$ ${command}`);
+    const r = spawnSync(sh.file, [...sh.args, command], { cwd, stdio: 'inherit' });
+    return { status: r.status === null ? 1 : r.status, output: '' };
+  }
+  const r = spawnSync(sh.file, [...sh.args, command], { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const output = `${r.stdout || ''}${r.stderr || ''}${r.error ? String(r.error) : ''}`;
+  return { status: r.status === null ? 1 : r.status, output, command };
+}
+
+/** 실패를 알릴 때 붙이는 명령 출력의 끝부분(--verbose 면 이미 보였으므로 생략) */
+function showTail(result) {
+  if (verbose || !result.output) return;
+  const all = result.output.split(/\r?\n/);
+  while (all.length && !all[all.length - 1].trim()) all.pop();
+  const tail = all.slice(-TAIL_LINES);
+  console.log(`  $ ${result.command}`);
+  if (all.length > tail.length) console.log(`  ... (앞 ${all.length - tail.length}줄 생략, 전체는 --verbose)`);
+  for (const l of tail) console.log('  | ' + l);
+}
+
+function usage() {
+  console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>] [--green] [--verbose]  (예: origin/<기본 브랜치>, CLAUDE.md 참고)');
+  console.error('  --green    마지막에 HEAD 에서 프로필의 testCommand 가 통과하는지도 본다');
+  console.error('  --verbose  명령 출력을 모두 보여 준다(기본은 요약, 실패 때만 끝부분)');
+  return 2;
 }
 
 function main() {
   const args = process.argv.slice(2);
+  const take = (flag) => {
+    const i = args.indexOf(flag);
+    if (i >= 0) args.splice(i, 1);
+    return i >= 0;
+  };
+  verbose = take('--verbose');
+  const green = take('--green');
   const pi = args.indexOf('--profile');
   const onlyProfile = pi >= 0 ? args[pi + 1] : undefined;
   if (pi >= 0) args.splice(pi, 2);
   const base = args[0];
-  if (!base || (pi >= 0 && !onlyProfile)) {
-    console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>]  (예: origin/<기본 브랜치>, CLAUDE.md 참고)');
-    return 2;
-  }
+  if (!base || (pi >= 0 && !onlyProfile) || args.length > 1) return usage();
   const root = git('rev-parse', '--show-toplevel');
   let config;
   try {
@@ -67,16 +100,20 @@ function main() {
     return 2;
   }
 
+  // 1. 커밋 규칙 + 순환 나누기. 순환 = 연달아 나온 test: 커밋들(사이의 chore: 스텁 포함) 뒤에 오는 구현 커밋.
+  //    Red 는 순환마다 마지막 test: 커밋에서, 그 순환의 test: 커밋들이 더하거나 바꾼 테스트로 확인한다.
   let seenImpl = false;
-  let redCommit = '';
+  let pending = null; // { commits: [{sha, subject, afterImpl}], files: Set }
+  const cycles = [];
   let status = 0;
   for (const sha of lines(git('rev-list', '--reverse', `${base}..HEAD`))) {
     const subject = git('log', '-1', '--format=%s', sha);
     const files = lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', sha));
     const short = sha.slice(0, 8);
     if (TEST_RE.test(subject)) {
-      if (seenImpl) console.log(`WARN: 구현 이후 테스트 변경 ${short} (${subject}) - 리뷰어 확인 필요`);
-      else redCommit = sha;
+      if (!pending) pending = { commits: [], files: new Set() };
+      pending.commits.push({ sha, subject, afterImpl: seenImpl });
+      for (const f of lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', '--diff-filter=AM', sha))) pending.files.add(f);
       continue;
     }
     if (files.some((f) => classify(f, config).kind === 'test')) {
@@ -84,45 +121,93 @@ function main() {
       status = 1;
     }
     // 스텁(chore:)은 구현 코드를 건드려도 구현으로 세지 않는다
-    if (!STUB_RE.test(subject) && files.some((f) => classify(f, config).kind === 'main')) seenImpl = true;
+    if (!STUB_RE.test(subject) && files.some((f) => classify(f, config).kind === 'main')) {
+      seenImpl = true;
+      if (pending) {
+        cycles.push({ redCommit: pending.commits[pending.commits.length - 1].sha, files: [...pending.files] });
+        pending = null;
+      }
+    }
   }
   if (status !== 0) return status;
 
-  // 구현 커밋이 없는 MR(테스트 정리·기존 기능 테스트 보강)은 Red 확인을 하지 않는다
-  if (redCommit && !seenImpl) {
-    console.log('OK: 구현 커밋이 없어 Red 확인을 생략합니다');
-    redCommit = '';
+  // 뒤에 구현 커밋이 없는 test: 커밋
+  if (pending) {
+    if (!seenImpl) {
+      // 구현 커밋이 없는 MR(테스트 정리·기존 기능 테스트 보강)은 Red 확인을 하지 않는다
+      console.log('OK: 구현 커밋이 없어 Red 확인을 생략합니다');
+    } else {
+      for (const c of pending.commits.filter((x) => x.afterImpl)) {
+        console.log(`WARN: 구현 이후 테스트 변경 ${c.sha.slice(0, 8)} (${c.subject}) - 뒤에 구현 커밋이 없어 Red 확인 생략, 리뷰어 확인 필요`);
+      }
+    }
   }
 
-  if (redCommit) {
-    const mergeBase = git('merge-base', base, redCommit);
-    const changed = lines(git('diff', '--name-only', '--diff-filter=AM', mergeBase, redCommit));
-    // --profile 이면 그 프로필만 Red 확인한다(CI 에서 언어별 이미지로 나눠 돌릴 때). 커밋 규칙 검사는 항상 전체.
-    const targets = redTargets(changed, config).filter((t) => !onlyProfile || t.profile.name === onlyProfile);
-    if (targets.length) {
-      let original;
-      try {
-        original = git('symbolic-ref', '-q', '--short', 'HEAD');
-      } catch (e) {
-        original = git('rev-parse', 'HEAD'); // 분리된 HEAD(CI)
-      }
-      git('checkout', '-q', redCommit);
-      try {
+  // 2. 순환마다 Red 확인
+  const forProfile = (t) => !onlyProfile || t.profile.name === onlyProfile;
+  const work = cycles
+    .map((c) => {
+      const existing = c.files.filter((f) => {
+        try {
+          git('cat-file', '-e', `${c.redCommit}:${f}`);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      });
+      // --profile 이면 그 프로필만 Red 확인한다(CI 에서 언어별 이미지로 나눠 돌릴 때). 커밋 규칙 검사는 항상 전체.
+      return { ...c, targets: redTargets(existing, config).filter(forProfile) };
+    })
+    .filter((c) => c.targets.length);
+  if (work.length || green) {
+    let original;
+    try {
+      original = git('symbolic-ref', '-q', '--short', 'HEAD');
+    } catch (e) {
+      original = git('rev-parse', 'HEAD'); // 분리된 HEAD(CI)
+    }
+    try {
+      for (const { redCommit, targets } of work) {
+        const short = redCommit.slice(0, 8);
+        git('checkout', '-q', redCommit);
         for (const { profile, items } of targets) {
           const cwd = path.join(root, profile.dir || '.');
-          if (profile.compile && run(profile.compile, cwd) !== 0) {
-            console.log(`FAIL: [${profile.name}] 테스트 커밋이 컴파일되지 않습니다 (스텁 누락?)`);
+          if (profile.compile) {
+            const c = run(profile.compile, cwd);
+            if (c.status !== 0) {
+              console.log(`FAIL: [${profile.name}] 테스트 커밋이 컴파일되지 않습니다 (${short}, 스텁 누락?)`);
+              showTail(c);
+              return 1;
+            }
+          }
+          const r = run(expandTemplate(profile.red, items), cwd);
+          if (r.status === 0) {
+            console.log(`FAIL: [${profile.name}] 새 테스트가 구현 전에도 모두 통과합니다 (테스트 커밋 ${short}, 의미 없는 테스트일 수 있음)`);
+            showTail(r);
             return 1;
           }
-          if (run(expandTemplate(profile.red, items), cwd) === 0) {
-            console.log(`FAIL: [${profile.name}] 새 테스트가 구현 전에도 모두 통과합니다 (의미 없는 테스트일 수 있음)`);
-            return 1;
-          }
-          console.log(`OK: [${profile.name}] Red 확인 (${redCommit.slice(0, 8)}, 테스트 ${items.length}개)`);
+          console.log(`OK: [${profile.name}] Red 확인 (${short}, 테스트 ${items.length}개)`);
         }
-      } finally {
-        git('checkout', '-q', original);
       }
+      // 3. HEAD Green 확인(선택)
+      if (green) {
+        git('checkout', '-q', original);
+        for (const profile of config.profiles.filter((p) => !onlyProfile || p.name === onlyProfile)) {
+          if (!profile.testCommand) {
+            console.log(`WARN: [${profile.name}] testCommand 가 없어 Green 확인을 건너뜁니다`);
+            continue;
+          }
+          const r = run(profile.testCommand, path.join(root, profile.dir || '.'));
+          if (r.status !== 0) {
+            console.log(`FAIL: [${profile.name}] HEAD 에서 테스트가 실패합니다 (${profile.testCommand})`);
+            showTail(r);
+            return 1;
+          }
+          console.log(`OK: [${profile.name}] Green 확인 (HEAD)`);
+        }
+      }
+    } finally {
+      git('checkout', '-q', original);
     }
   }
   console.log('OK: 테스트 격리 검사 통과');
