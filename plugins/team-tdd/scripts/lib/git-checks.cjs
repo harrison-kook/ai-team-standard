@@ -12,6 +12,8 @@ const GIT_OPTS_WITH_VALUE = ['-C', '-c', '--git-dir', '--work-tree', '--namespac
 const PUSH_OPTS_WITH_VALUE = ['-o', '--push-option', '--repo', '--receive-pack', '--exec'];
 // 브랜치 대상이 아니라 정해진 묶음을 보내는 옵션(대상 없는 push 로 보지 않는다)
 const PUSH_SET_OPTS = ['--all', '--branches', '--mirror', '--tags'];
+// 그중 로컬 브랜치를 모두 보내는 옵션(기본 브랜치가 로컬에 있으면 기본 브랜치도 간다)
+const PUSH_BRANCH_SET_OPTS = ['--all', '--branches', '--mirror'];
 
 // push 다음에 오는 삭제 옵션(뒤의 이름이 지울 원격 브랜치다)
 const PUSH_DELETE_OPTS = ['-d', '--delete'];
@@ -19,13 +21,18 @@ const PUSH_DELETE_OPTS = ['-d', '--delete'];
 /**
  * 셸 명령에서 `git push` 조각을 찾아 나눈다. Bash·PowerShell 문법을 함께 본다
  * (PowerShell 호출 연산자 `& git push`, `;`로 이은 명령, 앞의 `VAR=값`, git 전역 옵션).
- * 따옴표 안까지 정확히 해석하지는 않는다(흔한 형태만 본다).
- * @returns [{ segment, positionals, setOpt, del }] positionals 는 원격 이름과 refspec 들
+ * 따옴표 안까지 정확히 해석하지는 않는다(흔한 형태만 본다). 토큰 앞뒤를 감싼 따옴표("main", 'main')는 벗긴다.
+ * @returns [{ segment, positionals, setOpt, branchSetOpt, del }] positionals 는 원격 이름과 refspec 들,
+ *   branchSetOpt 는 로컬 브랜치를 모두 보내는 옵션(--all·--branches·--mirror) 이름 또는 ''
  */
 function pushCommands(command) {
   const found = [];
   for (const segment of String(command || '').split(/&&|\|\||[;|\n]/)) {
-    const tokens = segment.trim().split(/\s+/).filter(Boolean);
+    const tokens = segment
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((t) => t.replace(/^(['"])(.+)\1$/, '$2'));
     let i = tokens[0] === '&' ? 1 : 0; // PowerShell 호출 연산자
     while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) i++; // 앞의 VAR=값
     if (!/^(?:.*[\\/])?git(?:\.exe)?$/.test(tokens[i] || '')) continue;
@@ -34,11 +41,13 @@ function pushCommands(command) {
     if (tokens[i] !== 'push') continue;
     const positionals = [];
     let setOpt = false;
+    let branchSetOpt = '';
     let del = false;
     for (i++; i < tokens.length; i++) {
       const t = tokens[i];
       if (t.startsWith('-')) {
         if (PUSH_SET_OPTS.includes(t)) setOpt = true;
+        if (!branchSetOpt && PUSH_BRANCH_SET_OPTS.includes(t)) branchSetOpt = t;
         if (PUSH_DELETE_OPTS.includes(t)) del = true;
         if (PUSH_OPTS_WITH_VALUE.includes(t)) i++;
         continue;
@@ -46,7 +55,7 @@ function pushCommands(command) {
       if (/^\d?>/.test(t) || t === '2>&1') break; // 리다이렉션부터는 인자가 아니다
       positionals.push(t);
     }
-    found.push({ segment: segment.trim(), positionals, setOpt, del });
+    found.push({ segment: segment.trim(), positionals, setOpt, branchSetOpt, del });
   }
   return found;
 }
@@ -85,14 +94,19 @@ function defaultBranches(cwd) {
 /**
  * 셸 명령에서 기본 브랜치로 가는 `git push`를 찾는다.
  * 대상이 기본 브랜치인 push(`git push origin main`, `HEAD:main`, `refs/heads/main`, 삭제 포함)와
- * 현재 브랜치가 기본 브랜치일 때 대상 없는 push·`HEAD` push.
+ * 현재 브랜치가 기본 브랜치일 때 대상 없는 push·`HEAD` push, 기본 브랜치가 로컬에 있을 때 `--all`·`--branches`·`--mirror`.
  * @param {string} command
- * @param {{ current: string, defaults: string[] }} ctx 현재 브랜치 이름(분리된 HEAD 면 ''), 기본 브랜치 목록
- * @returns { segment, branch } 또는 null
+ * @param {{ current: string, defaults: string[], local?: string[] }} ctx 현재 브랜치 이름(분리된 HEAD 면 ''), 기본 브랜치 목록, 로컬 브랜치 이름들
+ * @returns { segment, branch, setOpt? } 또는 null(setOpt 는 막은 --all·--mirror 등)
  */
-function defaultBranchPush(command, { current = '', defaults = [] } = {}) {
+function defaultBranchPush(command, { current = '', defaults = [], local = [] } = {}) {
   const isDefault = (name) => !!name && defaults.includes(name);
   for (const p of pushCommands(command)) {
+    if (p.branchSetOpt) {
+      const branch = defaults.find((d) => local.includes(d));
+      if (branch) return { segment: p.segment, branch, setOpt: p.branchSetOpt };
+      continue;
+    }
     if (p.setOpt) continue;
     const refspecs = p.positionals.slice(1);
     if (refspecs.length === 0) {
@@ -111,7 +125,13 @@ function defaultBranchPush(command, { current = '', defaults = [] } = {}) {
 }
 
 /** 기본 브랜치 대상 push 를 막을 때 보여 줄 문장 */
-function defaultBranchHelp({ branch }) {
+function defaultBranchHelp({ branch, setOpt }) {
+  if (setOpt) {
+    return (
+      `\`${setOpt}\` 는 로컬의 기본 브랜치(${branch})도 보냅니다. 기본 브랜치에는 직접 push 하지 않습니다. ` +
+      '보낼 브랜치를 지정해 `git push -u origin <브랜치>` 로 push 한 뒤 MR 로 합칩니다. 머지는 사람이 합니다.'
+    );
+  }
   return (
     `기본 브랜치(${branch})에는 직접 push 하지 않습니다. 작업 브랜치를 만들어(\`git switch --no-track -c <브랜치> origin/${branch}\`) ` +
     '커밋을 옮기고, `git push -u origin <브랜치>` 뒤 MR 로 합칩니다. 머지는 사람이 합니다.'
