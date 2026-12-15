@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 
 const { catalog, validate, generate } = require('../plugins/team-tdd/scripts/new-project/generate.cjs');
 const PLUGIN = path.resolve(__dirname, '../plugins/team-tdd');
@@ -484,12 +485,12 @@ test('apiProxyTarget: 백엔드 포트로 http://localhost:<포트>, 백엔드�
   assert.equal(apiProxyTarget({}), '');
 });
 
-test('React·Vue: vite.config.js 의 개발 서버가 /api 를 고른 백엔드 포트로 넘긴다', () => {
+test('React·Vue: vite.config.js 의 개발 서버가 /api 를 BACKEND_URL(없으면 고른 백엔드 포트)로 넘긴다', () => {
   for (const [stack, port] of Object.entries(BACKEND_PORTS)) {
     const r = generate({ ...base, backend: { stack }, frontends: [{ stack: 'react', name: 'admin' }, { stack: 'vue', name: 'user' }] });
     for (const app of ['admin', 'user']) {
       const cfg = file(r, `frontend/${app}/vite.config.js`);
-      assert.match(cfg, /server:\s*\{\s*proxy:\s*\{\s*'\/api':\s*'http:\/\/localhost:(\d+)'/, `${stack}/${app}`);
+      assert.match(cfg, /server:\s*\{\s*proxy:\s*\{\s*'\/api':\s*process\.env\.BACKEND_URL \|\| 'http:\/\/localhost:(\d+)'/, `${stack}/${app}`);
       assert.equal(cfg.match(/localhost:(\d+)/)[1], String(port), `${stack}/${app}`);
       assert.match(cfg, /test:\s*\{\s*environment:\s*'jsdom'/, '테스트 설정은 그대로');
     }
@@ -501,22 +502,41 @@ test('React·Vue: 백엔드가 없으면 프록시를 넣지 않는다', () => {
   assert.doesNotMatch(file(r, 'frontend/web/vite.config.js'), /proxy/);
 });
 
-test('Angular: proxy.conf.json 과 serve 의 proxyConfig 로 /api 를 백엔드 포트로 넘긴다', () => {
+test('Angular: proxy.conf.cjs 와 serve 의 proxyConfig 로 /api 를 BACKEND_URL(없으면 백엔드 포트)로 넘긴다', () => {
   const r = generate({ ...base, backend: { stack: 'aspnet' }, frontends: [{ stack: 'angular', name: 'console' }] });
-  const proxy = JSON.parse(file(r, 'frontend/console/proxy.conf.json'));
-  assert.equal(proxy['/api'].target, 'http://localhost:5000');
+  assert.ok(!has(r, 'frontend/console/proxy.conf.json'), '환경변수를 읽도록 JSON 대신 JS 설정');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ng-proxy-'));
+  const f = path.join(tmp, 'proxy.conf.cjs');
+  fs.writeFileSync(f, file(r, 'frontend/console/proxy.conf.cjs'));
+  const load = (env) => {
+    const saved = process.env.BACKEND_URL;
+    if (env === undefined) delete process.env.BACKEND_URL;
+    else process.env.BACKEND_URL = env;
+    try {
+      delete require.cache[require.resolve(f)];
+      return require(f);
+    } finally {
+      if (saved === undefined) delete process.env.BACKEND_URL;
+      else process.env.BACKEND_URL = saved;
+    }
+  };
+  assert.equal(load(undefined)['/api'].target, 'http://localhost:5000');
+  assert.equal(load(undefined)['/api'].secure, false);
+  assert.equal(load('http://localhost:5100')['/api'].target, 'http://localhost:5100');
   const ng = JSON.parse(file(r, 'frontend/console/angular.json'));
-  assert.equal(Object.values(ng.projects)[0].architect.serve.options.proxyConfig, 'proxy.conf.json');
+  assert.equal(Object.values(ng.projects)[0].architect.serve.options.proxyConfig, 'proxy.conf.cjs');
   const none = generate({ ...base, frontends: [{ stack: 'angular', name: 'console' }] });
-  assert.ok(!has(none, 'frontend/console/proxy.conf.json'));
+  assert.ok(!has(none, 'frontend/console/proxy.conf.cjs'));
 });
 
 test('생성 안내: 프런트 /api 프록시가 가리키는 백엔드 포트와 바꿀 곳을 알린다', () => {
   const r = generate({ ...base, backend: { stack: 'spring-gradle' }, frontends: [{ stack: 'react', name: 'web' }] });
   assert.ok(r.notes.some((n) => /\/api/.test(n) && /8080/.test(n) && /vite\.config\.js/.test(n)), r.notes.join('\n'));
+  assert.ok(r.notes.some((n) => /BACKEND_URL/.test(n)), '다른 포트로 띄울 때 쓰는 환경변수');
   const md = file(r, 'CLAUDE.md');
   assert.match(md, /\/api/);
   assert.match(md, /localhost:8080/);
+  assert.match(md, /BACKEND_URL=http:\/\/localhost:<포트>/);
 });
 
 // ---------- v0.7.0 P1-4. 브랜치 이름: 2레벨 ID 브랜치, 점↔하이픈, 기능ID 없는 공통 작업 ----------

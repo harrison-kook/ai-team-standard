@@ -393,3 +393,9 @@ test('P1-6 공통 규칙·tdd.md: 기반 작업(기능 아닌 작업)의 구현 
     assert.match(s, /chore:.*스텁으로 (본다|세)/);
   }
 });
+
+test('P1-3 compare-screens: 백엔드를 다른 포트로 띄우면 프런트 개발 서버를 BACKEND_URL 로 띄운다(설정 파일을 고치지 않는다)', () => {
+  const s = read('skills/compare-screens/SKILL.md');
+  assert.match(s, /BACKEND_URL=http:\/\/localhost:<포트>/);
+  assert.match(s, /\$env:BACKEND_URL/, 'PowerShell 사용법');
+});
