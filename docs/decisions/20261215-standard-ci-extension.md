@@ -1,0 +1,36 @@
+---
+title: 생성 CI 확장 지점은 tdd.config.json 의 profiles[].ci 와 .gitlab-ci.local.yml, 격리 검사 작업은 Node 18 미만이면 멈춘다
+date: 2026-12-15
+area: standard
+ids: []
+status: 확정
+replaces: []
+resolves: []
+---
+
+## 결정
+
+파일럿 2차 P1(v0.8.0) 4번. 현상: `gen-gitlab-ci` 생성본을 손으로 고치면(DB 서비스·변수·스크립트) 재생성 때 사라졌다. JVM·python 이미지의 격리 검사 작업은 apt 로 nodejs 를 깔아 Node 버전이 이미지마다 달랐다. PM 이 추천안을 확인했다.
+
+1. 프로필의 선택 항목 `ci`: `services`(이미지 문자열 또는 `{ "name": … }` 객체), `variables`, `scriptBefore`·`scriptAfter`(빌드·격리 검사 명령 앞뒤), `isolationImage`(격리 검사 작업만 쓰는 이미지). `services`·`variables`·스크립트는 그 프로필의 빌드 작업과 `test-isolation-<프로필>` 작업에 함께 넣는다(격리 검사도 테스트를 돌린다). 형식이 틀리면 생성기가 오류.
+2. 생성본 위쪽에 `include: local .gitlab-ci.local.yml`(`rules: exists`, 파일이 없으면 무시). 새 작업이나 생성 작업에 **없는** 키를 더할 때 쓴다. GitLab 은 include 한 파일보다 `.gitlab-ci.yml`의 값을 우선하므로 생성 작업의 키는 덮어쓸 수 없다(가이드에 적었다, PM 지시). 숨은 템플릿 `extends` 방식은 같은 우선 규칙 때문에 덮어쓰기가 헷갈려 넣지 않았다.
+3. 격리 검사 작업 `before_script`: node 설치 뒤 Node 18 미만이면 `isolationImage`를 안내하며 멈춘다. node 이미지 프로필은 고른 `node:<버전>` 태그 그대로다(세부 태그 고정은 하지 않는다, PM 확인).
+4. 비밀값(PM 지시): `tdd.config.json`은 커밋되므로 이름이 `PASSWORD`·`PASSWD`·`TOKEN`·`SECRET`·`API_KEY`·`PRIVATE_KEY`·`CREDENTIAL`을 포함(대소문자 무시)하는 변수에 값이 직접 적혀 있으면 생성기(표준 오류)와 격리 검사가 WARN 을 낸다(최상위 `ci.variables`와 `profiles[].ci.variables`). `$VAR`·`${VAR}` 참조는 통과, 경고에 값은 넣지 않는다. 가이드에 "비밀값은 GitLab CI 변수로".
+
+내가 정한 값(다르게 정하면 바꾼다):
+
+- 스크립트 앞뒤 이름은 GitLab 의 `before_script`·`after_script`(항상 도는 뒷정리)와 헷갈리지 않게 `scriptBefore`·`scriptAfter`.
+- 비밀값은 경고만 하고 생성은 한다(테스트용 고정값일 수 있다).
+- `include:rules:exists`는 GitLab 15 대 이후 기능이다. 그보다 오래된 GitLab 이면 빈 `.gitlab-ci.local.yml`을 두거나 include 줄을 지운다.
+
+## 이유
+
+생성본은 언제든 다시 만들 수 있어야 한다. 손으로 고칠 곳을 생성본 밖으로 빼면 재생성해도 남는다.
+
+## 영향
+
+- 플러그인 업데이트(0.8.0) 뒤 init-project 로 `.gitlab-ci.yml`을 다시 만들어야 include·Node 확인·`profiles[].ci`가 들어간다. 손으로 고친 생성본은 그 내용을 `profiles[].ci`·`.gitlab-ci.local.yml`로 옮긴 뒤 재생성한다.
+
+## 관련
+
+`20261208-standard-ci-build-runs-tests`, `20261211-standard-ci-lfs`
