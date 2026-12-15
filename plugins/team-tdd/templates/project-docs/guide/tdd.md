@@ -44,7 +44,7 @@ QA 가 따로 없다고 보고 테스트를 유일한 안전장치로 다룬다.
     "isolationImage": "<JDK 와 Node 18+ 가 든 이미지:태그>"
   }
   ```
-  `scriptBefore`·`scriptAfter`는 빌드·격리 검사 명령의 앞뒤에 붙는다. `isolationImage`는 격리 검사 작업만 쓰는 이미지다. 격리 검사 작업은 이미지에 node 가 없으면 apt 로 설치하는데 버전이 이미지마다 달라, Node 18 미만이면 멈춘다. 그때 Node 18+ 가 든 이미지(태그 고정)를 준다.
+  `scriptBefore`·`scriptAfter`는 빌드·격리 검사 명령의 앞뒤에 붙는다. `isolationImage`는 격리 검사 작업만 쓰는 이미지다. 격리 검사 작업은 이미지에 node 가 없으면 apt 로 설치하는데 버전이 이미지마다 달라, Node 18 미만이면 멈춘다. 그때 Node 18+ 가 든 이미지(태그 고정)를 준다. `isolationAllowEnvError`(참거짓, 기본 `false`)는 아래 "외부 의존(DB 등) 테스트"를 본다.
 - `.gitlab-ci.local.yml`: 있으면 생성본이 include 한다. 새 작업이나 생성 작업에 **없는** 키(예: `tags`)를 더할 때 쓴다. GitLab 은 include 한 파일보다 `.gitlab-ci.yml`의 값을 우선하므로, 생성 작업에 이미 있는 키(`script`·`image` 등)는 이 파일로 덮어쓸 수 없다. 그런 것은 `profiles[].ci`나 프로필 명령으로 바꾼다.
 - **비밀값은 GitLab CI 변수로** 둔다(설정 > CI/CD > 변수, masked). `tdd.config.json`은 커밋되므로 `PASSWORD`·`TOKEN`·`SECRET`·`API_KEY` 같은 이름의 변수에 값을 직접 적으면 생성기와 격리 검사가 WARN 을 낸다. `$CI_DB_PASSWORD`처럼 참조로 쓴다.
 
@@ -68,6 +68,7 @@ node tools/tdd/check-test-isolation.cjs origin/{{DEFAULT_BRANCH}}     # 작업 �
 - 러너 요약의 건너뜀(skipped)은 실패·통과와 따로 센다. 새 테스트가 **모두 건너뛰어졌으면**(DB 없는 CI 프로필·조건부 실행) Red 도 "구현 전에도 통과"도 아니라 **WARN**(건너뛴 테스트 이름, 못 찾으면 파일)이다. 이때는 DB 가 있는 환경에서 로컬로 Red 를 확인해 그 결과를 MR 설명에 붙인다. 실패와 건너뜀이 섞이면 Red 로 보고 건너뜀 수를 INFO 로 알린다.
 - 늘 빼야 하는 테스트(파일 단위)는 `redExclude`에 넣는다.
 - DB 없이 돌 수 있는 별도 프로필·옵션이 있으면 `isolation`으로 격리 검사의 Red·`--green` 명령을 바꾼다(예: Maven `-P<프로필>`). 그 프로필에서 건너뛴 새 테스트는 위의 WARN 이 된다.
+- 권장 순서: 1) CI 용 격리 검사 명령(`isolation`)과 건너뛰기로 외부 의존 테스트를 빼고, 건너뛴 새 테스트는 위의 WARN 대로 로컬 Red 결과를 붙인다. 2) 그래도 CI 격리 검사가 환경 오류(ERROR, 종료 2)로 멈추면 **최후 수단**으로 그 프로필에 `"ci": { "isolationAllowEnvError": true }`를 준다. 생성 CI 의 `test-isolation-<프로필>` 작업에 `allow_failure: { exit_codes: [2] }`가 들어가 종료 2 만 경고로 넘어간다(FAIL, 종료 1 은 그대로 막는다). 이때 CI 는 Red 를 확인하지 못하므로 DB 가 있는 환경에서 돌린 로컬 Red 결과를 MR 설명에 붙인다.
 - MR 파이프라인의 `test-isolation-<프로필>` 작업에서 자동으로 돈다.
 
 한계: 기존 테스트 파일에 테스트를 추가했다면 그 파일에서 하나라도 실패하면 Red 로 본다.

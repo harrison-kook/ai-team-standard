@@ -3,7 +3,7 @@
 //   - 프로필마다 빌드·테스트 작업(MR 에서는 그 프로필 경로가 바뀐 경우만, 기본 브랜치는 항상)
 //   - 프로필마다 격리 검사 작업(MR 에서만, 그 언어 이미지에서 --profile 로 Red 확인)
 //   - 최상위 variables: GIT_LFS_SKIP_SMUDGE "1" + tdd.config.json 의 ci.variables
-//   - 확장 지점: profiles[].ci(services·variables·scriptBefore·scriptAfter·isolationImage)는 그 프로필 작업에 넣고,
+//   - 확장 지점: profiles[].ci(services·variables·scriptBefore·scriptAfter·isolationImage·isolationAllowEnvError)는 그 프로필 작업에 넣고,
 //     .gitlab-ci.local.yml 이 있으면 include 한다(새 작업·생성 작업에 없는 키를 손으로 더할 때. 생성 작업에 있는 키는 덮어쓸 수 없다).
 // 사용법: node gen-gitlab-ci.cjs [--config tdd.config.json] > .gitlab-ci.yml
 'use strict';
@@ -65,7 +65,7 @@ function cacheBlock(profile, ci, policy) {
   return out;
 }
 
-const PROFILE_CI_KEYS = ['services', 'variables', 'scriptBefore', 'scriptAfter', 'isolationImage'];
+const PROFILE_CI_KEYS = ['services', 'variables', 'scriptBefore', 'scriptAfter', 'isolationImage', 'isolationAllowEnvError'];
 const VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** tdd.config.json 프로필의 ci(확장 지점) 검사. 없으면 빈 객체. */
@@ -81,6 +81,7 @@ function profileCi(profile) {
   for (const k of ['scriptBefore', 'scriptAfter'])
     if (ci[k] !== undefined && (!Array.isArray(ci[k]) || !ci[k].every(nonEmpty))) throw new Error(`${where}.${k} 는 빈 값이 아닌 명령 문자열의 배열이어야 합니다`);
   if (ci.isolationImage !== undefined && !nonEmpty(ci.isolationImage)) throw new Error(`${where}.isolationImage 는 빈 값이 아닌 이미지 이름이어야 합니다`);
+  if (ci.isolationAllowEnvError !== undefined && typeof ci.isolationAllowEnvError !== 'boolean') throw new Error(`${where}.isolationAllowEnvError 는 참거짓(true·false)이어야 합니다`);
   if (ci.variables !== undefined) {
     if (!ci.variables || typeof ci.variables !== 'object' || Array.isArray(ci.variables)) throw new Error(`${where}.variables 는 객체여야 합니다`);
     for (const [k, v] of Object.entries(ci.variables)) {
@@ -156,6 +157,8 @@ function isolationJob(profile) {
     `  image: ${profileCi(profile).isolationImage || profile.ciImage || ci.image}`,
     ...servicesBlock(profile),
     '  needs: []',
+    // 최후 수단: 격리 검사의 환경 오류(종료 2)만 허용한다. FAIL(종료 1)은 그대로 막는다.
+    ...(profileCi(profile).isolationAllowEnvError ? ['  allow_failure:', '    exit_codes: [2]'] : []),
     ...variablesBlock(profile, ci, { GIT_DEPTH: '0' }),
     ...cacheBlock(profile, ci, 'pull'),
     '  rules:',

@@ -82,6 +82,9 @@ function loadConfig(projectDir) {
         if (typeof v !== 'string' || !v.trim()) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation.${k} 는 빈 값이 아닌 문자열이어야 합니다`);
       }
     }
+    // ci.isolationAllowEnvError: CI 격리 검사 작업의 종료 2(환경 오류) 허용(선택, 생성 CI 에서 쓴다)
+    if (p.ci && typeof p.ci === 'object' && p.ci.isolationAllowEnvError !== undefined && typeof p.ci.isolationAllowEnvError !== 'boolean')
+      throw new Error(`${CONFIG_FILE} 의 ${name} 의 ci.isolationAllowEnvError 는 참거짓(true·false)이어야 합니다`);
     return { dir: '.', ...p, name };
   });
   return raw;
