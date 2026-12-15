@@ -193,3 +193,28 @@ test('new-feature·init-project: 2레벨 ID 브랜치, 점(.)↔하이픈(-) 변
     assert.match(s, /feature\/common-/, name);
   }
 });
+
+// ---------- v0.7.0 P1-5. 화면 기능 미결 체크리스트, 웹 접근성 ----------
+
+test('new-feature: 화면 기능 미결 체크리스트(검색 대상·정렬·페이징·코드값·권한·노출)를 미결 확인 단계에서 쓴다', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const list = section(s, '## 화면 기능 미결 체크리스트').split('\n## ')[0];
+  for (const k of ['검색 대상', '정렬', '페이징', '코드값', '권한', '노출']) assert.ok(list.includes(k), `체크리스트에 ${k}`);
+  assert.match(section(s, '2. **미결 확인**').split('\n3. ')[0], /화면 기능 미결 체크리스트/);
+});
+
+test('new-feature·review-mr: 웹 접근성 점검(본문 바로가기, 색 대비 4.5:1·3:1, hash 라우팅 앵커 링크)', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const a11y = section(s, '## 웹 접근성 점검').split('\n## ')[0];
+  assert.match(a11y, /본문 바로가기/);
+  assert.match(a11y, /4\.5:1/);
+  assert.match(a11y, /3:1/);
+  assert.match(a11y, /hash 라우팅/);
+  assert.match(a11y, /앵커/);
+  assert.match(a11y, /화면을 바꾸/);
+  assert.match(section(s, '7. **점검**').split('\n8. ')[0], /웹 접근성 점검/);
+  const review = read('skills/review-mr/SKILL.md');
+  assert.match(review, /웹 접근성/);
+  assert.match(review, /4\.5:1/);
+  assert.match(review, /hash 라우팅/);
+});
