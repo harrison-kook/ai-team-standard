@@ -21,6 +21,7 @@ resolves: []
    - surefire·Gradle: 출력에 `Failed to load ApplicationContext`, `Connection refused`, `ClassNotFoundException`, `COMPILATION ERROR`, `compileJava FAILED`·`compileTestJava FAILED`가 있으면 오류.
    - surefire 에서 `Failures: 0`이고 `Errors`만 있으면(스텁의 `UnsupportedOperationException` 등) **Red 로 인정**하고 INFO "실패 단정 없이 예외로만 Red — 예외가 스텁에서 났는지 리뷰어 확인"을 보인다. JUnit 은 스텁 예외를 Failures 가 아니라 Errors 로 세므로 Errors 만으로 오류를 내면 Java 스텁의 정상 Red 가 깨진다(PM 정정, 2026-12-15).
    - vitest 요약은 `Tests  N failed | M passed (T)`·`Tests  no tests` 형식까지 맞는 마지막 줄만 본다(사용자 로그의 "Tests  …" 줄 제외).
+6. (QA 반영 중 발견) 러너를 고정 순서로 고르면 단정 메시지에 다른 러너의 요약 문구가 섞인 출력(이 저장소의 node --test 출력에 surefire 픽스처가 찍힘)을 다른 러너로 읽었다. 그래서 러너별 마지막 요약 중 **출력에서 가장 뒤에 나온 것**을 쓰고, node --test 요약 뒤의 `✖ failing tests:` 재출력은 판정에서 빼며, surefire·Gradle 요약은 줄 처음(`[INFO]`·`[ERROR]` 뒤)에 있는 것만 본다.
 
 내가 정한 값(다르게 정하면 바꾼다):
 
