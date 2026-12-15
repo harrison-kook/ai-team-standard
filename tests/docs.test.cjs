@@ -399,3 +399,11 @@ test('P1-3 compare-screens: 백엔드를 다른 포트로 띄우면 프런트 �
   assert.match(s, /BACKEND_URL=http:\/\/localhost:<포트>/);
   assert.match(s, /\$env:BACKEND_URL/, 'PowerShell 사용법');
 });
+
+test('P1-7 init-project: java-maven 프리셋인데 mvnw 가 없으면 mvn 명령과 mvn 이 든 CI 이미지를 제안한다', () => {
+  const s = section(read('skills/init-project/SKILL.md'), '## 4. tdd.config.json');
+  assert.match(s, /mvnw/);
+  assert.match(s, /mvn -q test/);
+  assert.match(s, /ciImage/);
+  assert.match(s, /maven:3\.9-eclipse-temurin-/);
+});
