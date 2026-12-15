@@ -419,3 +419,12 @@ test('P1-4 tdd.md·init-project: 생성 CI 확장 지점(profiles[].ci, .gitlab-
   assert.match(init, /profiles\[\]\.ci/);
   assert.match(init, /비밀값은 GitLab CI 변수/);
 });
+
+test('자동 머지 칸: 템플릿 CLAUDE.md 에 칸, init-project 가 묻고 채움, 공통 규칙이 그 칸을 가리킨다', () => {
+  assert.match(read('templates/CLAUDE.md'), /- 자동 머지 예약: \{\{AUTO_MERGE\}\}/);
+  const init = read('skills/init-project/SKILL.md');
+  assert.match(init, /\{\{AUTO_MERGE\}\}/);
+  assert.match(init, /허용 안 함\(기본\)/);
+  assert.match(read('rules/core.md'), /CLAUDE\.md 의 "자동 머지 예약" 칸/);
+  assert.match(read('skills/write-mr-description/SKILL.md'), /"자동 머지 예약" 칸/);
+});

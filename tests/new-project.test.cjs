@@ -562,3 +562,27 @@ test('브랜치 규칙: 기능ID 없는 공통 작업은 feature/common-<영문>
     assert.match(md, /feature\/common-layout-hong-261208/, branchLevel);
   }
 });
+
+// ---------- v0.8.0 보충: CLAUDE.md 자동 머지 허용 칸 ----------
+
+test('CLAUDE.md 자동 머지 칸: 기본은 허용 안 함, autoMerge "pipeline" 이면 파이프라인 성공 조건(--sha)으로 예약 허용', () => {
+  assert.deepEqual(catalog.autoMerge.map((x) => x.id), ['off', 'pipeline']);
+  const off = file(generate({ ...base, frontends: [{ stack: 'react', name: 'web' }] }), 'CLAUDE.md');
+  const line = off.split('\n').find((l) => /자동 머지 예약/.test(l));
+  assert.ok(line, off);
+  assert.match(line, /허용 안 함/);
+  assert.doesNotMatch(off, /\{\{AUTO_MERGE\}\}/);
+  const on = file(generate({ ...base, autoMerge: 'pipeline', frontends: [{ stack: 'react', name: 'web' }] }), 'CLAUDE.md');
+  const onLine = on.split('\n').find((l) => /자동 머지 예약/.test(l));
+  assert.match(onLine, /허용/);
+  assert.match(onLine, /--auto-merge --sha/);
+  assert.match(onLine, /사용자가 MR 생성을 요청/);
+  assert.ok(validate({ ...base, autoMerge: 'always', frontends: [{ stack: 'react', name: 'web' }] }).some((e) => /자동 머지/.test(e)));
+});
+
+test('생성 화면: 협업 규칙에 자동 머지 선택지가 있고 입력에 autoMerge 를 넣는다', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../plugins/team-tdd/scripts/new-project/ui.html'), 'utf8');
+  assert.match(html, /<select id="autoMerge">/);
+  assert.match(html, /o\.autoMerge = \$\('autoMerge'\)\.value/);
+  assert.match(html, /options\(\$\('autoMerge'\), catalog\.autoMerge\)/);
+});
