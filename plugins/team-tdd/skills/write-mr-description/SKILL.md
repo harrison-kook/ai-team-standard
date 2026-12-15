@@ -45,7 +45,7 @@ curl.exe --silent --fail --header "PRIVATE-TOKEN: $token" --form "file=@local/sc
 순서: 1) 화면마다 위 명령으로 올린다 → 2) 응답 JSON 의 `markdown`(예: `![UP-OR-001-정상](/uploads/<해시>/UP-OR-001-정상.png)`)을 설명 파일의 "화면 확인" 항목에 화면 이름과 함께 붙인다 → 3) MR 이 이미 있으면 `glab mr update <번호> --description <파일 내용>`, 없으면 그 설명으로 `glab mr create`. 업로드가 실패하면(401·403·400) 설명에 "스크린샷 첨부 실패 — 확인 필요"로 남기고 사용자에게 알린다(웹 화면에서 끌어다 놓아도 된다).
 
 ## 자동 머지 예약
-머지는 사람이 한다. 프로젝트 CLAUDE.md 가 자동 머지 예약을 **명시적으로 허용**하고 사용자가 MR 생성을 요청했을 때만 예약한다. 순서:
+머지는 사람이 한다. 프로젝트 CLAUDE.md 의 "자동 머지 예약" 칸이 **명시적으로 허용**하고(칸이 없거나 "허용 안 함"이면 예약하지 않는다) 사용자가 MR 생성을 요청했을 때만 예약한다. 순서:
 
 1. MR 을 만든 뒤 `glab mr view <번호> -F json`으로 `head_pipeline`이 생겼는지 본다(`null`이 아니고 `sha`가 `git rev-parse HEAD`와 같을 때까지 잠시 간격을 두고 다시 본다). 파이프라인이 생기기 전에 예약하면 확인할 파이프라인이 없어 바로 머지될 수 있다.
 2. `glab mr merge <번호> --auto-merge --sha <HEAD 해시> --yes` (CLAUDE.md 가 정한 옵션이 있으면 그대로). `--sha`는 확인한 커밋 이후 누가 push 했으면 예약을 거부하게 한다.

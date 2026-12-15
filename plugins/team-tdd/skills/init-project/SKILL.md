@@ -27,7 +27,7 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 2. 프로젝트 이름과 개요 2~5줄(목적, 주요 구성).
 3. 기준 문서와 우선순위(설계서·요구사항 문서 등). 결정사항(`project-docs/decisions/`)이 1순위인 것은 표준이다. **기능ID 의 기준인 기능구성도는 필수**다(이름·버전을 묻는다). 원본 파일은 `project-docs/specs/`에 커밋한다.
 4. 브랜치 이름 규칙은 표준으로 기능ID 기준 `feature/<기능ID>-<계정>-<YYMMDD>`이다. 기능ID 를 **2레벨만**(예: `feature/AN1-hong-261208`) 쓸지 **2레벨-3레벨**(예: `feature/AN1-1-hong-261208`, `<2레벨기능ID>-<3레벨번호>`)까지 쓸지만 묻는다. 2레벨-3레벨이면 함께 적는다: 기능 하나가 3레벨 여러 개를 덮으면 2레벨 ID 브랜치(`feature/AN1-hong-261208`), 기능ID 의 점(.)은 브랜치에서 하이픈(-)으로(`AN1.1` → `feature/AN1-1-hong-261208`). 기능ID 가 없는 공통 작업은 `feature/common-<짧은 영문>-<계정>-<YYMMDD>`. 버그는 접두어만 `fix/`, 문서·설정은 `docs/`·`chore/` + 짧은 영문.
-5. 그 밖의 식별자 규칙(화면ID 등). 없으면 기능ID 규칙만 적는다.
+5. 그 밖의 식별자 규칙(화면ID 등). 없으면 기능ID 규칙만 적는다. 함께 자동 머지 예약을 묻는다: **허용 안 함(기본)** 또는 사람이 MR 생성을 지시한 경우 파이프라인 성공 조건(`--auto-merge --sha`)으로 예약 허용. 답을 CLAUDE.md 의 `{{AUTO_MERGE}}`에 적는다(허용 안 함: "허용 안 함(기본). MR 을 만들어도 머지는 사람이 한다.", 허용: "허용 — 사용자가 MR 생성을 요청하면 파이프라인 성공 조건으로 예약한다(`glab mr merge <번호> --auto-merge --sha <HEAD 해시>`, `write-mr-description` "자동 머지 예약" 순서). 파이프라인이 실패하면 다시 push 하지 않고 알린다."). 갱신 모드에서 기존 CLAUDE.md 에 이 칸이 없으면 같은 질문으로 줄을 더할지 묻는다.
 6. 기술 스택·버전 요약과 API 문서 도구(예: springdoc OpenAPI, Swashbuckle, FastAPI 기본 문서).
 7. 마켓플레이스 주소(이 플러그인을 받는 사내 Git 저장소 URL). `claude plugin marketplace list`에 `ai-team-standard`가 있으면 그 주소를 기본값으로 제안한다. 주소에 계정·토큰이 있으면 지우고 제안한다(`https://계정:토큰@` → `https://`, ssh 는 `ssh://git@`처럼 사용자명만, `?private_token=` 같은 쿼리도 지운다). 만든 파일에 커밋되기 때문이다. 모르면 비워 두고 `.claude/settings.json`을 만들지 않는다(팀원이 `team-setup.md`대로 직접 등록한다).
 
