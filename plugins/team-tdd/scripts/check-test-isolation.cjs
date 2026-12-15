@@ -213,16 +213,25 @@ function main() {
           // 종료 코드만으로는 테스트 실패와 실행 실패(모듈 없음·컴파일 오류·러너 오류)를 가를 수 없다.
           // 러너의 테스트 단위 요약에서 실패한 테스트가 1개 이상일 때만 Red 로 센다.
           const sum = parseTestSummary(r.output);
-          if (!sum || sum.failed === 0) {
+          if (!sum || sum.failed === 0 || sum.loadError) {
             console.log(
               `ERROR: [${profile.name}] Red 확인 명령이 테스트를 실행하지 못했습니다 (${short}): ` +
-                (sum ? '실패한 테스트가 0개입니다(테스트 파일 로드 실패 등)' : '러너의 테스트 실패 요약을 찾지 못했습니다') +
+                (!sum
+                  ? '러너의 테스트 실패 요약을 찾지 못했습니다'
+                  : sum.loadError
+                    ? `실패가 로드·환경 오류로 보입니다(${sum.loadError})`
+                    : '실패한 테스트가 0개입니다(테스트 파일 로드 실패 등)') +
                 '. 의존성 설치(예: npm ci)·컴파일 오류·러너 오류를 고친 뒤 다시 돌리세요. Red 로 세지 않았습니다.'
             );
             showTail(r);
             return 2;
           }
           console.log(`OK: [${profile.name}] Red 확인 (${short}, 대상 ${items.length}개, 실패 ${sum.failed} / 통과 ${sum.passed})`);
+          if (sum.errorsOnly) {
+            console.log(
+              `INFO: [${profile.name}] 실패 단정 없이 예외로만 Red 입니다(${short}, Failures 0 / Errors ${sum.failed}) - 스텁의 "구현 전" 예외면 정상입니다. 예외가 스텁에서 났는지 리뷰어 확인 필요`
+            );
+          }
           if (sum.passed > 0) {
             console.log(
               `INFO: [${profile.name}] 대상 파일에서 구현 전에도 통과한 테스트 ${sum.passed}개(기존 테스트 포함, ${short}) - Red 판정은 파일 단위라 새 테스트 일부가 이미 통과해도 OK 입니다. 새 테스트가 모두 실패했는지 리뷰어 확인 필요`
