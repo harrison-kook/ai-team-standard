@@ -156,6 +156,60 @@ test('구현 이후 test: 커밋이 기존 테스트를 고치거나 지우면 �
   assert.match(r.out, new RegExp(`Red 확인 \\(${t2}`));
 });
 
+test('기존 테스트 변경 수위: 줄 추가만 한 수정은 INFO, 줄을 지운 수정과 삭제는 WARN, 파일별 +추가/-삭제 줄 수를 보여 준다', () => {
+  const dir = makeRepo();
+  git(dir, 'checkout', '-q', 'main');
+  commit(dir, 'feat: 기존 기능', {
+    'tests/grow.txt': 'expect:g\n',
+    'tests/edit.txt': 'expect:e\nexpect:keep\n',
+    'tests/gone.txt': 'expect:x\n',
+    'src/grow.txt': 'g',
+  });
+  git(dir, 'checkout', '-q', 'feature');
+  git(dir, 'merge', '-q', '--ff-only', 'main');
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  git(dir, 'rm', '-q', 'tests/gone.txt');
+  commit(dir, 'test: b 테스트, 기존 테스트 손봄', {
+    'tests/grow.txt': 'expect:g\nexpect:g2\nexpect:g3\n', // 추가만 (+2/-0)
+    'tests/edit.txt': 'expect:e2\nexpect:keep\n', // 한 줄 바꿈 (+1/-1)
+    'tests/b.txt': 'expect:world',
+  });
+  const t2 = short(dir, 'HEAD');
+  commit(dir, 'feat: b 구현', { 'src/b.txt': 'world' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  const out = r.out.split(/\r?\n/);
+  const warn = out.find((l) => /^WARN:.*기존 테스트 변경/.test(l));
+  const info = out.find((l) => /^INFO:.*기존 테스트/.test(l));
+  assert.ok(warn, r.out);
+  assert.ok(info, r.out);
+  assert.match(warn, new RegExp(t2));
+  assert.match(info, new RegExp(t2));
+  assert.match(warn, /tests\/edit\.txt\(수정 \+1\/-1\)/, '줄을 지운 수정은 WARN');
+  assert.match(warn, /tests\/gone\.txt\(삭제/, '삭제는 WARN');
+  assert.doesNotMatch(warn, /grow\.txt/);
+  assert.match(info, /tests\/grow\.txt\(수정 \+2\/-0\)/, '줄 추가만 한 수정은 INFO');
+  assert.doesNotMatch(info, /edit\.txt|gone\.txt|b\.txt/);
+  assert.doesNotMatch(warn, /b\.txt/);
+});
+
+test('기존 테스트에 줄 추가만 했으면 WARN 을 내지 않는다', () => {
+  const dir = makeRepo();
+  git(dir, 'checkout', '-q', 'main');
+  commit(dir, 'feat: 기존 기능', { 'tests/grow.txt': 'expect:g\n', 'src/grow.txt': 'g' });
+  git(dir, 'checkout', '-q', 'feature');
+  git(dir, 'merge', '-q', '--ff-only', 'main');
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: b 테스트, 기존 테스트에 케이스 추가', { 'tests/grow.txt': 'expect:g\nexpect:g2\n', 'tests/b.txt': 'expect:world' });
+  commit(dir, 'feat: b 구현', { 'src/b.txt': 'world' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /WARN:.*기존 테스트 변경/);
+  assert.match(r.out, /INFO:.*tests\/grow\.txt\(수정 \+1\/-0\)/);
+});
+
 test('첫 순환의 test: 커밋은 기존 테스트 변경 경고를 내지 않는다', () => {
   const dir = makeRepo();
   commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
