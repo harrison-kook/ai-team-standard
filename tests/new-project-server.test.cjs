@@ -271,6 +271,8 @@ const LEFTOVER = [
   ['인코딩 안 한 / 가 든 비밀번호', 'https://hong:pa/ss99@git.example.com/std/a.git', 'pa/ss99'],
   ['# 가 든 비밀번호', 'https://hong:pa#ss99@git.example.com/std/a.git', 'pa#ss99'],
   ['scp 형식 user:토큰@', 'hong:tok99x@git.example.com:std/a.git', 'tok99x'],
+  ['? 가 든 비밀번호(정화하면 https://hong:pa 가 남는다)', 'https://hong:pa?ss99@git.example.com/std/a.git', 'pa?ss99'],
+  ['숫자 비밀번호 뒤 ?(정화하면 포트처럼 보인다)', 'https://hong:1234?x9@git.example.com/std/a.git', '1234?x9'],
 ];
 
 test('leftoverCredentials: 스킴 뒤에 :…@ 가 남은 주소를 찾는다(포트·scp git@·로컬 경로는 아님)', () => {
@@ -306,4 +308,13 @@ test('생성 화면 입력: 정화할 수 없는 마켓플레이스 주소는 �
 
 test('마켓플레이스 주소 기본값: origin 주소를 정화할 수 없으면 빈 값', () => {
   for (const [name, url] of LEFTOVER) assert.equal(marketplaceUrlFrom(tempRepo(url)), '', name);
+});
+
+test('leftoverCredentials: 정화 결과 호스트에 숫자가 아닌 포트(:비밀번호)가 남으면 찾는다(숫자 포트·IPv6 는 아님)', () => {
+  assert.equal(leftoverCredentials('https://hong:pa'), true);
+  assert.equal(leftoverCredentials('https://hong:pa/std/a.git'), true);
+  for (const u of ['https://git.example.com:8443', 'https://git.example.com:8443/std/a.git', 'https://[::1]:8443/std/a.git', 'https://[::1]/std/a.git', 'ssh://git@git.example.com:2222/std/a.git']) {
+    assert.equal(leftoverCredentials(u), false, u);
+  }
+  assert.equal(stripUrlCredentials('https://git.example.com:8443/std/a.git?private_token=t'), 'https://git.example.com:8443/std/a.git', '포트가 있는 주소의 쿼리 토큰은 지운다');
 });
