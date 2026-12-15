@@ -314,3 +314,59 @@ test('guard-push: 기본 브랜치 이름은 CLAUDE.md 를 따른다(master 프�
   assert.equal(guardPush(work, 'git push origin master').code, 2);
   assert.equal(guardPush(work, 'git push origin main').code, 0);
 });
+
+// ---------- QA 반영: --all·--mirror, 따옴표로 감싼 대상 ----------
+
+const { defaultBranchHelp } = require('../plugins/team-tdd/scripts/lib/git-checks.cjs');
+
+test('defaultBranchPush: 기본 브랜치가 로컬에 있으면 --all·--branches·--mirror push 를 찾는다(--tags 는 아님)', () => {
+  const ctx = { current: 'feature/x', defaults: ['main'], local: ['main', 'feature/x'] };
+  for (const c of ['git push --all origin', 'git push origin --all', 'git push --mirror origin', 'git push --branches origin', '& git push --mirror origin', 'git push --all']) {
+    const r = defaultBranchPush(c, ctx);
+    assert.ok(r, `막아야 한다: ${c}`);
+    assert.equal(r.branch, 'main', c);
+    assert.match(r.setOpt, /^--(all|branches|mirror)$/, c);
+  }
+  assert.equal(defaultBranchPush('git push --tags origin', ctx), null, '--tags 는 브랜치를 보내지 않는다');
+  const noLocal = { current: 'feature/x', defaults: ['main'], local: ['feature/x'] };
+  assert.equal(defaultBranchPush('git push --all origin', noLocal), null, '기본 브랜치가 로컬에 없으면 막지 않는다');
+  assert.equal(defaultBranchPush('git push --mirror origin', noLocal), null);
+});
+
+test('defaultBranchHelp: --all·--mirror 차단 안내는 브랜치를 지정한 push 를 알려 준다', () => {
+  const msg = defaultBranchHelp({ branch: 'main', setOpt: '--all' });
+  assert.match(msg, /--all/);
+  assert.match(msg, /git push -u origin <브랜치>/);
+  assert.match(msg, /main/);
+});
+
+test('defaultBranchPush: 따옴표로 감싼 대상도 기본 브랜치로 본다', () => {
+  for (const c of ['git push origin "main"', "git push origin 'main'", 'git push origin "HEAD:main"', "& git push origin 'refs/heads/main'", 'git push "origin" "main"']) {
+    const r = defaultBranchPush(c, ON_FEATURE);
+    assert.ok(r, `막아야 한다: ${c}`);
+    assert.equal(r.branch, 'main', c);
+  }
+  assert.equal(defaultBranchPush('git push origin "feature/x"', ON_FEATURE), null);
+});
+
+test('guard-push: 기본 브랜치가 로컬에 있으면 --all·--mirror 를 막고 브랜치 지정 push 를 안내한다', () => {
+  const work = cloneWithBranch('feature/x', { track: false });
+  for (const tool of ['Bash', 'PowerShell']) {
+    for (const c of ['git push --all origin', 'git push --mirror origin']) {
+      const r = guardPush(work, tool === 'PowerShell' ? `& ${c}` : c, process.env, tool);
+      assert.equal(r.code, 2, `${tool}: ${c} ${r.err}`);
+      assert.match(r.err, /git push -u origin <브랜치>/);
+    }
+  }
+  git(work, 'branch', '-q', '-D', 'main');
+  assert.equal(guardPush(work, 'git push --all origin').code, 0, '로컬에 기본 브랜치가 없으면 통과');
+});
+
+test('guard-push: 따옴표로 감싼 기본 브랜치 대상도 막는다', () => {
+  const work = cloneWithBranch('feature/x', { track: false });
+  for (const c of ['git push origin "main"', "git push origin 'main'"]) {
+    const r = guardPush(work, c);
+    assert.equal(r.code, 2, `${c} ${r.err}`);
+    assert.match(r.err, /기본 브랜치/);
+  }
+});
