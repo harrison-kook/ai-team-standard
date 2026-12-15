@@ -23,6 +23,7 @@
 - 기본 브랜치: `{{DEFAULT_BRANCH}}`
 - 브랜치 이름: {{BRANCH_RULE}}
 - 식별자(기능ID·화면ID 등): {{ID_RULE}}
+- 자동 머지 예약: {{AUTO_MERGE}}
 
 ## 기술 스택과 코딩 규칙
 {{STACK}}

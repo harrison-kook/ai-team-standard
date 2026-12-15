@@ -97,6 +97,8 @@
     </div>
     <label for="branchLevel">브랜치 이름 규칙 — <code>feature/&lt;기능ID&gt;-&lt;계정&gt;-&lt;YYMMDD&gt;</code>, 기능ID 레벨</label>
     <select id="branchLevel"></select>
+    <label for="autoMerge">자동 머지 예약 (CLAUDE.md 에 적는다. 머지는 사람이 하는 것이 기본)</label>
+    <select id="autoMerge"></select>
     <p class="hint">기능ID 는 기준 문서의 기능구성도에서 가져옵니다. 버그 수정은 <code>fix/</code>, 문서·설정은 <code>docs/</code>·<code>chore/</code> + 짧은 영문.</p>
     <label for="idRule">그 밖의 식별자 규칙(화면ID 등, 선택)</label>
     <input type="text" id="idRule" placeholder="예: 화면ID UP-XX-000 (없으면 비움)">
@@ -255,6 +257,7 @@ function collect() {
   const o = { projectName: v('projectName'), displayName: v('displayName'), overview: v('overview'), defaultBranch: $('defaultBranchSelect').value === '__custom' ? v('defaultBranch') : $('defaultBranchSelect').value,
     db: $('db').value, node: $('node').value, docs, backend, frontends };
   o.branchLevel = $('branchLevel').value;
+  o.autoMerge = $('autoMerge').value;
   if (v('idRule')) o.idRule = v('idRule');
   if (v('marketplaceUrl')) o.marketplaceUrl = v('marketplaceUrl');
   return o;
@@ -351,6 +354,7 @@ async function generate() {
   options($('db'), catalog.dbs);
   $('db').value = 'postgresql';
   options($('node'), catalog.node, (x) => x, (x) => x);
+  options($('autoMerge'), catalog.autoMerge);
   options($('defaultBranchSelect'), [...catalog.branches, '__custom'], (x) => (x === '__custom' ? '직접 입력' : x), (x) => x);
   $('defaultBranchSelect').addEventListener('change', () => { $('defaultBranchWrap').hidden = $('defaultBranchSelect').value !== '__custom'; });
   renderBackend();
