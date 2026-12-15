@@ -38,7 +38,7 @@ QA 가 따로 없다고 보고 테스트를 유일한 안전장치로 다룬다.
 ```bash
 node tools/tdd/check-test-isolation.cjs origin/{{DEFAULT_BRANCH}}     # 작업 변경은 먼저 커밋
 ```
-- 구현 커밋(`chore:`가 아닌 커밋의 구현 파일 변경)이 테스트 파일을 바꾸면 **FAIL**.
+- `test:`가 아닌 커밋(`chore:` 스텁·`feat:`·`fix:`·`style:` 모두)이 테스트 파일을 바꾸면 **FAIL**. 구현으로 세는 것은 `chore:`가 아닌 커밋의 구현 파일 변경이다(Red 확인 순환을 나누는 기준).
 - 구현 전 마지막 `test:` 커밋에서 새 테스트가 **실패해야**(Red) 통과. 처음부터 통과하면 FAIL.
 - 구현 커밋이 없는 MR(테스트 정리·기존 기능 테스트 보강)은 Red 확인을 생략한다.
 - 구현 이후의 `test:` 커밋은 WARN(리뷰어 확인).

@@ -13,6 +13,7 @@ description: 화면 기능을 실제로 띄워(백엔드·프런트, 포트가 �
 
 ## 2. 띄우기
 - 프로필마다 `tdd.config.json`의 `run` 명령으로 띄운다(백엔드 먼저, 그다음 프런트). `run`이 없으면 사용자에게 묻는다. 오래 도는 명령이므로 백그라운드로 띄우고 준비될 때까지 출력이나 주소를 확인한다.
+- 띄운 프로세스의 PID 를 기록하고(백그라운드로 띄울 때 받은 PID, `local/screens/<기능ID>/pids.txt`) 끌 때는 그 PID 만 끈다. 포트로 찾아 끄지 않는다: `netstat`·`lsof`·`Get-NetTCPConnection`으로 찾은 PID 를 kill 하지 않는다(같은 포트를 쓰던 다른 앱을 죽일 수 있다). 포트가 이미 쓰이고 있으면 다른 포트를 쓰거나 멈추고 보고한다.
 - **포트가 이미 쓰이고 있으면 그 프로세스를 끄지 않는다.** 다른 포트로 띄운다: Spring Boot `--server.port=<포트>`(Gradle `./gradlew bootRun --args='--server.port=<포트>'`, Maven `mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=<포트>`), FastAPI `--port <포트>`, ASP.NET Core `--urls http://localhost:<포트>`, Vite `npm run dev -- --port <포트>`, Angular `npm start -- --port <포트>`.
 - 백엔드를 다른 포트로 띄웠으면 프런트 개발 서버의 `/api` 프록시 대상(`vite.config.js`의 `server.proxy`, Angular `proxy.conf.json`)과 어긋난다. 확인하는 동안만 임시로 바꾸고, 끝나면 `git checkout -- <파일>`로 되돌린다(커밋하지 않는다).
 - 띄울 수 없으면(빌드 오류, DB 없음, 프록시 없음 등) 대조를 완료로 보지 않고 원인과 함께 사용자에게 알리고 멈춘다.
@@ -35,5 +36,5 @@ description: 화면 기능을 실제로 띄워(백엔드·프런트, 포트가 �
 - 결정이 없거나 설계서끼리 다르거나 설계서가 틀려 보이는 차이는 **가정하지 않는다.** 사용자에게 묻고, 답이 없으면 `record-decision`으로 미결(`project-docs/open-issues/`)을 남긴다.
 
 ## 6. 끝내기
-- 이 스킬이 띄운 프로세스만 끈다. 원래 떠 있던 프로세스는 건드리지 않는다.
+- 이 스킬이 띄운 프로세스만, 기록한 그 PID 만 끈다(자식 프로세스까지 끄려면 Windows `taskkill /PID <PID> /T`, POSIX 는 띄울 때 만든 프로세스 그룹). 포트로 찾아 끄지 않는다. 원래 떠 있던 프로세스는 건드리지 않는다. 기록한 PID 가 이미 없으면 그대로 둔다.
 - 보고: 띄운 주소·포트(바꿨으면 이유), 스크린샷 경로, 차이 목록(처리별), 남은 미결. MR 에는 스크린샷과 차이 목록을 붙인다(`write-mr-description`의 스크린샷 첨부 절차).
