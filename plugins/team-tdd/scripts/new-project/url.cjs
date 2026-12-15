@@ -19,4 +19,12 @@ function stripUrlCredentials(url) {
   return scheme + host + rest + hash;
 }
 
-module.exports = { stripUrlCredentials };
+/**
+ * 계정·토큰을 지운 뒤에도 사용자정보(`:…@`)가 남았는지 본다(인코딩 안 한 비밀번호의 / · # · ?, scp 형식 user:토큰@).
+ * 남았으면 stripUrlCredentials 가 오류를 던진다(비밀값이 생성 파일에 들어가지 않게 멈춘다).
+ */
+function leftoverCredentials(url) {
+  throw new Error('구현 전');
+}
+
+module.exports = { stripUrlCredentials, leftoverCredentials };
