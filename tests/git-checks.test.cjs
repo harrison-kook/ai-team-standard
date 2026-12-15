@@ -71,6 +71,15 @@ test('barePush: 대상을 준 push·push 가 아닌 명령은 빈 값', () => {
   }
 });
 
+test('barePush: PowerShell 문법(호출 연산자 &, ; 로 이은 명령)에서도 대상 없는 push 를 찾는다', () => {
+  for (const c of ['& git push', '& git.exe push origin', 'git push; Write-Host done', 'cd web; git push', 'Set-Location web; & git push -u origin', 'git push 2>&1 | Out-String']) {
+    assert.ok(barePush(c), `대상 없음으로 봐야 한다: ${c}`);
+  }
+  for (const c of ['& git push -u origin feature/x', 'cd web; git push origin feature/x', 'Write-Host "git push"']) {
+    assert.equal(barePush(c), '', `대상 없는 push 가 아니다: ${c}`);
+  }
+});
+
 // ---------- upstreamMismatch ----------
 
 test('upstreamMismatch: origin/main 을 추적하는 기능 브랜치를 찾는다', () => {
@@ -105,8 +114,8 @@ test('missingIdentity: git 설정이나 GIT_AUTHOR_*·GIT_COMMITTER_* 환경변�
 
 // ---------- guard-push hook ----------
 
-function guardPush(cwd, command, env = process.env) {
-  const input = { tool_name: 'Bash', tool_input: { command }, cwd };
+function guardPush(cwd, command, env = process.env, toolName = 'Bash') {
+  const input = { tool_name: toolName, tool_input: { command }, cwd };
   const r = spawnSync(process.execPath, [path.join(SCRIPTS, 'guard-push.cjs')], {
     input: JSON.stringify(input),
     env: { ...env, CLAUDE_PROJECT_DIR: cwd },
@@ -123,6 +132,13 @@ test('guard-push: upstream 이 다른 이름(origin/main)인데 대상 없이 pu
   assert.match(r.err, /git push -u origin feature\/OR1-1-hong-261209/);
   assert.match(r.err, /--unset-upstream/);
   assert.equal(guardPush(work, 'git push origin').code, 2);
+});
+
+test('guard-push: PowerShell 도구로 실행한 대상 없는 push 도 막는다', () => {
+  const work = cloneWithBranch('feature/OR1-1-hong-261209', { track: true });
+  assert.equal(guardPush(work, '& git push', process.env, 'PowerShell').code, 2);
+  assert.equal(guardPush(work, 'cd .; git push', process.env, 'PowerShell').code, 2);
+  assert.equal(guardPush(work, 'git push -u origin feature/OR1-1-hong-261209', process.env, 'PowerShell').code, 0);
 });
 
 test('guard-push: 대상을 주었거나 upstream 이 문제없으면 막지 않는다', () => {
@@ -144,11 +160,12 @@ test('guard-push: Bash 가 아닌 입력·잘못된 입력은 통과시킨다', 
   assert.equal(r2.status, 0);
 });
 
-test('hooks.json: Bash 도구에 guard-push hook 이 걸려 있다', () => {
+test('hooks.json: Bash·PowerShell 도구에 guard-push hook 이 걸려 있다', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(SCRIPTS, '..', 'hooks', 'hooks.json'), 'utf8')).hooks;
-  const bash = hooks.PreToolUse.find((h) => h.matcher.split('|').includes('Bash'));
-  assert.ok(bash, 'PreToolUse 에 Bash matcher 가 없다');
-  assert.ok(bash.hooks.some((h) => (h.args || []).join(' ').includes('guard-push.cjs')));
+  for (const tool of ['Bash', 'PowerShell']) {
+    const entry = hooks.PreToolUse.find((h) => h.matcher.split('|').includes(tool) && h.hooks.some((x) => (x.args || []).join(' ').includes('guard-push.cjs')));
+    assert.ok(entry, `PreToolUse 에 ${tool} matcher 의 guard-push 가 없다`);
+  }
 });
 
 // ---------- 세션 시작 안내 ----------
@@ -163,6 +180,8 @@ test('세션 시작 안내: git 작성자(user.email)가 없으면 설정 방법
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /user\.email/);
   assert.match(r.stdout, /git config --global user\.email/);
+  assert.match(r.stdout, /커밋이 막히거나 잘못된 작성자로 남을 수 있습니다/);
+  assert.doesNotMatch(r.stdout, /커밋할 수 없습니다/);
   assert.doesNotMatch(sessionContext(dir, isolatedEnv(IDENTITY)).stdout, /git config --global user\.email/);
 });
 

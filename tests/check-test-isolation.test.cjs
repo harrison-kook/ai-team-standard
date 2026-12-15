@@ -130,6 +130,42 @@ test('구현 이후의 테스트 변경 뒤에 구현 커밋이 없으면 경고
 
 const short = (dir, rev) => git(dir, 'rev-parse', '--short=8', rev);
 
+test('구현 이후 test: 커밋이 기존 테스트를 고치거나 지우면 막지 않고 파일 목록과 함께 경고한다', () => {
+  const dir = makeRepo();
+  // 기준 시점(main)에 이미 있던 테스트
+  git(dir, 'checkout', '-q', 'main');
+  commit(dir, 'feat: 기존 기능', { 'tests/old.txt': 'expect:old', 'src/old.txt': 'old' });
+  git(dir, 'checkout', '-q', 'feature');
+  git(dir, 'merge', '-q', '--ff-only', 'main');
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  // 다음 순환: 이전 순환의 테스트(a)를 고치고, 기준 시점의 테스트(old)를 지우고, 새 테스트(b)를 더한다
+  git(dir, 'rm', '-q', 'tests/old.txt');
+  commit(dir, 'test: b 테스트, a 조건 변경', { 'tests/a.txt': 'expect:hello2', 'tests/b.txt': 'expect:world' });
+  const t2 = short(dir, 'HEAD');
+  commit(dir, 'feat: b 구현', { 'src/a.txt': 'hello2', 'src/b.txt': 'world' });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  const warn = r.out.split(/\r?\n/).find((l) => /기존 테스트 변경/.test(l));
+  assert.ok(warn, r.out);
+  assert.match(warn, /^WARN:/);
+  assert.match(warn, new RegExp(t2));
+  assert.match(warn, /tests\/a\.txt/);
+  assert.match(warn, /tests\/old\.txt/);
+  assert.doesNotMatch(warn, /tests\/b\.txt/, '새로 더한 테스트는 기존 테스트 변경이 아니다');
+  assert.match(r.out, new RegExp(`Red 확인 \\(${t2}`));
+});
+
+test('첫 순환의 test: 커밋은 기존 테스트 변경 경고를 내지 않는다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'test: a 테스트 수정', { 'tests/a.txt': 'expect:hello2' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello2' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /기존 테스트 변경/);
+});
+
 test('test→feat 순환을 여러 번 하면 test 커밋마다 Red 를 확인한다', () => {
   const dir = makeRepo();
   commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub', 'src/b.txt': 'stub' });

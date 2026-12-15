@@ -93,6 +93,23 @@ const RUN = {
   'python-pytest': undefined,
 };
 
+// 실행 명령은 testCommand 와 같은 빌드 도구 실행 파일을 쓴다(./mvnw 와 mvn 을 섞지 않는다)
+const launcher = (cmd) => cmd.split(/\s+/)[0];
+
+test('프리셋 실행 명령(run): testCommand 와 같은 실행 파일(wrapper)을 쓴다', () => {
+  for (const name of presets) {
+    const p = load(name);
+    if (!p.run || !/^(\.\/)?(mvnw?|gradlew?)$/.test(launcher(p.testCommand))) continue;
+    assert.equal(launcher(p.run), launcher(p.testCommand), name);
+  }
+});
+
+test('java-maven: wrapper(mvnw)가 없는 저장소는 명령을 mvn 으로 바꾸라는 안내가 있다', () => {
+  const notes = (load('java-maven').notes || []).join('\n');
+  assert.match(notes, /mvnw/);
+  assert.match(notes, /mvn spring-boot:run/);
+});
+
 test('프리셋 실행 명령(run): 정해진 값이거나 없음', () => {
   assert.deepEqual(Object.keys(RUN).sort(), presets.sort());
   for (const name of presets) assert.equal(load(name).run, RUN[name], name);

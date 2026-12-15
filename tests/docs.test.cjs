@@ -96,3 +96,8 @@ test('init-project: 프로필의 실행 명령(run)을 사용자에게 확인해
   assert.match(sec4, /`run`/);
   assert.match(s, /실행 명령/);
 });
+
+test('review-mr: 기존 테스트를 고치거나 지운 test: 커밋은 약하게 바꾼 것이 아닌지 본다', () => {
+  const item1 = read('skills/review-mr/SKILL.md').split('\n').find((l) => l.startsWith('1. 테스트 격리'));
+  assert.match(item1, /기존 테스트를 고치거나 지운 test: 커밋은 약하게 바꾼 것이 아닌지 본다/);
+});

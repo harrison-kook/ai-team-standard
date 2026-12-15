@@ -453,6 +453,7 @@ test('생성: 프로필마다 로컬 실행 명령(run)을 넣고 CLAUDE.md 표�
     const r = generate({ ...base, backend: { stack } });
     const p = JSON.parse(file(r, 'tdd.config.json')).profiles.find((x) => x.name === 'backend');
     assert.equal(p.run, run, stack);
+    assert.equal(p.run.split(' ')[0], p.testCommand.split(' ')[0], `${stack}: run 과 testCommand 의 실행 파일이 같아야 한다`);
   }
   const fe = { react: 'npm run dev', vue: 'npm run dev', angular: 'npm start', flutter: 'flutter run' };
   for (const [stack, run] of Object.entries(fe)) {
