@@ -522,3 +522,65 @@ test('isolation 에 testCommand 만 있으면 Red 는 red 를 그대로 쓴다',
   assert.match(r.out, /OK: \[p\] Red 확인/);
   assert.match(r.out, /OK: \[p\] Green 확인/);
 });
+
+// ---------- v0.8.0 P1-2. 사람 리뷰 게이트용 Red 확인(--red-only) ----------
+
+test('--red-only: HEAD 가 test: 커밋이면 구현 커밋 없이도 그 순환의 새 테스트 Red 를 확인한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const t1 = short(dir, 'HEAD');
+  assert.match(run(dir).out, /Red 확인을 생략/, '옵션이 없으면 지금처럼 생략');
+  const r = run(dir, '--red-only');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, new RegExp(`OK: \\[p\\] Red 확인 \\(${t1}`));
+  assert.doesNotMatch(r.out, /생략/);
+  assert.equal(git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'feature', '원래 브랜치로 돌아와야 한다');
+});
+
+test('--red-only: 새 테스트가 이미 통과하면 FAIL(종료 코드 1)', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const r = run(dir, '--red-only');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /구현 전에도 모두 통과/);
+});
+
+test('--red-only: 구현 뒤 다음 순환이면 마지막 구현 이후 test: 커밋들의 테스트만 확인한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const t1 = short(dir, 'HEAD');
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(dir, 'chore: b 스텁', { 'src/b.txt': 'stub' });
+  commit(dir, 'test: b 테스트', { 'tests/b.txt': 'expect:world' });
+  commit(dir, 'test: b 테스트 보강', { 'tests/c.txt': 'expect:more' });
+  const t3 = short(dir, 'HEAD');
+  const r = run(dir, '--red-only');
+  assert.equal(r.code, 0, r.out);
+  assert.equal((r.out.match(/Red 확인 \(/g) || []).length, 1, r.out);
+  assert.match(r.out, new RegExp(`Red 확인 \\(${t3}, 대상 2개`));
+  assert.doesNotMatch(r.out, new RegExp(t1));
+  assert.doesNotMatch(r.out, /WARN: 구현 이후 테스트 변경.*뒤에 구현 커밋이 없/, '--red-only 는 지금 Red 를 확인하므로 생략 경고를 내지 않는다');
+});
+
+test('--red-only: HEAD 가 test: 커밋이 아니면 오류(종료 코드 2)', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir, '--red-only');
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /HEAD 가 test: 커밋이 아닙니다/);
+});
+
+test('--red-only 는 커밋 규칙도 검사하고, --green 과 함께 쓸 수 없다', () => {
+  const dir = makeRepo();
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello', 'tests/x.txt': 'expect:x' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const bad = run(dir, '--red-only');
+  assert.equal(bad.code, 1, bad.out);
+  assert.match(bad.out, /FAIL: .*테스트 파일을 변경/);
+  const both = run(dir, '--red-only', '--green');
+  assert.equal(both.code, 2, both.out);
+  assert.match(both.out, /사용법/);
+});
