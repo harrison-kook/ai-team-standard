@@ -281,3 +281,27 @@ test('parseTestSummary: 출력에 다른 러너의 요약 문구가 섞여도(�
   assert.equal(mvn.runner, 'surefire', '마지막 요약이 surefire 면 surefire');
   assert.equal(mvn.failed, 2);
 });
+
+test('parseTestSummary: node --test 요약 뒤의 "failing tests" 재출력과 줄 중간의 다른 러너 요약 문구는 보지 않는다', () => {
+  const out = [
+    '✖ 픽스처 판정 (1ms)',
+    'ℹ tests 9',
+    'ℹ pass 2',
+    'ℹ fail 7',
+    'ℹ duration_ms 120',
+    '',
+    '✖ failing tests:',
+    '',
+    'test at tests/tdd-config.test.cjs:237:1',
+    '✖ 픽스처 판정 (1ms)',
+    '  AssertionError [ERR_ASSERTION]: loadError 여야 한다: Failed to load ApplicationContext / [ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0',
+    '  AssertionError [ERR_ASSERTION]: x / 1 tests completed, 1 failed',
+    '[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0',
+    '',
+  ].join('\n');
+  const r = parseTestSummary(out);
+  assert.equal(r.runner, 'node');
+  assert.equal(r.failed, 7);
+  assert.equal(r.passed, 2);
+  assert.ok(!r.loadError);
+});
