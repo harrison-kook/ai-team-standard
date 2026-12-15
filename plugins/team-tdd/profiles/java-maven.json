@@ -6,6 +6,7 @@
   "test": ["src/test/**"],
   "testCommand": "./mvnw -q test",
   "buildCommand": "./mvnw -q verify",
+  "run": "./mvnw spring-boot:run",
   "compile": "./mvnw -q test-compile",
   "red": "./mvnw -q test -Dsurefire.failIfNoSpecifiedTests=false -Dtest={join:,:{name}}",
   "classRoots": ["src/test/java/"],

@@ -167,7 +167,7 @@ function profileFrom(presetName, name, dir, overrides) {
   const pre = (g) => `${dir}/${g}`;
   const out = { name, preset: presetName, dir };
   for (const k of GLOB_KEYS) if (p[k]) out[k] = p[k].map(pre);
-  for (const k of ['testCommand', 'buildCommand', 'compile', 'red']) if (p[k]) out[k] = p[k];
+  for (const k of ['testCommand', 'buildCommand', 'compile', 'red', 'run']) if (p[k]) out[k] = p[k];
   for (const [k, v] of Object.entries(overrides || {})) out[k] = GLOB_KEYS.includes(k) ? v.map(pre) : v;
   return out;
 }
@@ -247,9 +247,9 @@ function generate(input) {
 
   // 3. CLAUDE.md
   const profileTable = [
-    '| 프로필 | 폴더 | 테스트 | 빌드(CI) |',
-    '|---|---|---|---|',
-    ...profiles.map((p) => `| ${p.name} | \`${p.dir}\` | \`${p.testCommand}\` | \`${p.buildCommand}\` |`),
+    '| 프로필 | 폴더 | 테스트 | 빌드(CI) | 실행 |',
+    '|---|---|---|---|---|',
+    ...profiles.map((p) => `| ${p.name} | \`${p.dir}\` | \`${p.testCommand}\` | \`${p.buildCommand}\` | ${p.run ? `\`${p.run}\`` : '-'} |`),
   ].join('\n');
   const docPriority = [
     '1. 결정사항 (`project-docs/decisions/`)',

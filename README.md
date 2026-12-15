@@ -6,15 +6,15 @@
 | 구성 | 내용 |
 |---|---|
 | 공통 규칙 | 세션 시작 때 자동으로 들어간다(`rules/core.md`): TDD, 가정 금지, push 허락, MR, 보안 |
-| 역할 에이전트·hook | `team-tdd:test-writer`(구현 수정 차단)·`team-tdd:implementer`(테스트 수정 차단) 서브에이전트. TDD 진행 중엔 메인 세션의 테스트·구현 수정도 막는다. 엄격 모드는 역할 세션(`AI_ROLE`) |
-| 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지. 로컬과 CI 에서 |
+| 역할 에이전트·hook | `team-tdd:test-writer`(구현 수정 차단)·`team-tdd:implementer`(테스트 수정 차단) 서브에이전트. TDD 진행 중엔 메인 세션의 테스트·구현 수정도 막는다. 엄격 모드는 역할 세션(`AI_ROLE`). upstream 이 다른 이름의 브랜치(예: `origin/main`)일 때 대상 없는 `git push`를 막는다. 세션 시작 때 git 작성자 누락·upstream 불일치를 알린다 |
+| 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지(test→feat 순환마다). `--green`이면 HEAD 테스트 통과도, 출력은 요약(`--verbose` 전체). 로컬과 CI 에서 |
 | 결정·미결 기록 | `project-docs/decisions/`·`open-issues/`에 파일 하나씩, 목록 도구 |
 | 새 프로젝트 생성 화면 | start.spring.io 처럼 백엔드·프런트·버전·DB·기준 문서·규칙을 고르면 표준 파일 + 언어별 최소 골격 + git 첫 커밋을 만든다(로컬 화면) |
 | 스킬 | `new-project`, `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
 | 언어 프리셋 | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`(Karma), `angular-vitest`, `flutter` |
 | GitLab CI 생성 | 프로필마다 빌드·테스트 작업과 격리 검사 작업. 최상위 `GIT_LFS_SKIP_SMUDGE: "1"`(LFS 파일을 받지 않는다), 더할 변수는 `tdd.config.json`의 `ci.variables` |
 
-언어 차이는 프로젝트 루트의 **`tdd.config.json`** 하나에 모은다(테스트·구현 경로, 테스트·빌드·Red 확인 명령). 프리셋에 없는 언어도 이 파일만 채우면 쓸 수 있다.
+언어 차이는 프로젝트 루트의 **`tdd.config.json`** 하나에 모은다(테스트·구현 경로, 테스트·빌드·Red 확인·로컬 실행(`run`) 명령). 프리셋에 없는 언어도 이 파일만 채우면 쓸 수 있다.
 
 ## 프로젝트에 적용하기
 1. 플러그인을 받는다(아래 "설치").
@@ -43,9 +43,9 @@ claude plugin install team-tdd@ai-team-standard
 plugins/team-tdd/
   .claude-plugin/plugin.json
   agents/                     test-writer, implementer (역할 서브에이전트)
-  hooks/hooks.json            PreToolUse(역할 차단), SessionStart(공통 규칙)
+  hooks/hooks.json            PreToolUse(역할 차단, push 대상 확인), SessionStart(공통 규칙, git 설정 경고)
   rules/core.md               공통 규칙
-  scripts/                    guard-tests, session-context, check-test-isolation, list-docs, gen-gitlab-ci, tdd-flow(TDD 진행 표시), lib/tdd-config·tdd-flow
+  scripts/                    guard-tests, guard-push, session-context, check-test-isolation, list-docs, gen-gitlab-ci, tdd-flow(TDD 진행 표시), lib/tdd-config·tdd-flow·git-checks
   scripts/new-project/        생성 화면: generate(파일 목록), skeletons(언어별 골격), write(쓰기·git), server·ui.html·ui-logic(화면 표시 로직)
   profiles/*.json             언어 프리셋
   skills/*/SKILL.md

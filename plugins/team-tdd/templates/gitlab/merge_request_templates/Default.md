@@ -11,7 +11,11 @@
 <!-- TDD: 먼저 작성한 테스트와 확인한 경우(정상·오류·경계·권한)를 적는다. 실행하지 않은 테스트를 통과했다고 쓰지 않는다. -->
 - [ ] 바뀐 프로필의 빌드·테스트 통과 (`tdd.config.json`의 buildCommand)
 - [ ] 테스트 격리 검사 통과 (`node tools/tdd/check-test-isolation.cjs origin/{{DEFAULT_BRANCH}}`)
+- [ ] 화면이 있는 기능: 백엔드·프런트를 실제로 띄워 주요 흐름을 확인했다(해당 없으면 지운다)
 - 추가·수정한 테스트:
+
+## 화면 확인 (화면이 없으면 "해당 없음")
+<!-- 실행 명령(tdd.config.json 의 run)과 포트, 화면별 스크린샷 첨부, 화면설계서(또는 프로토타입)와 다른 점 -->
 
 ## 결정사항 · 미결사항
 <!-- project-docs/decisions/·open-issues/ 의 파일 이름. 없으면 "없음" -->

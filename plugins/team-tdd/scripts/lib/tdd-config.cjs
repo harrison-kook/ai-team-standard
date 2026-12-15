@@ -70,6 +70,8 @@ function loadConfig(projectDir) {
     const name = p.name || `profiles[${i}]`;
     if (!Array.isArray(p.main) || p.main.length === 0) throw new Error(`${CONFIG_FILE} 의 ${name} 에 main(구현 경로) 이 없습니다`);
     if (!Array.isArray(p.test) || p.test.length === 0) throw new Error(`${CONFIG_FILE} 의 ${name} 에 test(테스트 경로) 가 없습니다`);
+    // run: 로컬에서 앱을 띄우는 명령(선택). 화면 기능의 실제 실행 확인에 쓴다.
+    if (p.run !== undefined && (typeof p.run !== 'string' || !p.run.trim())) throw new Error(`${CONFIG_FILE} 의 ${name} 의 run(실행 명령)은 빈 값이 아닌 문자열이어야 합니다`);
     return { dir: '.', ...p, name };
   });
   return raw;

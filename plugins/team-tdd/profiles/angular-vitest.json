@@ -6,6 +6,7 @@
   "test": ["**/*.spec.ts"],
   "testCommand": "npx ng test --watch=false",
   "buildCommand": "npx ng test --watch=false && npx ng build",
+  "run": "npm start",
   "red": "npx ng test --watch=false {each:--include={file}}",
   "redInclude": ["**/*.spec.ts"],
   "ci": {
