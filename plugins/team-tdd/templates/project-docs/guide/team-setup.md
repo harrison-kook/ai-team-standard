@@ -6,6 +6,16 @@
 - Claude Code, Git, Node.js 18 이상(hook·검사 스크립트 실행용)
 - 프로젝트 언어의 개발 도구(`tdd.config.json`의 명령이 돌아야 한다)
 
+### git 작성자 확인
+커밋에 들어갈 이름·메일이 없으면 커밋이 막힌다. 확인하고, 비어 있으면 설정한다.
+```
+git config user.name
+git config user.email
+git config --global user.name "이름"
+git config --global user.email "메일 주소"
+```
+Claude Code 세션 시작 안내가 "git 설정 확인 필요"를 띄우면 이 단계를 한다. CI 에서 커밋하는 작업이 있으면 `GIT_AUTHOR_NAME`·`GIT_AUTHOR_EMAIL`·`GIT_COMMITTER_NAME`·`GIT_COMMITTER_EMAIL` 환경변수로 준다.
+
 ## 2. team-tdd 플러그인 설치
 플러그인이 공통 규칙·역할 hook·스킬을 준다. 마켓플레이스는 사내 Git 저장소다. **설치는 PC 마다 한 번 직접 한다** — 저장소의 `.claude/settings.json`만으로는 설치되지 않는다(대화형 세션의 "신뢰" 확인 뒤 안내만 나오고, `claude -p`·IDE·다른 도구가 띄운 작업 세션에서는 그 안내도 없다).
 

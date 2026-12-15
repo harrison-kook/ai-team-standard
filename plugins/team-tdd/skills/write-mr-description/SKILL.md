@@ -16,7 +16,7 @@ description: GitLab MR 설명을 저장소 템플릿(.gitlab/merge_request_templ
 6. 설명은 임시 파일(세션 스크래치 폴더)에 쓴다. 저장소 안에 두지 않는다.
 
 ## MR 만들기 ("MR 만들어줘"까지 요청했을 때)
-- push 는 요청 문구에 "푸시"가 있거나 따로 허락받았을 때만: `git push -u origin <브랜치>`.
+- push 는 요청 문구에 "푸시"가 있거나 따로 허락받았을 때만: `git push -u origin <브랜치>`. 대상 없는 `git push`는 쓰지 않는다(upstream 이 기본 브랜치로 잡혀 있으면 기본 브랜치로 갈 수 있다).
 - `glab auth status`로 로그인을 확인한다. 안 돼 있으면 설명만 주고 `project-docs/guide/team-setup.md` 3장을 안내한다.
 - 같은 브랜치에 열린 MR 이 있으면(`glab mr list --source-branch <브랜치>`) 새로 만들지 않고 필요하면 `glab mr update <번호> --description ...`.
 - 만들기: `glab mr create --source-branch <브랜치> --target-branch <기본 브랜치> --title "<커밋 접두어 규칙 제목>" --description "<파일 내용>" --remove-source-branch --yes`

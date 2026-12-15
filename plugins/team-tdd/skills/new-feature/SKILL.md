@@ -15,7 +15,7 @@ description: 기능(화면·API·배치 등) 하나를 TDD 순서로 진행한�
 
 1. **식별자·명세 확인** — CLAUDE.md 의 기준 문서와 식별자 규칙으로 기능ID·화면ID·경로를 찾는다. 관련 결정: `node tools/tdd/list-docs.cjs --all --id <ID>`, 영역이면 `--area <영역>`. 영역 규칙 파일(`.claude/rules/`)이 있으면 읽는다.
 2. **미결 확인** — 명세끼리 다르거나 빠진 것을 정리해 사용자에게 묻는다. 답은 결정 파일로, 답이 없으면 미결 파일로 남기고 그 부분은 구현하지 않는다.
-3. **브랜치** — 기본 브랜치에서 최신을 받고 CLAUDE.md 규칙대로 브랜치를 만든다.
+3. **브랜치** — `git fetch origin` 뒤 CLAUDE.md 규칙대로 `git switch --no-track -c <브랜치> origin/<기본 브랜치>`로 만든다. `--no-track`이 없으면 upstream 이 `origin/<기본 브랜치>`가 되어, 대상 없는 `git push`가 기본 브랜치로 갈 수 있다. 첫 push 는 (허락받은 뒤) `git push -u origin <브랜치>`로 대상을 준다. 이미 upstream 이 기본 브랜치로 잡혀 있으면 `git branch --unset-upstream`.
 4. **스텁** `chore:` — 시그니처만(함수·메서드·DTO·인터페이스·오류 코드). 본문은 "구현 전" 예외를 던진다. 테스트가 컴파일·import 될 만큼만. 사람이 시그니처가 명세의 입력·출력과 맞는지 확인한다.
 5. **테스트** `test:`
    1. `tdd-flow start <기능ID>`로 진행 표시를 만든다. 이때부터 끝날 때까지 메인 세션과 다른 에이전트는 테스트·구현 파일을 고칠 수 없다.

@@ -14,7 +14,8 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 
 ## 1. 저장소 상태
 - git 저장소인지, 기본 브랜치 이름, 커밋하지 않은 변경이 없는지 확인한다. 변경이 있으면 멈추고 묻는다.
-- 기본 브랜치에 있으면 `chore/team-tdd-init` 브랜치를 만든다.
+- 기본 브랜치에 있으면 `git switch --no-track -c chore/team-tdd-init` 로 브랜치를 만든다(upstream 을 기본 브랜치로 잡지 않는다).
+- `git config user.email`·`git config user.name`이 비어 있으면 커밋할 수 없으니 먼저 설정하게 안내한다(`team-setup.md` 1장).
 
 ## 2. 언어·폴더 감지
 - 각 프리셋의 `detect` 패턴을 루트와 하위 2단계 폴더에서 Glob 으로 찾는다(`node_modules`, `build`, `dist`, `bin`, `obj`, `.git` 제외).
