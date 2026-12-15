@@ -101,3 +101,37 @@ test('review-mr: 기존 테스트를 고치거나 지운 test: 커밋은 약하�
   const item1 = read('skills/review-mr/SKILL.md').split('\n').find((l) => l.startsWith('1. 테스트 격리'));
   assert.match(item1, /기존 테스트를 고치거나 지운 test: 커밋은 약하게 바꾼 것이 아닌지 본다/);
 });
+
+// ---------- v0.7.0 P1-1. 사람 리뷰 게이트와 재개 ----------
+
+test('new-feature: 멈춤 지점을 나열하고, 기본안으로 진행하지 않고 질문한 뒤 턴을 끝낸다', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const gate = section(s, '## 멈춤 지점').split('\n## ')[0];
+  assert.match(gate, /기본안으로 진행하지 않/);
+  assert.match(gate, /턴을 끝낸다/);
+  for (const stop of ['미결', '스텁 시그니처', '테스트 리뷰', '정하지 않은 동작', '명세와 다르', '실제 실행', 'push']) {
+    assert.ok(gate.includes(stop), `멈춤 지점 목록에 "${stop}" 가 없다`);
+  }
+  assert.match(gate, /답이 없다고 진행하지 않는다|답이 올 때까지/);
+  // 단계 본문에서도 멈춤을 가리킨다
+  assert.match(section(s, '4. **스텁**').split('\n5. ')[0], /멈춤 지점/);
+});
+
+test('new-feature: 답 대기 중 세션이 끝났을 때 재개 절차(브랜치·마지막 커밋·진행 표시·미결)', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const resume = section(s, '## 재개').split('\n## ')[0];
+  assert.match(resume, /git branch --show-current/);
+  assert.match(resume, /git log --oneline origin\/<기본 브랜치>\.\.HEAD/);
+  assert.match(resume, /git status/);
+  assert.match(resume, /tdd-flow\.cjs" status|tdd-flow status/);
+  assert.match(resume, /list-docs\.cjs --open/);
+  assert.match(resume, /chore:/);
+  assert.match(resume, /test:/);
+  assert.match(resume, /다시 묻/, '대기 중이던 질문을 다시 묻는다');
+});
+
+test('dev-workflow: 멈춤 지점에서 기다리는 것과 재개 요청 예시', () => {
+  const s = read('templates/project-docs/guide/dev-workflow.md');
+  assert.match(s, /멈춤 지점/);
+  assert.match(s, /이어서 해줘|이어서 진행해줘/);
+});
