@@ -43,6 +43,26 @@ function barePush(command) {
   return '';
 }
 
+/**
+ * 기본 브랜치 이름 목록. tdd.config.json 의 defaultBranch, 없으면 CLAUDE.md 의 "기본 브랜치: `이름`" 줄,
+ * 둘 다 없으면 ['main', 'master'].
+ */
+function defaultBranches(cwd) {
+  throw new Error('구현 전');
+}
+
+/**
+ * 셸 명령에서 기본 브랜치로 가는 `git push`를 찾는다.
+ * 대상이 기본 브랜치인 push(`git push origin main`, `HEAD:main`, `refs/heads/main`, 삭제 포함)와
+ * 현재 브랜치가 기본 브랜치일 때 대상 없는 push·`HEAD` push.
+ * @param {string} command
+ * @param {{ current: string, defaults: string[] }} ctx 현재 브랜치 이름(분리된 HEAD 면 ''), 기본 브랜치 목록
+ * @returns { segment, branch } 또는 null
+ */
+function defaultBranchPush(command, ctx) {
+  throw new Error('구현 전');
+}
+
 function gitOut(cwd, args, env) {
   try {
     return execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -95,4 +115,4 @@ function upstreamHelp({ branch, upstream }) {
   );
 }
 
-module.exports = { barePush, upstreamMismatch, missingIdentity, identityHelp, upstreamHelp };
+module.exports = { barePush, defaultBranches, defaultBranchPush, upstreamMismatch, missingIdentity, identityHelp, upstreamHelp };
