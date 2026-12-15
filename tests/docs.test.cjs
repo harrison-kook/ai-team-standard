@@ -41,3 +41,58 @@ test('team-setup: git 작성자(user.name·user.email) 확인 단계가 있다',
   assert.match(s, /git config --global user\.email/);
   assert.match(s, /git config user\.email/, '확인 명령');
 });
+
+// ---------- 2. 테스트 밖 동작을 implementer 가 정하지 않는다 ----------
+
+test('implement-to-tests: 테스트·결정에 없는 사용자 동작은 정하지 않고 미결 초안으로 남긴다', () => {
+  const s = read('skills/implement-to-tests/SKILL.md');
+  assert.match(s, /테스트·결정에 없는 사용자 동작/);
+  assert.match(s, /최소 구현에서 멈/);
+  assert.match(s, /project-docs\/open-issues\//);
+  assert.match(s, /_template\.md/, '미결 형식(템플릿)을 따른다');
+});
+
+test('implementer 에이전트: 보고에 정하지 않은 동작 목록과 미결 초안 경로가 있다', () => {
+  const s = read('agents/implementer.md');
+  assert.match(s, /테스트·결정에 없는 사용자 동작/);
+  const report = section(s, '## 끝낼 때 보고');
+  assert.match(report, /정하지 않은 동작/);
+  assert.match(report, /미결 초안/);
+});
+
+test('new-feature: 구현 보고의 정하지 않은 동작은 사용자에게 묻고 기록한다', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const step = section(s, '6. **구현**').split('\n7. ')[0];
+  assert.match(step, /정하지 않은 동작/);
+  assert.match(step, /record-decision/);
+});
+
+// ---------- 3. 화면 기능은 실제로 띄워 확인한다 ----------
+
+test('new-feature: 화면이 있는 기능은 실제로 띄워 확인하고 스크린샷·화면설계서 대조를 남긴다', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const step = section(s, '7. **점검**').split('\n8. ')[0];
+  assert.match(step, /실제로 띄워/);
+  assert.match(step, /`run`/, 'tdd.config.json 의 실행 명령');
+  assert.match(step, /스크린샷/);
+  assert.match(step, /다른 포트/);
+  assert.match(step, /화면설계서/);
+  assert.match(step, /차이/);
+});
+
+test('review-mr·MR 템플릿: 실제 실행 확인과 화면설계서 대조 항목', () => {
+  const review = read('skills/review-mr/SKILL.md');
+  assert.match(review, /실제로 띄워/);
+  assert.match(review, /스크린샷/);
+  assert.match(review, /화면설계서/);
+  const mr = read('templates/gitlab/merge_request_templates/Default.md');
+  assert.match(mr, /실제로 띄워/);
+  assert.match(mr, /스크린샷/);
+});
+
+test('init-project: 프로필의 실행 명령(run)을 사용자에게 확인해 넣는다', () => {
+  const s = read('skills/init-project/SKILL.md');
+  const sec4 = s.split('## 4. tdd.config.json')[1].split('\n## ')[0];
+  assert.match(sec4, /`run`/);
+  assert.match(s, /실행 명령/);
+});

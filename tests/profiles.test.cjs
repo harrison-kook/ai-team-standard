@@ -78,3 +78,22 @@ const BUILD_INCLUDES_TEST = {
   'kotlin-gradle': './gradlew build',
   'java-maven': './mvnw -q verify', // verify 는 test 단계 뒤
 };
+
+// 로컬 실행 명령(run). 실행할 프로젝트 경로·진입점이 프로젝트마다 다른 프리셋(dotnet, python-pytest)은 비워 두고 init-project 가 묻는다.
+const RUN = {
+  'java-gradle': './gradlew bootRun',
+  'kotlin-gradle': './gradlew bootRun',
+  'java-maven': './mvnw spring-boot:run',
+  'js-vitest': 'npm run dev',
+  'js-jest': 'npm start',
+  angular: 'npm start',
+  'angular-vitest': 'npm start',
+  flutter: 'flutter run',
+  dotnet: undefined,
+  'python-pytest': undefined,
+};
+
+test('프리셋 실행 명령(run): 정해진 값이거나 없음', () => {
+  assert.deepEqual(Object.keys(RUN).sort(), presets.sort());
+  for (const name of presets) assert.equal(load(name).run, RUN[name], name);
+});
