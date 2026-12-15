@@ -7,6 +7,7 @@
  * 지운 뒤에도 사용자정보(:…@)가 남으면 UrlCredentialError 를 던진다.
  */
 function stripUrlCredentials(url) {
+  if (queryInPassword(url)) throw new UrlCredentialError();
   const clean = stripOnce(url);
   if (leftoverCredentials(clean)) throw new UrlCredentialError();
   return clean;
@@ -27,14 +28,29 @@ function stripOnce(url) {
 }
 
 /**
- * 계정·토큰을 지운 뒤에도 사용자정보(`:…@`)가 남았는지 본다(인코딩 안 한 비밀번호의 / · # · ?, scp 형식 user:토큰@).
+ * 원본 주소에서 비밀번호에 인코딩 안 한 ? · # 가 있어 사용자정보(user:…@)가 쿼리·조각 쪽으로 밀려난 경우
+ * (https://u:p?x@호스트/…). 정화하면 https://u:p 처럼 비밀번호가 호스트·포트로 남는다(숫자 비밀번호면 포트와 구분이 안 된다).
+ */
+function queryInPassword(url) {
+  const m = /^[a-z][a-z0-9+.-]*:\/\/(.*)$/is.exec(String(url || ''));
+  return !!m && /^[^@/?#]*:[^@/?#]*[?#][^@/]*@/.test(m[1]);
+}
+
+/**
+ * 계정·토큰을 지운 뒤에도 사용자정보(`:…@`)나 숫자가 아닌 포트(`https://u:p`)가 남았는지 본다(인코딩 안 한 비밀번호의 / · # · ?, scp 형식 user:토큰@).
  * 남았으면 stripUrlCredentials 가 오류를 던진다(비밀값이 생성 파일에 들어가지 않게 멈춘다).
  */
 function leftoverCredentials(url) {
   const u = String(url || '');
   if (/^[A-Za-z]:[\\/]/.test(u)) return false; // Windows 로컬 경로
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(u);
   const rest = u.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''); // 스킴의 :// 는 빼고 본다
-  return /:[^@]*@/.test(rest);
+  if (/:[^@]*@/.test(rest)) return true;
+  if (!hasScheme) return false;
+  // 호스트에 숫자가 아닌 포트(:비밀번호)가 남았다(https://u:p). IPv6 [..] 와 사용자정보는 빼고 본다.
+  const host = rest.split(/[/?#]/)[0].replace(/^.*@/, '').replace(/^\[[^\]]*\]/, '');
+  const colon = host.indexOf(':');
+  return colon >= 0 && !/^\d*$/.test(host.slice(colon + 1));
 }
 
 /** 정화할 수 없는 주소(비밀값은 메시지에 넣지 않는다) */
