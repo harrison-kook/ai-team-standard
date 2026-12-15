@@ -180,3 +180,16 @@ test('스킬 목록: README·템플릿 CLAUDE.md 에 compare-screens·db-script,
   const step7 = section(read('skills/new-feature/SKILL.md'), '7. **점검**').split('\n8. ')[0];
   assert.match(step7, /compare-screens/);
 });
+
+// ---------- v0.7.0 P1-4. 브랜치 이름 규칙 ----------
+
+test('new-feature·init-project: 2레벨 ID 브랜치, 점(.)↔하이픈(-) 변환, 기능ID 없는 공통 작업 브랜치', () => {
+  const step3 = section(read('skills/new-feature/SKILL.md'), '3. **브랜치**').split('\n4. ')[0];
+  const init4 = read('skills/init-project/SKILL.md').split('\n').find((l) => l.startsWith('4. 브랜치 이름 규칙'));
+  for (const [name, s] of [['new-feature 3단계', step3], ['init-project 4번', init4]]) {
+    assert.match(s, /2레벨/, name);
+    assert.match(s, /점\(\.\)/, name);
+    assert.match(s, /하이픈\(-\)/, name);
+    assert.match(s, /feature\/common-/, name);
+  }
+});

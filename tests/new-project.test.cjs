@@ -518,3 +518,27 @@ test('생성 안내: 프런트 /api 프록시가 가리키는 백엔드 포트�
   assert.match(md, /\/api/);
   assert.match(md, /localhost:8080/);
 });
+
+// ---------- v0.7.0 P1-4. 브랜치 이름: 2레벨 ID 브랜치, 점↔하이픈, 기능ID 없는 공통 작업 ----------
+
+test('브랜치 규칙: 2레벨-3레벨이면 여러 3레벨을 덮는 2레벨 ID 브랜치와 점(.)→하이픈(-) 변환을 적는다', () => {
+  const fe = [{ stack: 'react', name: 'web' }];
+  const r = generate({ ...base, branchLevel: '2-3', frontends: fe });
+  const rule = file(r, 'CLAUDE.md').split('\n').filter((l) => /브랜치 이름|^  /.test(l)).join('\n');
+  assert.match(rule, /feature\/AN1-hong-261208/, '2레벨 ID 브랜치 예');
+  assert.match(rule, /3레벨 여러 개/);
+  assert.match(rule, /점\(\.\)/);
+  assert.match(rule, /하이픈\(-\)/);
+  assert.match(rule, /`AN1\.1` → `feature\/AN1-1-hong-261208`/);
+  const decision = r.files.find((f) => /dev-process-team-tdd\.md$/.test(f.path)).content;
+  assert.match(decision, /3레벨 여러 개/);
+});
+
+test('브랜치 규칙: 기능ID 없는 공통 작업은 feature/common-<영문>-<계정>-<YYMMDD>', () => {
+  for (const branchLevel of ['2', '2-3']) {
+    const md = file(generate({ ...base, branchLevel, frontends: [{ stack: 'react', name: 'web' }] }), 'CLAUDE.md');
+    assert.match(md, /기능ID 가 없는 공통 작업/, branchLevel);
+    assert.match(md, /feature\/common-<짧은 영문>-<계정>-<YYMMDD>/, branchLevel);
+    assert.match(md, /feature\/common-layout-hong-261208/, branchLevel);
+  }
+});
