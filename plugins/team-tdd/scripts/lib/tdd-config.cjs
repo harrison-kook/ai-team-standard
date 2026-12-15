@@ -137,4 +137,14 @@ function redTargets(files, config) {
   return targets;
 }
 
-module.exports = { CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };
+/**
+ * 테스트 러너 출력에서 테스트 단위 실패·통과 수 요약을 찾는다(프리셋 러너: vitest, jest, node --test, pytest,
+ * Gradle, Maven surefire, dotnet test, flutter test, Karma). 실행 자체의 실패(모듈 없음·컴파일 오류·러너 오류)와
+ * 테스트 실패(Red)를 가르는 근거다.
+ * @returns { failed, passed, runner } 또는 null(요약을 찾지 못함)
+ */
+function parseTestSummary(output) {
+  throw new Error('구현 전');
+}
+
+module.exports = { parseTestSummary, CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };
