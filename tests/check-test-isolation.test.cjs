@@ -386,3 +386,22 @@ test('--verbose 여도 러너 요약으로 판정한다(모듈 없음은 오류)
   const r = run(dir, '--verbose');
   assert.equal(r.code, 2, r.out);
 });
+
+// ---------- v0.7.0 P1-7. style: 커밋 ----------
+
+test('style: 커밋은 구현 커밋으로 본다 — feat 뒤 구현 파일만 바꾸면 통과, 테스트 파일을 바꾸면 FAIL', () => {
+  const ok = makeRepo();
+  commit(ok, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(ok, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(ok, 'style: 여백 조정', { 'src/a.css': 'p{margin:0}' });
+  const r = run(ok);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /WARN/);
+  const bad = makeRepo();
+  commit(bad, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(bad, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(bad, 'style: 테스트 정렬', { 'tests/a.txt': 'expect:hello\n' });
+  const b = run(bad);
+  assert.equal(b.code, 1, b.out);
+  assert.match(b.out, /FAIL: .*style: 테스트 정렬.*테스트 파일을 변경/);
+});

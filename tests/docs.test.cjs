@@ -218,3 +218,100 @@ test('new-feature·review-mr: 웹 접근성 점검(본문 바로가기, 색 대�
   assert.match(review, /4\.5:1/);
   assert.match(review, /hash 라우팅/);
 });
+
+// ---------- v0.7.0 P1-6. write-spec-tests: within 영역 조회, 미결은 open-issues/ ----------
+
+test('write-spec-tests: 화면 테스트는 within(영역) 안에서 찾고, 미결은 open-issues/ 에서 찾고 남긴다', () => {
+  const s = read('skills/write-spec-tests/SKILL.md');
+  assert.match(s, /within\(/);
+  assert.match(s, /공통 레이아웃/);
+  assert.match(s, /project-docs\/open-issues\//);
+  assert.match(s, /decisions\/ 가 아니라|decisions\/ 아님|decisions\/에서 찾지 않/);
+  assert.match(s, /list-docs\.cjs --open/);
+  const agent = read('agents/test-writer.md');
+  assert.match(agent, /project-docs\/open-issues\//);
+});
+
+// ---------- v0.7.0 P1-7. 스타일 커밋 ----------
+
+test('스타일 커밋 규칙: style: 접두어, 담당(진행 중 implementer, 진행 표시를 지운 뒤 메인 세션), feat 뒤', () => {
+  const core = read('rules/core.md');
+  assert.match(core, /`style:`/);
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  const sec = section(tdd, '## 스타일 커밋').split('\n## ')[0];
+  assert.match(sec, /`style:`/);
+  assert.match(sec, /implementer/);
+  assert.match(sec, /메인 세션/);
+  assert.match(sec, /feat/);
+  assert.match(sec, /뒤/);
+  assert.match(sec, /WARN/, 'test 보다 앞서면 격리 검사 WARN');
+  assert.match(sec, /동작이 바뀌면/);
+  assert.match(read('skills/new-feature/SKILL.md'), /`style:`/);
+  assert.match(read('skills/implement-to-tests/SKILL.md'), /`style:`/);
+});
+
+// ---------- v0.7.0 P1-8. 의존성 추가 승인 ----------
+
+test('의존성 추가·버전 변경은 사람 승인: implementer·implement-to-tests·write-spec-tests·new-feature 멈춤 지점·공통 규칙', () => {
+  for (const p of ['agents/implementer.md', 'skills/implement-to-tests/SKILL.md', 'skills/write-spec-tests/SKILL.md', 'rules/core.md']) {
+    assert.match(read(p), /의존성/, p);
+    assert.match(read(p), /승인/, p);
+  }
+  const gate = section(read('skills/new-feature/SKILL.md'), '## 멈춤 지점').split('\n## ')[0];
+  assert.match(gate, /의존성/);
+  assert.match(section(read('agents/implementer.md'), '## 끝낼 때 보고'), /의존성/);
+});
+
+// ---------- v0.7.0 P1-10. 진행 중 스텁 수정, 가드 범위, 보강 테스트 재리뷰 ----------
+
+test('new-feature: 진행 중 스텁 수정 절차(tdd-flow end → chore: → start), 가드 범위(빌드 파일), 보강 테스트 재리뷰 조건', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const stub = section(s, '## 진행 중 스텁 수정').split('\n## ')[0];
+  assert.match(stub, /tdd-flow\.cjs" end|tdd-flow end/);
+  assert.match(stub, /chore:/);
+  assert.match(stub, /tdd-flow\.cjs" start|tdd-flow start/);
+  assert.match(stub, /멈춤 지점|사용자/);
+  const guard = section(s, '## 가드 범위').split('\n## ')[0];
+  assert.match(guard, /`main`/);
+  assert.match(guard, /`test`/);
+  assert.match(guard, /빌드 파일/);
+  assert.match(guard, /package\.json|build\.gradle|pom\.xml/);
+  assert.match(guard, /막지 않는다/);
+  const rr = section(s, '## 보강 테스트 재리뷰').split('\n## ')[0];
+  assert.match(rr, /리뷰한 뒤/);
+  assert.match(rr, /test:/);
+  assert.match(rr, /git diff/);
+  assert.match(rr, /implementer/);
+});
+
+// ---------- v0.7.0 P1-11. 머지는 사람, auto-merge 예약 조건, MR 스크린샷 첨부 ----------
+
+test('공통 규칙·write-mr-description: 머지는 사람, auto-merge 예약은 CLAUDE.md 허용 + head_pipeline 확인 뒤 --sha', () => {
+  const core = read('rules/core.md');
+  assert.match(core, /머지는 사람이 한다/);
+  assert.match(core, /auto-merge/);
+  const s = read('skills/write-mr-description/SKILL.md');
+  const am = section(s, '## 자동 머지 예약').split('\n## ')[0];
+  assert.match(am, /CLAUDE\.md/);
+  assert.match(am, /glab mr view <번호> -F json/);
+  assert.match(am, /head_pipeline/);
+  assert.match(am, /--sha/);
+  assert.match(am, /--auto-merge/);
+  assert.match(am, /다시 push 하지 않/);
+});
+
+test('write-mr-description: 스크린샷은 curl 멀티파트로 uploads API 에 올리고 markdown 값을 설명에 붙인다(glab api -F 금지, 토큰은 환경 변수)', () => {
+  const s = read('skills/write-mr-description/SKILL.md');
+  const up = section(s, '## 스크린샷 첨부').split('\n## ')[0];
+  assert.match(up, /glab api -F 로 업로드하지 않는다/);
+  assert.match(up, /curl 멀티파트/);
+  assert.match(up, /--form "file=@/);
+  assert.match(up, /\/uploads/);
+  assert.match(up, /markdown/);
+  assert.match(up, /GITLAB_TOKEN/);
+  assert.match(up, /glab config get token/);
+  assert.match(up, /PRIVATE-TOKEN/);
+  assert.match(up, /400/);
+  assert.match(up, /glab mr update/);
+  assert.doesNotMatch(up, /glpat-[A-Za-z0-9]/, '실제 토큰 형태를 예시에 쓰지 않는다');
+});
