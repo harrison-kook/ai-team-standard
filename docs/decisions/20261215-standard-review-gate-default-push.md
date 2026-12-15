@@ -19,6 +19,8 @@ resolves: []
 2. `new-feature`에 **재개** 절차: `git branch --show-current` → `git status` → `git log --oneline origin/<기본 브랜치>..HEAD`(마지막 접두어로 단계 판단) → `tdd-flow status` → `list-docs.cjs --open`·`--id`. 찾은 단계와 근거를 요약하고 대기 중이던 질문을 다시 묻는다. `dev-workflow.md`에 "OR1-1 이어서 해줘" 예시.
 3. guard-push 가 먼저 기본 브랜치 대상 push 를 막는다(종료 코드 2): 대상이 기본 브랜치인 refspec(`main`, `+main`, `HEAD:main`, `x:main`, `refs/heads/main`), 삭제(`:main`, `--delete main`), 현재 브랜치가 기본 브랜치일 때 대상 없는 push·`HEAD` push. 안내는 작업 브랜치 생성 → `git push -u origin <브랜치>` → MR.
 4. 기본 브랜치 이름: `tdd.config.json`의 `defaultBranch`(선택 필드) → CLAUDE.md 의 "기본 브랜치: \`이름\`" 줄(생성기·init-project 가 쓰는 기존 줄) → 둘 다 없으면 `main`·`master` 둘 다.
+5. (QA 반영) 기본 브랜치가 로컬에 있으면 `--all`·`--branches`·`--mirror` push 도 막는다(로컬 브랜치를 모두 보내 기본 브랜치도 간다). 안내는 `git push -u origin <브랜치>`처럼 브랜치를 지정한 push. 로컬에 기본 브랜치가 없으면 통과, `--tags`는 통과. 대상 토큰 앞뒤의 따옴표(`"main"`, `'main'`)는 벗겨 판정한다.
+6. 한계: `git -C <다른 폴더> push`는 그 폴더가 아니라 hook 입력의 cwd 저장소로 현재 브랜치·로컬 브랜치·기본 브랜치 이름을 본다(README hook 안내에도 적음).
 
 내가 정한 값(다르게 정하면 바꾼다):
 
