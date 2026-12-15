@@ -94,7 +94,8 @@ function defaultBranches(cwd) {
 /**
  * 셸 명령에서 기본 브랜치로 가는 `git push`를 찾는다.
  * 대상이 기본 브랜치인 push(`git push origin main`, `HEAD:main`, `refs/heads/main`, 삭제 포함)와
- * 현재 브랜치가 기본 브랜치일 때 대상 없는 push·`HEAD` push, 기본 브랜치가 로컬에 있을 때 `--all`·`--branches`·`--mirror`.
+ * 현재 브랜치가 기본 브랜치일 때 대상 없는 push·`HEAD` push, 기본 브랜치가 로컬에 있을 때 `--all`·`--branches`,
+ * `--mirror`는 늘(로컬에 없는 브랜치를 원격에서 지워 원격 기본 브랜치를 지울 수 있다).
  * @param {string} command
  * @param {{ current: string, defaults: string[], local?: string[] }} ctx 현재 브랜치 이름(분리된 HEAD 면 ''), 기본 브랜치 목록, 로컬 브랜치 이름들
  * @returns { segment, branch, setOpt? } 또는 null(setOpt 는 막은 --all·--mirror 등)
@@ -103,7 +104,7 @@ function defaultBranchPush(command, { current = '', defaults = [], local = [] } 
   const isDefault = (name) => !!name && defaults.includes(name);
   for (const p of pushCommands(command)) {
     if (p.branchSetOpt) {
-      const branch = defaults.find((d) => local.includes(d));
+      const branch = defaults.find((d) => local.includes(d)) || (p.branchSetOpt === '--mirror' ? defaults[0] : '');
       if (branch) return { segment: p.segment, branch, setOpt: p.branchSetOpt };
       continue;
     }
@@ -126,6 +127,12 @@ function defaultBranchPush(command, { current = '', defaults = [], local = [] } 
 
 /** 기본 브랜치 대상 push 를 막을 때 보여 줄 문장 */
 function defaultBranchHelp({ branch, setOpt }) {
+  if (setOpt === '--mirror') {
+    return (
+      `\`--mirror\` 는 로컬 브랜치를 모두 보내고 로컬에 없는 원격 브랜치를 지웁니다. 기본 브랜치(${branch})를 덮어쓰거나 지울 수 있습니다. ` +
+      '보낼 브랜치를 지정해 `git push -u origin <브랜치>` 로 push 한 뒤 MR 로 합칩니다. 머지는 사람이 합니다.'
+    );
+  }
   if (setOpt) {
     return (
       `\`${setOpt}\` 는 로컬의 기본 브랜치(${branch})도 보냅니다. 기본 브랜치에는 직접 push 하지 않습니다. ` +
