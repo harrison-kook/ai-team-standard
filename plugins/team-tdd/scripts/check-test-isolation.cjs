@@ -10,11 +10,12 @@
 //   - --green: 마지막에 HEAD 에서 testCommand 가 통과하는지도 본다. --verbose: 명령 출력을 모두 보여 준다(기본은 요약).
 //   - Red 는 러너의 테스트 단위 실패 요약(실패 1개 이상)으로 판정한다. 요약이 없거나 실패 0개면 실행 실패로 보고 종료 코드 2.
 //   - 새 테스트가 모두 건너뛰어졌으면(외부 의존이 없어 조건·프로필로 건너뜀) FAIL 이 아니라 WARN(건너뛴 테스트 이름, 못 찾으면 파일).
+//   - 프로필의 isolation.red·testCommand·compile 이 있으면 격리 검사는 그 명령을 쓴다(예: DB 없는 환경용 프로필).
 //   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경·테스트 실행 실패)
 'use strict';
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
-const { loadConfig, classify, redTargets, expandTemplate, parseTestSummary, CONFIG_FILE } = require('./lib/tdd-config.cjs');
+const { loadConfig, classify, redTargets, isolationCommands, expandTemplate, parseTestSummary, CONFIG_FILE } = require('./lib/tdd-config.cjs');
 
 const TEST_RE = /^test(\([^)]*\))?:/;
 const STUB_RE = /^chore(\([^)]*\))?:/;
@@ -202,15 +203,16 @@ function main() {
         git('checkout', '-q', redCommit);
         for (const { profile, items } of targets) {
           const cwd = path.join(root, profile.dir || '.');
-          if (profile.compile) {
-            const c = run(profile.compile, cwd);
+          const cmd = isolationCommands(profile);
+          if (cmd.compile) {
+            const c = run(cmd.compile, cwd);
             if (c.status !== 0) {
               console.log(`FAIL: [${profile.name}] 테스트 커밋이 컴파일되지 않습니다 (${short}, 스텁 누락?)`);
               showTail(c);
               return 1;
             }
           }
-          const r = run(expandTemplate(profile.red, items), cwd);
+          const r = run(expandTemplate(cmd.red, items), cwd);
           if (r.status === 0) {
             // 외부 의존(DB 등)이 없는 환경에서 조건·프로필로 건너뛴 테스트는 Red 도 "구현 전 통과"도 아니다.
             // 건너뛰게 만들어 Red 확인을 피할 수 있으므로 WARN 에 건너뛴 테스트 이름(못 찾으면 파일)을 보인다.
@@ -265,13 +267,14 @@ function main() {
       if (green) {
         git('checkout', '-q', original);
         for (const profile of config.profiles.filter((p) => !onlyProfile || p.name === onlyProfile)) {
-          if (!profile.testCommand) {
+          const { testCommand } = isolationCommands(profile);
+          if (!testCommand) {
             console.log(`WARN: [${profile.name}] testCommand 가 없어 Green 확인을 건너뜁니다`);
             continue;
           }
-          const r = run(profile.testCommand, path.join(root, profile.dir || '.'));
+          const r = run(testCommand, path.join(root, profile.dir || '.'));
           if (r.status !== 0) {
-            console.log(`FAIL: [${profile.name}] HEAD 에서 테스트가 실패합니다 (${profile.testCommand})`);
+            console.log(`FAIL: [${profile.name}] HEAD 에서 테스트가 실패합니다 (${testCommand})`);
             showTail(r);
             return 1;
           }

@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const CONFIG_FILE = 'tdd.config.json';
+const ISOLATION_KEYS = ['red', 'testCommand', 'compile'];
 
 /** glob 을 정규식으로 바꾼다. 지원: ** (0개 이상 폴더), * (폴더 구분자 제외), ?, {a,b} */
 function globToRegExp(glob) {
@@ -72,9 +73,25 @@ function loadConfig(projectDir) {
     if (!Array.isArray(p.test) || p.test.length === 0) throw new Error(`${CONFIG_FILE} 의 ${name} 에 test(테스트 경로) 가 없습니다`);
     // run: 로컬에서 앱을 띄우는 명령(선택). 화면 기능의 실제 실행 확인에 쓴다.
     if (p.run !== undefined && (typeof p.run !== 'string' || !p.run.trim())) throw new Error(`${CONFIG_FILE} 의 ${name} 의 run(실행 명령)은 빈 값이 아닌 문자열이어야 합니다`);
+    // isolation: 격리 검사(check-test-isolation)만 쓰는 명령 덮어쓰기(선택). 예: DB 없는 환경용 Maven 프로필(-P…)
+    if (p.isolation !== undefined) {
+      const iso = p.isolation;
+      if (!iso || typeof iso !== 'object' || Array.isArray(iso)) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation 은 객체여야 합니다(예: { "red": "...", "testCommand": "..." })`);
+      for (const [k, v] of Object.entries(iso)) {
+        if (!ISOLATION_KEYS.includes(k)) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation 에 모르는 항목 "${k}" 가 있습니다(쓸 수 있는 것: ${ISOLATION_KEYS.join(', ')})`);
+        if (typeof v !== 'string' || !v.trim()) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation.${k} 는 빈 값이 아닌 문자열이어야 합니다`);
+      }
+    }
     return { dir: '.', ...p, name };
   });
   return raw;
+}
+
+/** 격리 검사가 쓰는 프로필 명령: isolation 의 red·testCommand·compile 이 있으면 그것, 없으면 프로필 값 */
+function isolationCommands(profile) {
+  const iso = profile.isolation || {};
+  const pick = (k) => (iso[k] !== undefined ? iso[k] : profile[k]);
+  return { red: pick('red'), testCommand: pick('testCommand'), compile: pick('compile') };
 }
 
 /** 파일이 어느 프로필의 테스트인지 구현인지 판별한다. 테스트 경로를 먼저 본다. */
@@ -124,7 +141,7 @@ function expandTemplate(template, items) {
 function redTargets(files, config) {
   const targets = [];
   for (const profile of config.profiles) {
-    if (!profile.red) continue;
+    if (!isolationCommands(profile).red) continue;
     const picked = files.filter(
       (f) =>
         classify(f, config).profile === profile &&
@@ -250,4 +267,4 @@ function skippedNames(text) {
   return names;
 }
 
-module.exports = { parseTestSummary, CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };
+module.exports = { isolationCommands, parseTestSummary, CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };
