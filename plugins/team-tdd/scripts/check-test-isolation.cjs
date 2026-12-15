@@ -5,7 +5,8 @@
 // 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>] [--green] [--verbose]
 //   - 작업 변경은 먼저 커밋한다(Red 확인 때 커밋을 checkout 한다).
 //   - test→feat 순환을 여러 번 해도 순환마다 그 test: 커밋에서 새·바뀐 테스트의 Red 를 확인한다.
-//   - 구현 이후 순환의 test: 커밋이 이미 있던 테스트를 고치거나(M) 지우면(D) 막지 않고 WARN 으로 파일 목록을 남긴다(리뷰어 확인).
+//   - 구현 이후 순환의 test: 커밋이 이미 있던 테스트를 바꾸면 막지 않고 파일별 +추가/-삭제 줄 수와 함께 남긴다:
+//     줄을 지운 수정(M)·삭제(D)·바이너리는 WARN(리뷰어 확인), 줄 추가만 한 수정은 INFO.
 //   - --green: 마지막에 HEAD 에서 testCommand 가 통과하는지도 본다. --verbose: 명령 출력을 모두 보여 준다(기본은 요약).
 //   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경)
 'use strict';
@@ -116,12 +117,27 @@ function main() {
       pending.commits.push({ sha, subject, afterImpl: seenImpl });
       for (const f of lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', '--diff-filter=AM', sha))) pending.files.add(f);
       if (seenImpl) {
-        // 구현 이후 순환에서 이미 있던 테스트를 고치거나 지웠으면 약하게 바꾼 것이 아닌지 리뷰어가 보게 남긴다
-        const changed = lines(git('diff-tree', '--no-commit-id', '--name-status', '-r', '--diff-filter=MD', sha))
-          .map((l) => l.split('\t'))
-          .filter(([, f]) => f && classify(f, config).kind === 'test')
-          .map(([st, f]) => `${f}(${st === 'D' ? '삭제' : '수정'})`);
-        if (changed.length) console.log(`WARN: 기존 테스트 변경 ${short} (${subject}): ${changed.join(', ')} - 약하게 바꾼 것이 아닌지 리뷰어 확인 필요`);
+        // 구현 이후 순환에서 이미 있던 테스트를 바꿨으면 리뷰어가 보게 남긴다.
+        // 테스트를 약하게 만드는 흔한 방법은 파일 안 assert 수정·삭제라 줄을 지운 수정(M)·삭제(D)는 WARN,
+        // 줄 추가만 한 수정(케이스 추가)은 INFO. 바이너리(numstat '-')는 줄 수를 알 수 없어 WARN.
+        const stat = new Map(
+          lines(git('diff-tree', '--no-commit-id', '--name-status', '-r', '--diff-filter=MD', sha)).map((l) => {
+            const [st, f] = l.split('\t');
+            return [f, st];
+          })
+        );
+        const warns = [];
+        const infos = [];
+        for (const l of lines(git('diff-tree', '--no-commit-id', '--numstat', '-r', '--diff-filter=MD', sha))) {
+          const [add, del, f] = l.split('\t');
+          if (!f || !stat.has(f) || classify(f, config).kind !== 'test') continue;
+          if (stat.get(f) === 'D') warns.push(`${f}(삭제 -${del})`);
+          else if (add === '-' || del === '-') warns.push(`${f}(수정 바이너리)`);
+          else if (Number(del) === 0) infos.push(`${f}(수정 +${add}/-0)`);
+          else warns.push(`${f}(수정 +${add}/-${del})`);
+        }
+        if (warns.length) console.log(`WARN: 기존 테스트 변경 ${short} (${subject}): ${warns.join(', ')} - 줄을 지우거나 고쳤습니다. 약하게 바꾼 것이 아닌지 리뷰어 확인 필요`);
+        if (infos.length) console.log(`INFO: 기존 테스트에 줄 추가만 ${short} (${subject}): ${infos.join(', ')}`);
       }
       continue;
     }
