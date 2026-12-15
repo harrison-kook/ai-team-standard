@@ -170,7 +170,11 @@ function marketplaceUrlFrom(dir) {
   } catch (e) {
     return '';
   }
-  return stripUrlCredentials(url);
+  try {
+    return stripUrlCredentials(url);
+  } catch (e) {
+    return ''; // 정화할 수 없는 주소는 기본값으로 쓰지 않는다
+  }
 }
 
 module.exports = { writeProject, ProjectError, findGradle, gitAuthor, marketplaceUrlFrom };

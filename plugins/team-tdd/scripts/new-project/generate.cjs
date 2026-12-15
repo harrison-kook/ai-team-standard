@@ -117,8 +117,13 @@ function normalize(input) {
   o.docs = (o.docs || []).filter((d) => d && String(d.name || '').trim());
   // 화면에서 붙여 넣은 주소의 계정·토큰은 생성 파일(team-setup.md, .claude/settings.json)에 커밋되지 않게 지운다
   o.marketplaceUrl = String(o.marketplaceUrl || '').trim();
-  const clean = stripUrlCredentials(o.marketplaceUrl);
-  o.marketplaceUrlStripped = clean !== o.marketplaceUrl;
+  let clean = '';
+  try {
+    clean = stripUrlCredentials(o.marketplaceUrl);
+  } catch (e) {
+    o.marketplaceUrlError = `마켓플레이스 주소: ${e.message}`; // 비밀값은 메시지에 없다
+  }
+  o.marketplaceUrlStripped = !o.marketplaceUrlError && clean !== o.marketplaceUrl;
   o.marketplaceUrl = clean;
   return o;
 }
@@ -127,6 +132,7 @@ function normalize(input) {
 function validate(input) {
   const o = normalize(input);
   const errors = [];
+  if (o.marketplaceUrlError) errors.push(o.marketplaceUrlError);
   if (!NAME_RE.test(o.projectName || '')) errors.push('프로젝트 이름은 영문 소문자로 시작하는 3~50자 소문자·숫자·하이픈이어야 합니다(예: order-portal).');
   if (!/^[A-Za-z0-9._/-]+$/.test(o.defaultBranch)) errors.push('기본 브랜치 이름이 올바르지 않습니다.');
   if (!byId(catalog.backends, o.backend.stack)) errors.push(`알 수 없는 백엔드: ${o.backend.stack}`);
