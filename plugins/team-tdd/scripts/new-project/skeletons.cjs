@@ -450,6 +450,14 @@ const VITE_DEV = {
   vitest: '^5.1.2',
 };
 
+/**
+ * 프런트 개발 서버가 /api 요청을 넘길 백엔드 주소. 백엔드가 없으면 ''.
+ * o.backend.port 는 generate.cjs 가 카탈로그의 백엔드 기본 포트로 채운다.
+ */
+function apiProxyTarget(o) {
+  throw new Error('구현 전');
+}
+
 function indexHtml(title, entry) {
   return `<!doctype html>
 <html lang="ko">
@@ -838,4 +846,5 @@ module.exports = {
   backend: { 'spring-gradle': springGradle, 'egov-maven': egovMaven, aspnet, fastapi },
   frontend: { react, vue, angular, flutter },
   pascal,
+  apiProxyTarget,
 };
