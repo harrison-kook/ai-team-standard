@@ -622,3 +622,12 @@ test('test: 사이의 chore: 스텁 수정(뒤에 test: 가 더 있음)은 경�
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.out, /WARN/);
 });
+
+test('tdd.config.json 의 CI 변수에 비밀값으로 보이는 값이 직접 적혀 있으면 격리 검사도 WARN 을 낸다', () => {
+  const dir = makeRepo({ ci: { variables: { DB_PASSWORD: 'pw' } } });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /WARN: .*DB_PASSWORD.*GitLab CI 변수/);
+});

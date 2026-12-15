@@ -136,3 +136,93 @@ test('ci.variables 검증: 키는 변수명 형식(영문·숫자·밑줄, 숫�
   const ok = generate({ ...config, ci: { variables: { _A1: 'x', N: 2, B: true } } });
   assert.match(ok, /^  _A1: "x"$/m);
 });
+
+// ---------- v0.8.0 P1-4. 생성 CI 확장 지점 ----------
+
+const withCi = (ci) => ({ profiles: [{ ...config.profiles[0], ci }, config.profiles[1]] });
+
+test('확장: 생성본은 .gitlab-ci.local.yml 이 있을 때만 include 한다(rules: exists)', () => {
+  const yaml = generate(config);
+  assert.match(yaml, /^include:\n  - local: "?\.gitlab-ci\.local\.yml"?\n    rules:\n      - exists: \["\.gitlab-ci\.local\.yml"\]\n/m);
+  assert.ok(yaml.indexOf('\ninclude:\n') < yaml.indexOf('\nbackend:\n'));
+});
+
+test('확장: profiles[].ci 의 services·variables·scriptBefore·scriptAfter 를 그 프로필의 빌드·격리 검사 작업에 넣는다', () => {
+  const yaml = generate(
+    withCi({
+      services: ['postgres:16', { name: 'redis:7', alias: 'cache' }],
+      variables: { POSTGRES_DB: 'order', SPRING_PROFILES_ACTIVE: 'ci', DB_PASSWORD: '$CI_DB_PASSWORD' },
+      scriptBefore: ['./scripts/wait-db.sh'],
+      scriptAfter: ['echo done'],
+    }),
+  );
+  for (const name of ['backend', 'test-isolation-backend']) {
+    const job = block(yaml, name);
+    assert.match(job, /^  services:\n    - "postgres:16"\n    - \{"name":"redis:7","alias":"cache"\}\n/m, name);
+    assert.match(job, /^    POSTGRES_DB: "order"$/m, name);
+    assert.match(job, /^    SPRING_PROFILES_ACTIVE: "ci"$/m, name);
+    assert.match(job, /^    DB_PASSWORD: "\$CI_DB_PASSWORD"$/m, name);
+    assert.match(job, /^    GRADLE_USER_HOME/m, `${name}: 프리셋 변수도 남는다`);
+  }
+  const build = block(yaml, 'backend');
+  assert.ok(build.indexOf('./scripts/wait-db.sh') < build.indexOf('./gradlew build'), 'scriptBefore 는 빌드 명령 앞');
+  assert.ok(build.indexOf('./gradlew build') < build.indexOf('echo done'), 'scriptAfter 는 빌드 명령 뒤');
+  const iso = block(yaml, 'test-isolation-backend');
+  assert.ok(iso.indexOf('./scripts/wait-db.sh') < iso.indexOf('check-test-isolation'), 'scriptBefore 는 격리 검사 앞');
+  assert.ok(iso.indexOf('check-test-isolation') < iso.indexOf('echo done'));
+  const web = block(yaml, 'web');
+  assert.doesNotMatch(web, /services|wait-db|POSTGRES_DB/, '다른 프로필에는 넣지 않는다');
+});
+
+test('확장: profiles[].ci.isolationImage 는 격리 검사 작업만 그 이미지를 쓴다', () => {
+  const yaml = generate(withCi({ isolationImage: 'registry.example.invalid/jdk21-node22:1' }));
+  assert.match(block(yaml, 'test-isolation-backend'), /image: registry\.example\.invalid\/jdk21-node22:1/);
+  assert.match(block(yaml, 'backend'), /image: eclipse-temurin:21-jdk/);
+});
+
+test('격리 검사 작업: node 18 미만이면 isolationImage 를 안내하며 멈춘다', () => {
+  const job = block(generate(config), 'test-isolation-backend');
+  const check = job.split('\n').find((l) => /process\.versions\.node/.test(l));
+  assert.ok(check, job);
+  assert.match(check, /18/);
+  assert.match(check, /isolationImage/);
+  assert.ok(job.indexOf('command -v node') < job.indexOf('process.versions.node'), '설치 뒤 확인');
+});
+
+test('확장 검증: profiles[].ci 의 형식이 틀리면 오류', () => {
+  for (const [ci, re] of [
+    [[], /backend.*ci 는 객체/],
+    [{ services: 'postgres' }, /backend.*services/],
+    [{ services: [3] }, /backend.*services/],
+    [{ scriptBefore: 'x' }, /backend.*scriptBefore/],
+    [{ scriptAfter: [''] }, /backend.*scriptAfter/],
+    [{ isolationImage: '' }, /backend.*isolationImage/],
+    [{ variables: { 'A-B': '1' } }, /backend.*variables/],
+    [{ unknown: 1 }, /backend.*unknown/],
+  ]) {
+    assert.throws(() => generate(withCi(ci)), re, JSON.stringify(ci));
+  }
+});
+
+test('비밀값 경고: PASSWORD·TOKEN·SECRET·API_KEY 같은 이름의 변수에 값이 직접 적혀 있으면 경고하고, $VAR 참조는 통과', () => {
+  const { secretVariableWarnings } = require('../plugins/team-tdd/scripts/lib/tdd-config.cjs');
+  const cfg = {
+    ci: { variables: { NPM_TOKEN: 'abc123', TZ: 'Asia/Seoul' } },
+    profiles: [{ name: 'backend', ci: { variables: { db_password: 'pw', MY_SECRET_X: 's', API_KEY: 'k', OK_PASSWORD: '$CI_DB_PASSWORD', REF_TOKEN: '${CI_JOB_TOKEN}', POSTGRES_DB: 'order' } } }],
+  };
+  const w = secretVariableWarnings(cfg).join('\n');
+  for (const k of ['NPM_TOKEN', 'db_password', 'MY_SECRET_X', 'API_KEY']) assert.match(w, new RegExp(k), k);
+  for (const k of ['TZ', 'OK_PASSWORD', 'REF_TOKEN', 'POSTGRES_DB']) assert.doesNotMatch(w, new RegExp(`\\b${k}\\b`), k);
+  assert.match(w, /GitLab CI 변수/);
+  assert.doesNotMatch(w, /abc123|\bpw\b/, '경고에 값을 넣지 않는다');
+  assert.deepEqual(secretVariableWarnings({ profiles: [{ name: 'p' }] }), []);
+});
+
+test('명령줄: 비밀값으로 보이는 변수는 표준 오류로 경고한다(생성은 한다)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-ci-'));
+  fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify(withCi({ variables: { DB_PASSWORD: 'pw' } })));
+  const r = spawnSync(process.execPath, [SCRIPT, '--config', path.join(dir, 'tdd.config.json')], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /WARN: .*DB_PASSWORD/);
+  assert.match(r.stdout, /test-isolation-backend:/);
+});

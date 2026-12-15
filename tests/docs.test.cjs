@@ -407,3 +407,15 @@ test('P1-7 init-project: java-maven 프리셋인데 mvnw 가 없으면 mvn 명�
   assert.match(s, /ciImage/);
   assert.match(s, /maven:3\.9-eclipse-temurin-/);
 });
+
+test('P1-4 tdd.md·init-project: 생성 CI 확장 지점(profiles[].ci, .gitlab-ci.local.yml 은 생성 잡의 키를 덮어쓸 수 없음), 비밀값은 GitLab CI 변수로', () => {
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  assert.match(tdd, /\.gitlab-ci\.local\.yml/);
+  assert.match(tdd, /scriptBefore/);
+  assert.match(tdd, /isolationImage/);
+  assert.match(tdd, /덮어쓸 수 없/);
+  assert.match(tdd, /비밀값은 GitLab CI 변수/);
+  const init = read('skills/init-project/SKILL.md');
+  assert.match(init, /profiles\[\]\.ci/);
+  assert.match(init, /비밀값은 GitLab CI 변수/);
+});
