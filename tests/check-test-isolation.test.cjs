@@ -445,3 +445,52 @@ test('surefire 스텁 예외(Errors 만)는 Red 로 인정하고 "실패 단정 
   assert.match(r.out, /OK: \[p\] Red 확인 .*실패 3 \/ 통과 0/);
   assert.match(r.out, /INFO: \[p\] .*실패 단정 없이 예외로만 Red/);
 });
+
+// ---------- v0.8.0 P1-1. 외부 의존 테스트 건너뜀(skipped) ----------
+
+test('새 테스트가 모두 건너뛰어졌으면(종료 0, 실패·통과 0) FAIL 이 아니라 WARN 으로 건너뛴 테스트 이름을 보여 준다', () => {
+  const dir = repoWithRedOutput(
+    '[WARNING] Tests run: 2, Failures: 0, Errors: 0, Skipped: 2, Time elapsed: 0.01 s - in order.OrderRepositoryTest\n[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 2\n[INFO] BUILD SUCCESS\n',
+    0,
+  );
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /FAIL/);
+  assert.doesNotMatch(r.out, /OK: \[p\] Red 확인/, '건너뜀은 Red 가 아니다');
+  const warn = r.out.split(/\r?\n/).find((l) => /^WARN: \[p\].*건너뛰/.test(l));
+  assert.ok(warn, r.out);
+  assert.match(warn, /건너뜀 2/);
+  assert.match(warn, /order\.OrderRepositoryTest/, '건너뛴 테스트 이름');
+  assert.match(warn, /Red 를 확인하지 못했/);
+});
+
+test('건너뛴 테스트 이름을 못 찾으면 WARN 에 대상 파일을 보여 준다', () => {
+  const dir = repoWithRedOutput('      Tests  1 skipped (1)\n', 0);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  const warn = r.out.split(/\r?\n/).find((l) => /^WARN: \[p\].*건너뛰/.test(l));
+  assert.ok(warn, r.out);
+  assert.match(warn, /tests\/a\.txt/);
+});
+
+test('건너뜀과 통과가 섞이고 실패가 없으면(종료 0) 지금처럼 "구현 전에도 모두 통과" FAIL', () => {
+  const dir = repoWithRedOutput('      Tests  1 skipped | 2 passed (3)\n', 0);
+  const r = run(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /구현 전에도 모두 통과/);
+});
+
+test('실패와 건너뜀이 섞이면 Red 로 보고 건너뜀 수를 줄에 보이고 INFO 로 알린다', () => {
+  const dir = repoWithRedOutput('      Tests  2 failed | 1 skipped (3)\n');
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인 \([0-9a-f]{8}, .*실패 2 \/ 통과 0 \/ 건너뜀 1/);
+  assert.match(r.out, /INFO: \[p\] .*건너뛴 테스트 1개/);
+});
+
+test('건너뜀이 없으면 Red 줄에 건너뜀을 보이지 않는다', () => {
+  const dir = repoWithRedOutput('      Tests  2 failed (2)\n');
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /건너뜀/);
+});

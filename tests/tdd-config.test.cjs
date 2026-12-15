@@ -308,3 +308,47 @@ test('parseTestSummary: node --test 요약 뒤의 "failing tests" 재출력과 �
   assert.equal(r.passed, 2);
   assert.ok(!r.loadError);
 });
+
+// ---------- v0.8.0 P1-1. 건너뜀(skipped)은 실패·통과와 따로 센다 ----------
+
+test('parseTestSummary: 러너별 건너뜀(skipped) 수를 실패·통과와 따로 센다', () => {
+  const cases = [
+    ['vitest 모두 건너뜀', ' Test Files  1 skipped (1)\n      Tests  3 skipped (3)\n', 0, 0, 3],
+    ['vitest 섞임', '      Tests  2 failed | 1 skipped | 3 passed (6)\n', 2, 3, 1],
+    ['surefire 모두 건너뜀', '[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 3\n[INFO] BUILD SUCCESS\n', 0, 0, 3],
+    ['surefire 섞임', '[ERROR] Tests run: 6, Failures: 1, Errors: 1, Skipped: 2\n', 2, 2, 2],
+    ['gradle 섞임', '> Task :test FAILED\n6 tests completed, 2 failed, 3 skipped\n', 2, 1, 3],
+    ['gradle 건너뜀 없음', '38 tests completed, 4 failed\n', 4, 34, 0],
+    ['node --test(spec) 모두 건너뜀', 'ℹ tests 2\nℹ suites 0\nℹ pass 0\nℹ fail 0\nℹ cancelled 0\nℹ skipped 2\nℹ todo 0\n', 0, 0, 2],
+    ['node --test(TAP) 섞임', '# tests 4\n# pass 1\n# fail 1\n# cancelled 0\n# skipped 2\n# todo 0\n', 1, 1, 2],
+    ['jest 모두 건너뜀', 'Tests:       3 skipped, 3 total\n', 0, 0, 3],
+    ['pytest 모두 건너뜀', '========= 3 skipped in 0.10s =========', 0, 0, 3],
+    ['pytest 섞임', '===== 1 failed, 2 passed, 3 skipped in 0.52s =====', 1, 2, 3],
+    ['dotnet 모두 건너뜀', 'Passed!  - Failed:     0, Passed:     0, Skipped:     3, Total:     3, Duration: 1 s', 0, 0, 3],
+    ['flutter 섞임', '00:03 +1 ~2 -1: Some tests failed.\n', 1, 1, 2],
+    ['karma 섞임', 'Chrome Headless: Executed 3 of 5 (1 FAILED) (skipped 2) (0.2 secs)', 1, 2, 2],
+  ];
+  for (const [name, out, failed, passed, skipped] of cases) {
+    const r = parseTestSummary(out);
+    assert.ok(r, `${name}: 요약을 찾아야 한다`);
+    assert.equal(r.failed, failed, `${name} 실패 수`);
+    assert.equal(r.passed, passed, `${name} 통과 수`);
+    assert.equal(r.skipped, skipped, `${name} 건너뜀 수`);
+  }
+});
+
+test('parseTestSummary: 건너뛴 테스트 이름을 찾을 수 있으면 skippedNames 로 준다(node·vitest·jest·surefire·pytest·gradle)', () => {
+  const cases = [
+    ['node', '﹣ 주문 DB 저장 (0.1ms) # SKIP\n﹣ 주문 DB 조회 (0.1ms) # SKIP\nℹ pass 0\nℹ fail 0\nℹ skipped 2\n', ['주문 DB 저장', '주문 DB 조회']],
+    ['vitest', ' ↓ src/order.test.ts > 주문 > DB 저장\n      Tests  1 skipped (1)\n', ['src/order.test.ts > 주문 > DB 저장']],
+    ['jest', '    ○ skipped DB 저장\nTests:       1 skipped, 1 total\n', ['DB 저장']],
+    ['surefire', '[WARNING] Tests run: 2, Failures: 0, Errors: 0, Skipped: 2, Time elapsed: 0.01 s - in order.OrderRepositoryTest\n[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 2\n', ['order.OrderRepositoryTest']],
+    ['pytest', 'SKIPPED [1] tests/test_order.py:10: DB 없음\n===== 1 skipped in 0.10s =====', ['tests/test_order.py:10']],
+    ['gradle', 'OrderRepositoryTest > saves() SKIPPED\n2 tests completed, 1 failed, 1 skipped\n', ['OrderRepositoryTest > saves()']],
+  ];
+  for (const [name, out, names] of cases) {
+    const r = parseTestSummary(out);
+    assert.deepEqual(r.skippedNames, names, name);
+  }
+  assert.deepEqual(parseTestSummary('      Tests  3 skipped (3)\n').skippedNames, [], '못 찾으면 빈 배열');
+});
