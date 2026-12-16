@@ -247,3 +247,19 @@ test('isolationAllowEnvError 가 참거짓이 아니면 오류', () => {
     assert.throws(() => generate(withCi({ isolationAllowEnvError: bad })), /backend.*isolationAllowEnvError.*참거짓/, JSON.stringify(bad));
   }
 });
+
+// ---------- v0.8.0 QA: scriptBefore·scriptAfter 는 YAML 문자열(따옴표)로 쓴다 ----------
+
+test('scriptBefore·scriptAfter 줄은 "- \\"…\\"" 형태로 쓰고 JSON.parse 한 값이 원래 문자열과 같다(콜론·#·*·따옴표·%·@·백틱·> 안전)', () => {
+  const tricky = ['echo "wait: db"', 'echo a: b', 'echo hi # note', '*.sh', '"quoted" arg', '%x', '@x', 'echo `date`', '> x', "echo 'single'"];
+  const cfg = withCi({ scriptBefore: tricky.slice(0, 5), scriptAfter: tricky.slice(5) });
+  const yaml = generate(cfg);
+  for (const name of ['backend', 'test-isolation-backend']) {
+    const lines = block(yaml, name).split('\n').filter((l) => /^    - /.test(l));
+    const values = lines.map((l) => l.slice(6)).map((v) => { try { return JSON.parse(v); } catch { return undefined; } });
+    for (const s of tricky) {
+      assert.ok(values.includes(s), `${name}: ${s} 가 따옴표 문자열 줄로 없다\n${lines.join('\n')}`);
+      assert.ok(!lines.includes(`    - ${s}`), `${name}: ${s} 가 따옴표 없이 쓰였다`);
+    }
+  }
+});
