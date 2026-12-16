@@ -68,6 +68,9 @@ function listShort(names, max = 10) {
   return names.length > max ? `${names.slice(0, max).join(', ')} 외 ${names.length - max}개` : names.join(', ');
 }
 
+/** 찾은 건너뛴 테스트 이름이 건너뜀 수보다 적으면 알린다 */
+const partial = (sum) => (sum.skippedNames.length < sum.skipped ? ' (이름 일부만)' : '');
+
 function usage() {
   console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>] [--green | --red-only] [--verbose]  (예: origin/<기본 브랜치>, CLAUDE.md 참고)');
   console.error('  --green    마지막에 HEAD 에서 프로필의 testCommand 가 통과하는지도 본다');
@@ -244,7 +247,7 @@ function main() {
             // 건너뛰게 만들어 Red 확인을 피할 수 있으므로 WARN 에 건너뛴 테스트 이름(못 찾으면 파일)을 보인다.
             const s0 = parseTestSummary(r.output);
             if (s0 && !s0.loadError && s0.failed === 0 && s0.passed === 0 && s0.skipped > 0) {
-              const what = s0.skippedNames.length ? `건너뛴 테스트 ${listShort(s0.skippedNames)}` : `건너뛴 테스트 파일 ${listShort(items.map((i) => i.file))}`;
+              const what = s0.skippedNames.length ? `건너뛴 테스트 ${listShort(s0.skippedNames)}${partial(s0)}` : `건너뛴 테스트 파일 ${listShort(items.map((i) => i.file))}`;
               console.log(
                 `WARN: [${profile.name}] 새 테스트가 모두 건너뛰어져 Red 를 확인하지 못했습니다 (${short}, 건너뜀 ${s0.skipped}): ${what} - ` +
                   '외부 의존(DB 등)이 없어 조건·프로필로 건너뛴 것이면 그 의존이 있는 환경에서 Red 를 확인해 결과를 MR 설명에 붙이세요. 리뷰어 확인 필요'
@@ -274,7 +277,7 @@ function main() {
           console.log(`OK: [${profile.name}] Red 확인 (${short}, 대상 ${items.length}개, 실패 ${sum.failed} / 통과 ${sum.passed}${sum.skipped ? ` / 건너뜀 ${sum.skipped}` : ''})`);
           if (sum.skipped > 0) {
             console.log(
-              `INFO: [${profile.name}] 대상 파일에 건너뛴 테스트 ${sum.skipped}개(${short})${sum.skippedNames.length ? `: ${listShort(sum.skippedNames)}` : ''} - 건너뛴 테스트의 Red 는 확인하지 못했습니다. 리뷰어 확인 필요`
+              `INFO: [${profile.name}] 대상 파일에 건너뛴 테스트 ${sum.skipped}개(${short})${sum.skippedNames.length ? `: ${listShort(sum.skippedNames)}${partial(sum)}` : ''} - 건너뛴 테스트의 Red 는 확인하지 못했습니다. 리뷰어 확인 필요`
             );
           }
           if (sum.errorsOnly) {

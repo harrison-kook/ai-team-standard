@@ -249,12 +249,12 @@ function parseTestSummary(output) {
 
 /**
  * 출력에서 건너뛴 테스트 이름을 찾는다(러너가 이름을 찍을 때만). 못 찾으면 빈 배열.
- * node(spec "﹣ 이름 (…ms) # SKIP", TAP "ok N - 이름 # SKIP"), vitest "↓ 이름", jest "○ skipped 이름",
+ * node(spec "﹣ 이름 (…ms) # SKIP"·"# 이유", TAP "ok N - 이름 # SKIP"), vitest "↓ 이름", jest "○ skipped 이름",
  * surefire 클래스별 "Skipped: N, Time elapsed: … - in 클래스", pytest -rs "SKIPPED [N] 파일:줄:", gradle testLogging "클래스 > 메서드 SKIPPED".
  */
 function skippedNames(text) {
   const res = [
-    /^\s*﹣ (.+?) \([\d.]+m?s\) # SKIP\b/gm,
+    /^\s*﹣ (.+?) \([\d.]+m?s\)(?: # .*)?$/gm, // "# SKIP" 또는 건너뛴 이유("# no db")
     /^\s*ok \d+ - (.+?) # SKIP\b/gm,
     /^\s*↓ (.+?)(?: \[skipped\]| \(\d+ tests?[^)]*\))?\s*$/gm,
     /^\s*○ skipped (.+?)\s*$/gm,
@@ -276,7 +276,19 @@ const SECRET_NAME_RE = /PASSWORD|PASSWD|TOKEN|SECRET|API_?KEY|PRIVATE_?KEY|CREDE
 const VAR_REF_RE = /^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$/;
 
 /**
- * tdd.config.json 의 CI 변수(최상위 ci.variables, profiles[].ci.variables) 중 비밀값으로 보이는 이름에 값이 직접 적힌 것을 찾는다.
+ * 값 안의 주소에 사용자정보(스킴://사용자:비밀번호@)가 직접 적혔는지 본다(new-project/url.cjs 의 leftoverCredentials 와 같은 규칙, tools/tdd 에 함께 복사되지 않아 여기 둔다).
+ * 비밀번호 자리가 $VAR·${VAR} 참조뿐이면 직접 적은 것이 아니다.
+ */
+function urlUserInfoSecret(value) {
+  const re = /[a-z][a-z0-9+.-]*:\/\/([^\s/@]*?):([^\s/@]*)@/gi;
+  let m;
+  while ((m = re.exec(String(value || '')))) if (!VAR_REF_RE.test(m[2])) return true;
+  return false;
+}
+
+/**
+ * tdd.config.json 의 CI 변수(최상위 ci.variables, profiles[].ci.variables, profiles[].ci.services[] 객체의 variables) 중
+ * 비밀값으로 보이는 이름에 값이 직접 적힌 것과, 이름과 상관없이 값의 주소에 사용자정보(://사용자:비밀번호@)가 적힌 것을 찾는다.
  * tdd.config.json 은 커밋되므로 비밀값은 GitLab CI 변수(설정 > CI/CD > 변수)로 두고 $VAR 로 참조해야 한다. 경고에 값은 넣지 않는다.
  */
 function secretVariableWarnings(config) {
@@ -284,14 +296,23 @@ function secretVariableWarnings(config) {
   const scan = (vars, where) => {
     if (!vars || typeof vars !== 'object' || Array.isArray(vars)) return;
     for (const [k, v] of Object.entries(vars)) {
-      if (!SECRET_NAME_RE.test(k)) continue;
       const s = String(v === null || v === undefined ? '' : v).trim();
+      if (urlUserInfoSecret(s)) {
+        out.push(`${where}.${k} 의 주소에 계정·비밀번호(://사용자:비밀번호@)가 직접 적혀 있습니다. tdd.config.json 은 커밋되므로 비밀번호는 GitLab CI 변수로 두고 주소 안에서 $변수 로 참조하세요`);
+        continue;
+      }
+      if (!SECRET_NAME_RE.test(k)) continue;
       if (!s || VAR_REF_RE.test(s)) continue;
       out.push(`${where}.${k} 에 값이 직접 적혀 있습니다(비밀값으로 보임). tdd.config.json 은 커밋되므로 비밀값은 GitLab CI 변수로 두고 $${k} 처럼 참조하세요`);
     }
   };
   scan(config && config.ci && config.ci.variables, 'ci.variables');
-  for (const p of (config && config.profiles) || []) scan(p && p.ci && p.ci.variables, `profiles[${p.name}].ci.variables`);
+  for (const p of (config && config.profiles) || []) {
+    scan(p && p.ci && p.ci.variables, `profiles[${p.name}].ci.variables`);
+    const services = (p && p.ci && p.ci.services) || [];
+    if (Array.isArray(services))
+      services.forEach((sv, i) => sv && typeof sv === 'object' && scan(sv.variables, `profiles[${p.name}].ci.services[${i}].variables`));
+  }
   return out;
 }
 
