@@ -149,6 +149,19 @@ test('loadConfig: run(로컬 실행 명령)은 선택, 있으면 빈 값이 아�
   }
 });
 
+test('loadConfig: ci.isolationAllowEnvError(격리 검사 종료 2 허용)는 선택, 있으면 참거짓', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-config-'));
+  const write = (v) => fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify({ profiles: [{ name: 'p', main: ['src/**'], test: ['tests/**'], ci: { isolationAllowEnvError: v } }] }));
+  for (const ok of [true, false, undefined]) {
+    write(ok);
+    assert.equal(loadConfig(dir).profiles[0].ci.isolationAllowEnvError, ok);
+  }
+  for (const bad of ['true', 1, null, []]) {
+    write(bad);
+    assert.throws(() => loadConfig(dir), /p.*isolationAllowEnvError.*참거짓/, JSON.stringify(bad));
+  }
+});
+
 // ---------- parseTestSummary: 러너별 테스트 단위 실패·통과 수 ----------
 
 test('parseTestSummary: 프리셋 러너별 실패·통과 수 요약을 찾는다', () => {
@@ -307,4 +320,68 @@ test('parseTestSummary: node --test 요약 뒤의 "failing tests" 재출력과 �
   assert.equal(r.failed, 7);
   assert.equal(r.passed, 2);
   assert.ok(!r.loadError);
+});
+
+// ---------- v0.8.0 P1-1. 건너뜀(skipped)은 실패·통과와 따로 센다 ----------
+
+test('parseTestSummary: 러너별 건너뜀(skipped) 수를 실패·통과와 따로 센다', () => {
+  const cases = [
+    ['vitest 모두 건너뜀', ' Test Files  1 skipped (1)\n      Tests  3 skipped (3)\n', 0, 0, 3],
+    ['vitest 섞임', '      Tests  2 failed | 1 skipped | 3 passed (6)\n', 2, 3, 1],
+    ['surefire 모두 건너뜀', '[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 3\n[INFO] BUILD SUCCESS\n', 0, 0, 3],
+    ['surefire 섞임', '[ERROR] Tests run: 6, Failures: 1, Errors: 1, Skipped: 2\n', 2, 2, 2],
+    ['gradle 섞임', '> Task :test FAILED\n6 tests completed, 2 failed, 3 skipped\n', 2, 1, 3],
+    ['gradle 건너뜀 없음', '38 tests completed, 4 failed\n', 4, 34, 0],
+    ['node --test(spec) 모두 건너뜀', 'ℹ tests 2\nℹ suites 0\nℹ pass 0\nℹ fail 0\nℹ cancelled 0\nℹ skipped 2\nℹ todo 0\n', 0, 0, 2],
+    ['node --test(TAP) 섞임', '# tests 4\n# pass 1\n# fail 1\n# cancelled 0\n# skipped 2\n# todo 0\n', 1, 1, 2],
+    ['jest 모두 건너뜀', 'Tests:       3 skipped, 3 total\n', 0, 0, 3],
+    ['pytest 모두 건너뜀', '========= 3 skipped in 0.10s =========', 0, 0, 3],
+    ['pytest 섞임', '===== 1 failed, 2 passed, 3 skipped in 0.52s =====', 1, 2, 3],
+    ['dotnet 모두 건너뜀', 'Passed!  - Failed:     0, Passed:     0, Skipped:     3, Total:     3, Duration: 1 s', 0, 0, 3],
+    ['flutter 섞임', '00:03 +1 ~2 -1: Some tests failed.\n', 1, 1, 2],
+    ['karma 섞임', 'Chrome Headless: Executed 3 of 5 (1 FAILED) (skipped 2) (0.2 secs)', 1, 2, 2],
+  ];
+  for (const [name, out, failed, passed, skipped] of cases) {
+    const r = parseTestSummary(out);
+    assert.ok(r, `${name}: 요약을 찾아야 한다`);
+    assert.equal(r.failed, failed, `${name} 실패 수`);
+    assert.equal(r.passed, passed, `${name} 통과 수`);
+    assert.equal(r.skipped, skipped, `${name} 건너뜀 수`);
+  }
+});
+
+test('parseTestSummary: 건너뛴 테스트 이름을 찾을 수 있으면 skippedNames 로 준다(node·vitest·jest·surefire·pytest·gradle)', () => {
+  const cases = [
+    ['node', '﹣ 주문 DB 저장 (0.1ms) # SKIP\n﹣ 주문 DB 조회 (0.1ms) # SKIP\nℹ pass 0\nℹ fail 0\nℹ skipped 2\n', ['주문 DB 저장', '주문 DB 조회']],
+    ['vitest', ' ↓ src/order.test.ts > 주문 > DB 저장\n      Tests  1 skipped (1)\n', ['src/order.test.ts > 주문 > DB 저장']],
+    ['jest', '    ○ skipped DB 저장\nTests:       1 skipped, 1 total\n', ['DB 저장']],
+    ['surefire', '[WARNING] Tests run: 2, Failures: 0, Errors: 0, Skipped: 2, Time elapsed: 0.01 s - in order.OrderRepositoryTest\n[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 2\n', ['order.OrderRepositoryTest']],
+    ['pytest', 'SKIPPED [1] tests/test_order.py:10: DB 없음\n===== 1 skipped in 0.10s =====', ['tests/test_order.py:10']],
+    ['gradle', 'OrderRepositoryTest > saves() SKIPPED\n2 tests completed, 1 failed, 1 skipped\n', ['OrderRepositoryTest > saves()']],
+  ];
+  for (const [name, out, names] of cases) {
+    const r = parseTestSummary(out);
+    assert.deepEqual(r.skippedNames, names, name);
+  }
+  assert.deepEqual(parseTestSummary('      Tests  3 skipped (3)\n').skippedNames, [], '못 찾으면 빈 배열');
+});
+
+test('loadConfig: isolation(격리 검사 전용 명령 덮어쓰기)은 선택, 있으면 객체이고 red·testCommand·compile 은 빈 값이 아닌 문자열', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-config-'));
+  const write = (isolation) =>
+    fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify({ profiles: [{ name: 'p', main: ['src/**'], test: ['tests/**'], isolation }] }));
+  write({ testCommand: './mvnw -B test -Pno-db', red: './mvnw -B test -Pno-db -Dtest={join:,:{name}}' });
+  assert.equal(loadConfig(dir).profiles[0].isolation.testCommand, './mvnw -B test -Pno-db');
+  write(undefined);
+  assert.equal(loadConfig(dir).profiles[0].isolation, undefined);
+  for (const bad of ['./mvnw test', [], { testCommand: '' }, { red: 3 }, { compile: ' ' }, { test: 'x' }]) {
+    write(bad);
+    assert.throws(() => loadConfig(dir), /p.*isolation/, JSON.stringify(bad));
+  }
+});
+
+test('parseTestSummary: node spec 의 건너뜀 이유가 붙은 줄("﹣ 이름 (…ms) # 이유")도 이름을 찾는다', () => {
+  const out = '﹣ add first (0.9ms) # SKIP\n﹣ add second (0.2ms) # no db\n﹣ third (0.1ms) # later: 외부 API\n✔ ok one (0.1ms)\nℹ pass 1\nℹ fail 0\nℹ skipped 3\n';
+  assert.deepEqual(parseTestSummary(out).skippedNames, ['add first', 'add second', 'third']);
+  assert.deepEqual(parseTestSummary('ok 2 - add second # SKIP no db\n# pass 0\n# fail 0\n# skipped 1\n').skippedNames, ['add second'], 'TAP 이유');
 });

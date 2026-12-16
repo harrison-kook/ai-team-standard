@@ -77,6 +77,15 @@ const catalog = {
     { id: '2-3', label: '2레벨-3레벨 (예: feature/AN1-1-hong-261208)', pattern: '<2레벨기능ID>-<3레벨번호>', example: 'AN1-1', idDesc: '2레벨 기능ID와 3레벨 기능 번호(예: AN1-1)' },
     { id: '2', label: '2레벨만 (예: feature/AN1-hong-261208)', pattern: '<기능ID>', example: 'AN1', idDesc: '2레벨 기능ID(예: AN1)' },
   ],
+  // CLAUDE.md "자동 머지 예약" 칸(첫 항목이 기본값). 공통 규칙은 이 칸이 허용할 때만 예약한다.
+  autoMerge: [
+    { id: 'off', label: '허용 안 함(기본) — 머지는 사람이 한다', text: '허용 안 함(기본). MR 을 만들어도 머지는 사람이 한다.' },
+    {
+      id: 'pipeline',
+      label: '사람이 지시하면 파이프라인 성공 조건으로 예약 허용',
+      text: '허용 — 사용자가 MR 생성을 요청하면 파이프라인 성공 조건으로 예약한다(`glab mr merge <번호> --auto-merge --sha <HEAD 해시>`, `write-mr-description` "자동 머지 예약" 순서). 파이프라인이 실패하면 다시 push 하지 않고 알린다.',
+    },
+  ],
   dbs: [
     { id: 'none', label: '없음' },
     { id: 'postgresql', label: 'PostgreSQL' },
@@ -94,7 +103,7 @@ const PKG_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
 /** 기본값을 채운 입력 */
 function normalize(input) {
-  const o = { defaultBranch: 'main', docs: [], db: 'none', node: catalog.node[0], branchLevel: catalog.branchLevels[0].id, ...input };
+  const o = { defaultBranch: 'main', docs: [], db: 'none', node: catalog.node[0], branchLevel: catalog.branchLevels[0].id, autoMerge: catalog.autoMerge[0].id, ...input };
   o.backend = { stack: 'none', ...(input.backend || {}) };
   const be = byId(catalog.backends, o.backend.stack);
   if (be && be.versions) {
@@ -137,6 +146,7 @@ function validate(input) {
   if (!/^[A-Za-z0-9._/-]+$/.test(o.defaultBranch)) errors.push('기본 브랜치 이름이 올바르지 않습니다.');
   if (!byId(catalog.backends, o.backend.stack)) errors.push(`알 수 없는 백엔드: ${o.backend.stack}`);
   if (!byId(catalog.dbs, o.db)) errors.push(`알 수 없는 DB: ${o.db}`);
+  if (!byId(catalog.autoMerge, o.autoMerge)) errors.push(`자동 머지 예약은 ${catalog.autoMerge.map((x) => x.id).join(', ')} 중 하나여야 합니다.`);
   if (!byId(catalog.branchLevels, o.branchLevel)) errors.push(`브랜치 규칙의 기능ID 레벨은 ${catalog.branchLevels.map((x) => x.id).join(', ')} 중 하나여야 합니다.`);
   const featureDocs = o.docs.filter((d) => d.featureIds);
   if (featureDocs.length !== 1) errors.push('기능ID 의 기준인 기능구성도 문서 이름을 하나 입력하세요(브랜치 이름에 기능ID 를 씁니다).');
@@ -203,7 +213,7 @@ function stackLines(o) {
   }
   const proxied = o.frontends.filter((f) => ['react', 'vue', 'angular'].includes(f.stack));
   if (b.port && proxied.length) {
-    lines.push(`- 로컬 실행: 백엔드는 \`http://localhost:${b.port}\`, 프런트(${proxied.map((f) => f.name).join(', ')}) 개발 서버는 \`/api\` 요청을 백엔드로 넘긴다(Vite \`vite.config.js\`의 \`server.proxy\`, Angular \`proxy.conf.json\`). 포트를 바꾸면 함께 바꾼다.`);
+    lines.push(`- 로컬 실행: 백엔드는 \`http://localhost:${b.port}\`, 프런트(${proxied.map((f) => f.name).join(', ')}) 개발 서버는 \`/api\` 요청을 백엔드로 넘긴다(Vite \`vite.config.js\`의 \`server.proxy\`, Angular \`proxy.conf.cjs\`). 백엔드를 다른 포트로 띄우면 프런트 개발 서버를 환경변수 \`BACKEND_URL=http://localhost:<포트>\`로 띄운다(설정 파일은 고치지 않는다). 기본 포트를 바꾸면 그 파일도 바꾼다.`);
   }
   const db = byId(catalog.dbs, o.db);
   lines.push(o.db === 'none' ? '- DB: 없음' : `- DB: ${db.label} (접속 정보는 환경변수로 주고 저장소에 넣지 않는다)`);
@@ -297,6 +307,7 @@ function generate(input) {
     DOC_PRIORITY: docPriority.join('\n'),
     BRANCH_RULE: branchRule,
     ID_RULE: idRule,
+    AUTO_MERGE: byId(catalog.autoMerge, o.autoMerge).text,
     STACK: stackLines(o).join('\n'),
     API_DOC_TOOL: be && be.apiDoc ? be.apiDoc : '해당 없음(백엔드 없음)',
   };

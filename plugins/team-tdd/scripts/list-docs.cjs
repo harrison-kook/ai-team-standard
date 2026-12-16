@@ -32,7 +32,10 @@ function parseFrontMatter(text) {
   for (const line of m[1].split(/\r?\n/)) {
     const kv = /^([A-Za-z_]+):\s*(.*)$/.exec(line);
     if (!kv) continue;
-    let v = kv[2].replace(/\s+#.*$/, '').trim();
+    // 제목은 글이라 '#'(예: "주문 #12")을 주석으로 자르지 않는다. 다른 항목은 템플릿의 "  # 설명" 주석을 뺀다.
+    let v = (kv[1] === 'title' ? kv[2] : kv[2].replace(/\s+#.*$/, '')).trim();
+    const quoted = /^(["'])(.*)\1$/.exec(v);
+    if (quoted) v = quoted[2];
     if (v.startsWith('[') && v.endsWith(']')) {
       v = v
         .slice(1, -1)

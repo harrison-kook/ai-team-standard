@@ -445,3 +445,210 @@ test('surefire 스텁 예외(Errors 만)는 Red 로 인정하고 "실패 단정 
   assert.match(r.out, /OK: \[p\] Red 확인 .*실패 3 \/ 통과 0/);
   assert.match(r.out, /INFO: \[p\] .*실패 단정 없이 예외로만 Red/);
 });
+
+// ---------- v0.8.0 P1-1. 외부 의존 테스트 건너뜀(skipped) ----------
+
+test('새 테스트가 모두 건너뛰어졌으면(종료 0, 실패·통과 0) FAIL 이 아니라 WARN 으로 건너뛴 테스트 이름을 보여 준다', () => {
+  const dir = repoWithRedOutput(
+    '[WARNING] Tests run: 2, Failures: 0, Errors: 0, Skipped: 2, Time elapsed: 0.01 s - in order.OrderRepositoryTest\n[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 2\n[INFO] BUILD SUCCESS\n',
+    0,
+  );
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /FAIL/);
+  assert.doesNotMatch(r.out, /OK: \[p\] Red 확인/, '건너뜀은 Red 가 아니다');
+  const warn = r.out.split(/\r?\n/).find((l) => /^WARN: \[p\].*건너뛰/.test(l));
+  assert.ok(warn, r.out);
+  assert.match(warn, /건너뜀 2/);
+  assert.match(warn, /order\.OrderRepositoryTest/, '건너뛴 테스트 이름');
+  assert.match(warn, /Red 를 확인하지 못했/);
+});
+
+test('건너뛴 테스트 이름을 못 찾으면 WARN 에 대상 파일을 보여 준다', () => {
+  const dir = repoWithRedOutput('      Tests  1 skipped (1)\n', 0);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  const warn = r.out.split(/\r?\n/).find((l) => /^WARN: \[p\].*건너뛰/.test(l));
+  assert.ok(warn, r.out);
+  assert.match(warn, /tests\/a\.txt/);
+});
+
+test('건너뜀과 통과가 섞이고 실패가 없으면(종료 0) 지금처럼 "구현 전에도 모두 통과" FAIL', () => {
+  const dir = repoWithRedOutput('      Tests  1 skipped | 2 passed (3)\n', 0);
+  const r = run(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /구현 전에도 모두 통과/);
+});
+
+test('실패와 건너뜀이 섞이면 Red 로 보고 건너뜀 수를 줄에 보이고 INFO 로 알린다', () => {
+  const dir = repoWithRedOutput('      Tests  2 failed | 1 skipped (3)\n');
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인 \([0-9a-f]{8}, .*실패 2 \/ 통과 0 \/ 건너뜀 1/);
+  assert.match(r.out, /INFO: \[p\] .*건너뛴 테스트 1개/);
+});
+
+test('건너뜀이 없으면 Red 줄에 건너뜀을 보이지 않는다', () => {
+  const dir = repoWithRedOutput('      Tests  2 failed (2)\n');
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /건너뜀/);
+});
+
+// ---------- v0.8.0 보충: 프로필별 격리 검사 명령 덮어쓰기(isolation) ----------
+
+test('프로필의 isolation.red·isolation.testCommand 가 있으면 Red 확인과 --green 에 그 명령을 쓴다(없으면 red·testCommand)', () => {
+  // 평소 명령은 외부 의존(DB)이 없어 실패하는 상황: red 는 실행 오류, testCommand 는 실패
+  const dir = makeRepo({
+    red: 'node -e "console.log(\'Connection refused\'); process.exit(1)"',
+    testCommand: 'node -e "console.log(\'DB-LESS-FAIL\'); process.exit(1)"',
+    isolation: { red: 'node runner.cjs {each:{file}}', testCommand: 'node runner.cjs' },
+  });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인/);
+  assert.match(r.out, /OK: \[p\] Green 확인/);
+  assert.doesNotMatch(r.out, /DB-LESS-FAIL/);
+});
+
+test('isolation 에 testCommand 만 있으면 Red 는 red 를 그대로 쓴다', () => {
+  const dir = makeRepo({ testCommand: 'node -e "process.exit(1)"', isolation: { testCommand: 'node runner.cjs' } });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인/);
+  assert.match(r.out, /OK: \[p\] Green 확인/);
+});
+
+// ---------- v0.8.0 P1-2. 사람 리뷰 게이트용 Red 확인(--red-only) ----------
+
+test('--red-only: HEAD 가 test: 커밋이면 구현 커밋 없이도 그 순환의 새 테스트 Red 를 확인한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const t1 = short(dir, 'HEAD');
+  assert.match(run(dir).out, /Red 확인을 생략/, '옵션이 없으면 지금처럼 생략');
+  const r = run(dir, '--red-only');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, new RegExp(`OK: \\[p\\] Red 확인 \\(${t1}`));
+  assert.doesNotMatch(r.out, /생략/);
+  assert.equal(git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'), 'feature', '원래 브랜치로 돌아와야 한다');
+});
+
+test('--red-only: 새 테스트가 이미 통과하면 FAIL(종료 코드 1)', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const r = run(dir, '--red-only');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /구현 전에도 모두 통과/);
+});
+
+test('--red-only: 구현 뒤 다음 순환이면 마지막 구현 이후 test: 커밋들의 테스트만 확인한다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const t1 = short(dir, 'HEAD');
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(dir, 'chore: b 스텁', { 'src/b.txt': 'stub' });
+  commit(dir, 'test: b 테스트', { 'tests/b.txt': 'expect:world' });
+  commit(dir, 'test: b 테스트 보강', { 'tests/c.txt': 'expect:more' });
+  const t3 = short(dir, 'HEAD');
+  const r = run(dir, '--red-only');
+  assert.equal(r.code, 0, r.out);
+  assert.equal((r.out.match(/Red 확인 \(/g) || []).length, 1, r.out);
+  assert.match(r.out, new RegExp(`Red 확인 \\(${t3}, 대상 2개`));
+  assert.doesNotMatch(r.out, new RegExp(t1));
+  assert.doesNotMatch(r.out, /WARN: 구현 이후 테스트 변경.*뒤에 구현 커밋이 없/, '--red-only 는 지금 Red 를 확인하므로 생략 경고를 내지 않는다');
+});
+
+test('--red-only: HEAD 가 test: 커밋이 아니면 오류(종료 코드 2)', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir, '--red-only');
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /HEAD 가 test: 커밋이 아닙니다/);
+});
+
+test('--red-only 는 커밋 규칙도 검사하고, --green 과 함께 쓸 수 없다', () => {
+  const dir = makeRepo();
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello', 'tests/x.txt': 'expect:x' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const bad = run(dir, '--red-only');
+  assert.equal(bad.code, 1, bad.out);
+  assert.match(bad.out, /FAIL: .*테스트 파일을 변경/);
+  const both = run(dir, '--red-only', '--green');
+  assert.equal(both.code, 2, both.out);
+  assert.match(both.out, /사용법/);
+});
+
+// ---------- v0.8.0 P1-6. 기반 작업(기능 아닌 작업)의 구현 커밋 접두어 ----------
+
+test('기반 작업의 구현 커밋 feat(db):·refactor: 는 구현 커밋으로 보고 Red 를 확인한다', () => {
+  for (const prefix of ['feat(db):', 'refactor:', 'fix(db):']) {
+    const dir = makeRepo();
+    commit(dir, 'chore(db): 스텁', { 'src/a.txt': 'stub' });
+    commit(dir, 'test(db): a 테스트', { 'tests/a.txt': 'expect:hello' });
+    commit(dir, `${prefix} a 구현`, { 'src/a.txt': 'hello' });
+    const r = run(dir);
+    assert.equal(r.code, 0, `${prefix}\n${r.out}`);
+    assert.match(r.out, /OK: \[p\] Red 확인/, prefix);
+  }
+});
+
+test('test: 뒤의 chore: 커밋이 구현 파일을 바꾸고 뒤에 구현 커밋이 없으면 Red 확인 생략을 WARN 으로 알린다(구현 접두어 안내)', () => {
+  const dir = makeRepo();
+  commit(dir, 'test(db): a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'chore(db): a 구현', { 'src/a.txt': 'hello' });
+  const c = short(dir, 'HEAD');
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  const warn = r.out.split(/\r?\n/).find((l) => /^WARN:.*chore/.test(l));
+  assert.ok(warn, r.out);
+  assert.match(warn, new RegExp(c));
+  assert.match(warn, /구현 파일/);
+  assert.match(warn, /feat\(<영역>\):/);
+});
+
+test('test: 사이의 chore: 스텁 수정(뒤에 test: 가 더 있음)은 경고하지 않는다', () => {
+  const dir = makeRepo();
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'chore: 스텁 보완', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트 보강', { 'tests/b.txt': 'expect:x' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /WARN/);
+});
+
+test('tdd.config.json 의 CI 변수에 비밀값으로 보이는 값이 직접 적혀 있으면 격리 검사도 WARN 을 낸다', () => {
+  const dir = makeRepo({ ci: { variables: { DB_PASSWORD: 'pw' } } });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /WARN: .*DB_PASSWORD.*GitLab CI 변수/);
+});
+
+// ---------- v0.8.0 QA: 건너뛴 테스트 이름을 일부만 찾았을 때 ----------
+
+test('건너뛴 테스트 이름 수가 건너뜀 수보다 적으면 WARN 에 "(이름 일부만)" 을 보인다', () => {
+  const dir = repoWithRedOutput('﹣ add second (0.1ms) # no db\nℹ pass 0\nℹ fail 0\nℹ skipped 2\n', 0);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  const warn = r.out.split(/\r?\n/).find((l) => /^WARN: \[p\].*건너뛰/.test(l));
+  assert.ok(warn, r.out);
+  assert.match(warn, /add second/);
+  assert.match(warn, /\(이름 일부만\)/);
+});
+
+test('건너뛴 테스트 이름을 모두 찾았으면 "(이름 일부만)" 을 보이지 않고, 실패와 섞인 INFO 에서도 일부면 보인다', () => {
+  const all = run(repoWithRedOutput('﹣ a1 (0.1ms) # no db\n﹣ a2 (0.1ms) # SKIP\nℹ pass 0\nℹ fail 0\nℹ skipped 2\n', 0));
+  assert.match(all.out, /WARN: \[p\].*a1.*a2/);
+  assert.doesNotMatch(all.out, /이름 일부만/);
+  const mixed = run(repoWithRedOutput('✖ b1 (0.1ms)\n﹣ a1 (0.1ms) # no db\nℹ pass 0\nℹ fail 1\nℹ skipped 2\n'));
+  assert.match(mixed.out, /OK: \[p\] Red 확인/, mixed.out);
+  assert.match(mixed.out, /INFO: \[p\] .*건너뛴 테스트 2개.*a1.*\(이름 일부만\)/);
+});

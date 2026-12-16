@@ -2,18 +2,22 @@
 // 테스트 격리 검사: 구현 커밋이 테스트를 바꾸지 않았는지, 구현 전 테스트가 Red(실패)였는지 확인한다.
 // 언어와 무관하다. 무엇이 테스트·구현인지, Red 를 어떻게 확인하는지는 프로젝트 루트의 tdd.config.json 이 정한다.
 //
-// 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>] [--green] [--verbose]
+// 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>] [--green | --red-only] [--verbose]
 //   - 작업 변경은 먼저 커밋한다(Red 확인 때 커밋을 checkout 한다).
 //   - test→feat 순환을 여러 번 해도 순환마다 그 test: 커밋에서 새·바뀐 테스트의 Red 를 확인한다.
 //   - 구현 이후 순환의 test: 커밋이 이미 있던 테스트를 바꾸면 막지 않고 파일별 +추가/-삭제 줄 수와 함께 남긴다:
 //     줄을 지운 수정(M)·삭제(D)·바이너리는 WARN(리뷰어 확인), 줄 추가만 한 수정은 INFO.
+//   - --red-only: 사람 리뷰 게이트(test: 커밋 직후, 구현 전)용. HEAD 가 test: 커밋이어야 하고, 마지막 구현 커밋 이후
+//     test: 커밋들(사이의 chore: 스텁 포함)이 더하거나 바꾼 테스트의 Red 만 확인한다. 커밋 규칙 검사는 그대로 한다.
 //   - --green: 마지막에 HEAD 에서 testCommand 가 통과하는지도 본다. --verbose: 명령 출력을 모두 보여 준다(기본은 요약).
 //   - Red 는 러너의 테스트 단위 실패 요약(실패 1개 이상)으로 판정한다. 요약이 없거나 실패 0개면 실행 실패로 보고 종료 코드 2.
+//   - 새 테스트가 모두 건너뛰어졌으면(외부 의존이 없어 조건·프로필로 건너뜀) FAIL 이 아니라 WARN(건너뛴 테스트 이름, 못 찾으면 파일).
+//   - 프로필의 isolation.red·testCommand·compile 이 있으면 격리 검사는 그 명령을 쓴다(예: DB 없는 환경용 프로필).
 //   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경·테스트 실행 실패)
 'use strict';
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
-const { loadConfig, classify, redTargets, expandTemplate, parseTestSummary, CONFIG_FILE } = require('./lib/tdd-config.cjs');
+const { loadConfig, classify, redTargets, isolationCommands, secretVariableWarnings, expandTemplate, parseTestSummary, CONFIG_FILE } = require('./lib/tdd-config.cjs');
 
 const TEST_RE = /^test(\([^)]*\))?:/;
 const STUB_RE = /^chore(\([^)]*\))?:/;
@@ -59,9 +63,18 @@ function showTail(result) {
   for (const l of tail) console.log('  | ' + l);
 }
 
+/** 이름 목록을 앞 10개만 보이고 나머지는 "외 N개"로 줄인다 */
+function listShort(names, max = 10) {
+  return names.length > max ? `${names.slice(0, max).join(', ')} 외 ${names.length - max}개` : names.join(', ');
+}
+
+/** 찾은 건너뛴 테스트 이름이 건너뜀 수보다 적으면 알린다 */
+const partial = (sum) => (sum.skippedNames.length < sum.skipped ? ' (이름 일부만)' : '');
+
 function usage() {
-  console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>] [--green] [--verbose]  (예: origin/<기본 브랜치>, CLAUDE.md 참고)');
+  console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>] [--green | --red-only] [--verbose]  (예: origin/<기본 브랜치>, CLAUDE.md 참고)');
   console.error('  --green    마지막에 HEAD 에서 프로필의 testCommand 가 통과하는지도 본다');
+  console.error('  --red-only HEAD 가 test: 커밋일 때(구현 전, 사람 리뷰 게이트) 마지막 구현 이후 새 테스트의 Red 만 확인한다');
   console.error('  --verbose  명령 출력을 모두 보여 준다(기본은 요약, 실패 때만 끝부분)');
   return 2;
 }
@@ -75,6 +88,8 @@ function main() {
   };
   verbose = take('--verbose');
   const green = take('--green');
+  const redOnly = take('--red-only');
+  if (redOnly && green) return usage();
   const pi = args.indexOf('--profile');
   const onlyProfile = pi >= 0 ? args[pi + 1] : undefined;
   if (pi >= 0) args.splice(pi, 2);
@@ -92,6 +107,7 @@ function main() {
     console.error(`ERROR: ${CONFIG_FILE} 이 없습니다. Claude Code 에서 /team-tdd:init-project 로 만드세요.`);
     return 2;
   }
+  for (const w of secretVariableWarnings(config)) console.log('WARN: ' + w);
   if (onlyProfile && !config.profiles.some((p) => p.name === onlyProfile)) {
     console.error(`ERROR: ${CONFIG_FILE} 에 "${onlyProfile}" 프로필이 없습니다 (있는 것: ${config.profiles.map((p) => p.name).join(', ')})`);
     return 2;
@@ -104,7 +120,7 @@ function main() {
   // 1. 커밋 규칙 + 순환 나누기. 순환 = 연달아 나온 test: 커밋들(사이의 chore: 스텁 포함) 뒤에 오는 구현 커밋.
   //    Red 는 순환마다 마지막 test: 커밋에서, 그 순환의 test: 커밋들이 더하거나 바꾼 테스트로 확인한다.
   let seenImpl = false;
-  let pending = null; // { commits: [{sha, subject, afterImpl}], files: Set }
+  let pending = null; // { commits: [{sha, subject, afterImpl}], files: Set, trailingStubs: [{sha, subject}] }
   const cycles = [];
   let status = 0;
   for (const sha of lines(git('rev-list', '--reverse', `${base}..HEAD`))) {
@@ -112,7 +128,8 @@ function main() {
     const files = lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', sha));
     const short = sha.slice(0, 8);
     if (TEST_RE.test(subject)) {
-      if (!pending) pending = { commits: [], files: new Set() };
+      if (!pending) pending = { commits: [], files: new Set(), trailingStubs: [] };
+      pending.trailingStubs = []; // test: 사이의 chore: 는 스텁 수정이다(뒤에 test: 가 더 있음)
       pending.commits.push({ sha, subject, afterImpl: seenImpl });
       for (const f of lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', '--diff-filter=AM', sha))) pending.files.add(f);
       if (seenImpl) {
@@ -145,6 +162,7 @@ function main() {
       status = 1;
     }
     // 스텁(chore:)은 구현 코드를 건드려도 구현으로 세지 않는다
+    if (pending && STUB_RE.test(subject) && files.some((f) => classify(f, config).kind === 'main')) pending.trailingStubs.push({ sha, subject });
     if (!STUB_RE.test(subject) && files.some((f) => classify(f, config).kind === 'main')) {
       seenImpl = true;
       if (pending) {
@@ -155,8 +173,26 @@ function main() {
   }
   if (status !== 0) return status;
 
+  // --red-only: 구현 전(사람 리뷰 게이트)에 HEAD 의 test: 커밋까지의 순환만 Red 확인한다.
+  if (redOnly) {
+    if (!pending || !TEST_RE.test(git('log', '-1', '--format=%s', 'HEAD'))) {
+      console.error('ERROR: --red-only: HEAD 가 test: 커밋이 아닙니다. 테스트 커밋 직후(구현 전)에 쓰세요. 구현 뒤에는 옵션 없이(또는 --green) 돌립니다.');
+      return 2;
+    }
+    cycles.length = 0;
+    cycles.push({ redCommit: pending.commits[pending.commits.length - 1].sha, files: [...pending.files] });
+    pending = null;
+  }
+
   // 뒤에 구현 커밋이 없는 test: 커밋
   if (pending) {
+    // test: 뒤에 구현 파일을 바꾼 chore: 만 있으면 구현을 chore: 로 커밋했을 수 있다(기반 작업 브랜치). chore: 는 스텁으로 세어 Red 를 확인하지 않는다.
+    for (const c of pending.trailingStubs) {
+      console.log(
+        `WARN: test: 뒤 chore: 커밋 ${c.sha.slice(0, 8)} (${c.subject}) 가 구현 파일을 바꿨고 뒤에 구현 커밋이 없어 Red 확인을 생략했습니다 - ` +
+          'chore: 는 스텁으로 셉니다. 기반 작업의 구현이면 feat(<영역>):·fix:·refactor: 접두어로 커밋하세요(예: feat(db):). 리뷰어 확인 필요'
+      );
+    }
     if (!seenImpl) {
       // 구현 커밋이 없는 MR(테스트 정리·기존 기능 테스트 보강)은 Red 확인을 하지 않는다
       console.log('OK: 구현 커밋이 없어 Red 확인을 생략합니다');
@@ -196,16 +232,28 @@ function main() {
         git('checkout', '-q', redCommit);
         for (const { profile, items } of targets) {
           const cwd = path.join(root, profile.dir || '.');
-          if (profile.compile) {
-            const c = run(profile.compile, cwd);
+          const cmd = isolationCommands(profile);
+          if (cmd.compile) {
+            const c = run(cmd.compile, cwd);
             if (c.status !== 0) {
               console.log(`FAIL: [${profile.name}] 테스트 커밋이 컴파일되지 않습니다 (${short}, 스텁 누락?)`);
               showTail(c);
               return 1;
             }
           }
-          const r = run(expandTemplate(profile.red, items), cwd);
+          const r = run(expandTemplate(cmd.red, items), cwd);
           if (r.status === 0) {
+            // 외부 의존(DB 등)이 없는 환경에서 조건·프로필로 건너뛴 테스트는 Red 도 "구현 전 통과"도 아니다.
+            // 건너뛰게 만들어 Red 확인을 피할 수 있으므로 WARN 에 건너뛴 테스트 이름(못 찾으면 파일)을 보인다.
+            const s0 = parseTestSummary(r.output);
+            if (s0 && !s0.loadError && s0.failed === 0 && s0.passed === 0 && s0.skipped > 0) {
+              const what = s0.skippedNames.length ? `건너뛴 테스트 ${listShort(s0.skippedNames)}${partial(s0)}` : `건너뛴 테스트 파일 ${listShort(items.map((i) => i.file))}`;
+              console.log(
+                `WARN: [${profile.name}] 새 테스트가 모두 건너뛰어져 Red 를 확인하지 못했습니다 (${short}, 건너뜀 ${s0.skipped}): ${what} - ` +
+                  '외부 의존(DB 등)이 없어 조건·프로필로 건너뛴 것이면 그 의존이 있는 환경에서 Red 를 확인해 결과를 MR 설명에 붙이세요. 리뷰어 확인 필요'
+              );
+              continue;
+            }
             console.log(`FAIL: [${profile.name}] 새 테스트가 구현 전에도 모두 통과합니다 (테스트 커밋 ${short}, 의미 없는 테스트일 수 있음)`);
             showTail(r);
             return 1;
@@ -226,7 +274,12 @@ function main() {
             showTail(r);
             return 2;
           }
-          console.log(`OK: [${profile.name}] Red 확인 (${short}, 대상 ${items.length}개, 실패 ${sum.failed} / 통과 ${sum.passed})`);
+          console.log(`OK: [${profile.name}] Red 확인 (${short}, 대상 ${items.length}개, 실패 ${sum.failed} / 통과 ${sum.passed}${sum.skipped ? ` / 건너뜀 ${sum.skipped}` : ''})`);
+          if (sum.skipped > 0) {
+            console.log(
+              `INFO: [${profile.name}] 대상 파일에 건너뛴 테스트 ${sum.skipped}개(${short})${sum.skippedNames.length ? `: ${listShort(sum.skippedNames)}${partial(sum)}` : ''} - 건너뛴 테스트의 Red 는 확인하지 못했습니다. 리뷰어 확인 필요`
+            );
+          }
           if (sum.errorsOnly) {
             console.log(
               `INFO: [${profile.name}] 실패 단정 없이 예외로만 Red 입니다(${short}, Failures 0 / Errors ${sum.failed}) - 스텁의 "구현 전" 예외면 정상입니다. 예외가 스텁에서 났는지 리뷰어 확인 필요`
@@ -243,13 +296,14 @@ function main() {
       if (green) {
         git('checkout', '-q', original);
         for (const profile of config.profiles.filter((p) => !onlyProfile || p.name === onlyProfile)) {
-          if (!profile.testCommand) {
+          const { testCommand } = isolationCommands(profile);
+          if (!testCommand) {
             console.log(`WARN: [${profile.name}] testCommand 가 없어 Green 확인을 건너뜁니다`);
             continue;
           }
-          const r = run(profile.testCommand, path.join(root, profile.dir || '.'));
+          const r = run(testCommand, path.join(root, profile.dir || '.'));
           if (r.status !== 0) {
-            console.log(`FAIL: [${profile.name}] HEAD 에서 테스트가 실패합니다 (${profile.testCommand})`);
+            console.log(`FAIL: [${profile.name}] HEAD 에서 테스트가 실패합니다 (${testCommand})`);
             showTail(r);
             return 1;
           }
@@ -260,7 +314,7 @@ function main() {
       git('checkout', '-q', original);
     }
   }
-  console.log('OK: 테스트 격리 검사 통과');
+  console.log(redOnly ? 'OK: 테스트 격리 검사 통과 (--red-only: 구현 전 Red 만 확인)' : 'OK: 테스트 격리 검사 통과');
   return 0;
 }
 

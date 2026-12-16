@@ -136,3 +136,151 @@ test('ci.variables 검증: 키는 변수명 형식(영문·숫자·밑줄, 숫�
   const ok = generate({ ...config, ci: { variables: { _A1: 'x', N: 2, B: true } } });
   assert.match(ok, /^  _A1: "x"$/m);
 });
+
+// ---------- v0.8.0 P1-4. 생성 CI 확장 지점 ----------
+
+const withCi = (ci) => ({ profiles: [{ ...config.profiles[0], ci }, config.profiles[1]] });
+
+test('확장: 생성본은 .gitlab-ci.local.yml 이 있을 때만 include 한다(rules: exists)', () => {
+  const yaml = generate(config);
+  assert.match(yaml, /^include:\n  - local: "?\.gitlab-ci\.local\.yml"?\n    rules:\n      - exists: \["\.gitlab-ci\.local\.yml"\]\n/m);
+  assert.ok(yaml.indexOf('\ninclude:\n') < yaml.indexOf('\nbackend:\n'));
+});
+
+test('확장: profiles[].ci 의 services·variables·scriptBefore·scriptAfter 를 그 프로필의 빌드·격리 검사 작업에 넣는다', () => {
+  const yaml = generate(
+    withCi({
+      services: ['postgres:16', { name: 'redis:7', alias: 'cache' }],
+      variables: { POSTGRES_DB: 'order', SPRING_PROFILES_ACTIVE: 'ci', DB_PASSWORD: '$CI_DB_PASSWORD' },
+      scriptBefore: ['./scripts/wait-db.sh'],
+      scriptAfter: ['echo done'],
+    }),
+  );
+  for (const name of ['backend', 'test-isolation-backend']) {
+    const job = block(yaml, name);
+    assert.match(job, /^  services:\n    - "postgres:16"\n    - \{"name":"redis:7","alias":"cache"\}\n/m, name);
+    assert.match(job, /^    POSTGRES_DB: "order"$/m, name);
+    assert.match(job, /^    SPRING_PROFILES_ACTIVE: "ci"$/m, name);
+    assert.match(job, /^    DB_PASSWORD: "\$CI_DB_PASSWORD"$/m, name);
+    assert.match(job, /^    GRADLE_USER_HOME/m, `${name}: 프리셋 변수도 남는다`);
+  }
+  const build = block(yaml, 'backend');
+  assert.ok(build.indexOf('./scripts/wait-db.sh') < build.indexOf('./gradlew build'), 'scriptBefore 는 빌드 명령 앞');
+  assert.ok(build.indexOf('./gradlew build') < build.indexOf('echo done'), 'scriptAfter 는 빌드 명령 뒤');
+  const iso = block(yaml, 'test-isolation-backend');
+  assert.ok(iso.indexOf('./scripts/wait-db.sh') < iso.indexOf('check-test-isolation'), 'scriptBefore 는 격리 검사 앞');
+  assert.ok(iso.indexOf('check-test-isolation') < iso.indexOf('echo done'));
+  const web = block(yaml, 'web');
+  assert.doesNotMatch(web, /services|wait-db|POSTGRES_DB/, '다른 프로필에는 넣지 않는다');
+});
+
+test('확장: profiles[].ci.isolationImage 는 격리 검사 작업만 그 이미지를 쓴다', () => {
+  const yaml = generate(withCi({ isolationImage: 'registry.example.invalid/jdk21-node22:1' }));
+  assert.match(block(yaml, 'test-isolation-backend'), /image: registry\.example\.invalid\/jdk21-node22:1/);
+  assert.match(block(yaml, 'backend'), /image: eclipse-temurin:21-jdk/);
+});
+
+test('격리 검사 작업: node 18 미만이면 isolationImage 를 안내하며 멈춘다', () => {
+  const job = block(generate(config), 'test-isolation-backend');
+  const check = job.split('\n').find((l) => /process\.versions\.node/.test(l));
+  assert.ok(check, job);
+  assert.match(check, /18/);
+  assert.match(check, /isolationImage/);
+  assert.ok(job.indexOf('command -v node') < job.indexOf('process.versions.node'), '설치 뒤 확인');
+});
+
+test('확장 검증: profiles[].ci 의 형식이 틀리면 오류', () => {
+  for (const [ci, re] of [
+    [[], /backend.*ci 는 객체/],
+    [{ services: 'postgres' }, /backend.*services/],
+    [{ services: [3] }, /backend.*services/],
+    [{ scriptBefore: 'x' }, /backend.*scriptBefore/],
+    [{ scriptAfter: [''] }, /backend.*scriptAfter/],
+    [{ isolationImage: '' }, /backend.*isolationImage/],
+    [{ variables: { 'A-B': '1' } }, /backend.*variables/],
+    [{ unknown: 1 }, /backend.*unknown/],
+  ]) {
+    assert.throws(() => generate(withCi(ci)), re, JSON.stringify(ci));
+  }
+});
+
+test('비밀값 경고: PASSWORD·TOKEN·SECRET·API_KEY 같은 이름의 변수에 값이 직접 적혀 있으면 경고하고, $VAR 참조는 통과', () => {
+  const { secretVariableWarnings } = require('../plugins/team-tdd/scripts/lib/tdd-config.cjs');
+  const cfg = {
+    ci: { variables: { NPM_TOKEN: 'abc123', TZ: 'Asia/Seoul' } },
+    profiles: [{ name: 'backend', ci: { variables: { db_password: 'pw', MY_SECRET_X: 's', API_KEY: 'k', OK_PASSWORD: '$CI_DB_PASSWORD', REF_TOKEN: '${CI_JOB_TOKEN}', POSTGRES_DB: 'order' } } }],
+  };
+  const w = secretVariableWarnings(cfg).join('\n');
+  for (const k of ['NPM_TOKEN', 'db_password', 'MY_SECRET_X', 'API_KEY']) assert.match(w, new RegExp(k), k);
+  for (const k of ['TZ', 'OK_PASSWORD', 'REF_TOKEN', 'POSTGRES_DB']) assert.doesNotMatch(w, new RegExp(`\\b${k}\\b`), k);
+  assert.match(w, /GitLab CI 변수/);
+  assert.doesNotMatch(w, /abc123|\bpw\b/, '경고에 값을 넣지 않는다');
+  assert.deepEqual(secretVariableWarnings({ profiles: [{ name: 'p' }] }), []);
+});
+
+test('명령줄: 비밀값으로 보이는 변수는 표준 오류로 경고한다(생성은 한다)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-ci-'));
+  fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify(withCi({ variables: { DB_PASSWORD: 'pw' } })));
+  const r = spawnSync(process.execPath, [SCRIPT, '--config', path.join(dir, 'tdd.config.json')], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /WARN: .*DB_PASSWORD/);
+  assert.match(r.stdout, /test-isolation-backend:/);
+});
+
+// ---------- v0.8.0 이월: 격리 검사 종료 2(환경 오류) 허용 — profiles[].ci.isolationAllowEnvError ----------
+
+test('isolationAllowEnvError true: 그 프로필의 격리 검사 작업만 allow_failure exit_codes [2]', () => {
+  const yaml = generate(withCi({ isolationAllowEnvError: true }));
+  const iso = block(yaml, 'test-isolation-backend');
+  assert.match(iso, /^  allow_failure:\n    exit_codes: \[2\]$/m);
+  assert.doesNotMatch(block(yaml, 'backend'), /allow_failure/, '빌드 작업에는 넣지 않는다');
+  assert.doesNotMatch(block(yaml, 'test-isolation-web'), /allow_failure/, '다른 프로필 격리 검사에는 넣지 않는다');
+});
+
+test('isolationAllowEnvError false 또는 없음: allow_failure 를 넣지 않는다', () => {
+  assert.doesNotMatch(generate(withCi({ isolationAllowEnvError: false })), /allow_failure/);
+  assert.doesNotMatch(generate(config), /allow_failure/);
+});
+
+test('isolationAllowEnvError 가 참거짓이 아니면 오류', () => {
+  for (const bad of ['true', 1, null, [], {}]) {
+    assert.throws(() => generate(withCi({ isolationAllowEnvError: bad })), /backend.*isolationAllowEnvError.*참거짓/, JSON.stringify(bad));
+  }
+});
+
+// ---------- v0.8.0 QA: scriptBefore·scriptAfter 는 YAML 문자열(따옴표)로 쓴다 ----------
+
+test('scriptBefore·scriptAfter 줄은 "- \\"…\\"" 형태로 쓰고 JSON.parse 한 값이 원래 문자열과 같다(콜론·#·*·따옴표·%·@·백틱·> 안전)', () => {
+  const tricky = ['echo "wait: db"', 'echo a: b', 'echo hi # note', '*.sh', '"quoted" arg', '%x', '@x', 'echo `date`', '> x', "echo 'single'"];
+  const cfg = withCi({ scriptBefore: tricky.slice(0, 5), scriptAfter: tricky.slice(5) });
+  const yaml = generate(cfg);
+  for (const name of ['backend', 'test-isolation-backend']) {
+    const lines = block(yaml, name).split('\n').filter((l) => /^    - /.test(l));
+    const values = lines.map((l) => l.slice(6)).map((v) => { try { return JSON.parse(v); } catch { return undefined; } });
+    for (const s of tricky) {
+      assert.ok(values.includes(s), `${name}: ${s} 가 따옴표 문자열 줄로 없다\n${lines.join('\n')}`);
+      assert.ok(!lines.includes(`    - ${s}`), `${name}: ${s} 가 따옴표 없이 쓰였다`);
+    }
+  }
+});
+
+test('비밀값 경고: 변수 값 안의 사용자정보(://…:…@)를 이름과 상관없이 찾고, services 객체의 variables 도 본다(경고에 값 없음)', () => {
+  const { secretVariableWarnings } = require('../plugins/team-tdd/scripts/lib/tdd-config.cjs');
+  const cfg = {
+    ci: { variables: { DATABASE_URL: 'postgres://app:s3cr3t@db:5432/order', PLAIN_URL: 'postgres://db:5432/order' } },
+    profiles: [
+      {
+        name: 'backend',
+        ci: {
+          variables: { REPO_URL: 'https://hong:tok9@git.example.invalid/a.git', REF_URL: 'postgres://app:$CI_DB_PASSWORD@db/order' },
+          services: ['postgres:16', { name: 'postgres:16', alias: 'db', variables: { POSTGRES_PASSWORD: 'pw1', SVC_URL: 'redis://u:pw2@cache:6379', POSTGRES_DB: 'order' } }],
+        },
+      },
+    ],
+  };
+  const w = secretVariableWarnings(cfg).join('\n');
+  for (const k of ['DATABASE_URL', 'REPO_URL', 'POSTGRES_PASSWORD', 'SVC_URL']) assert.match(w, new RegExp(`\\b${k}\\b`), k);
+  for (const k of ['PLAIN_URL', 'REF_URL', 'POSTGRES_DB']) assert.doesNotMatch(w, new RegExp(`\\b${k}\\b`), k);
+  assert.match(w, /services/, 'services 위치를 알려 준다');
+  assert.doesNotMatch(w, /s3cr3t|tok9|pw1|pw2|hong|app:/, '경고에 값을 넣지 않는다');
+});

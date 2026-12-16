@@ -15,11 +15,13 @@ description: 화면 기능을 실제로 띄워(백엔드·프런트, 포트가 �
 - 프로필마다 `tdd.config.json`의 `run` 명령으로 띄운다(백엔드 먼저, 그다음 프런트). `run`이 없으면 사용자에게 묻는다. 오래 도는 명령이므로 백그라운드로 띄우고 준비될 때까지 출력이나 주소를 확인한다.
 - 띄운 프로세스의 PID 를 기록하고(백그라운드로 띄울 때 받은 PID, `local/screens/<기능ID>/pids.txt`) 끌 때는 그 PID 만 끈다. 포트로 찾아 끄지 않는다: `netstat`·`lsof`·`Get-NetTCPConnection`으로 찾은 PID 를 kill 하지 않는다(같은 포트를 쓰던 다른 앱을 죽일 수 있다). 포트가 이미 쓰이고 있으면 다른 포트를 쓰거나 멈추고 보고한다.
 - **포트가 이미 쓰이고 있으면 그 프로세스를 끄지 않는다.** 다른 포트로 띄운다: Spring Boot `--server.port=<포트>`(Gradle `./gradlew bootRun --args='--server.port=<포트>'`, Maven `mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=<포트>`), FastAPI `--port <포트>`, ASP.NET Core `--urls http://localhost:<포트>`, Vite `npm run dev -- --port <포트>`, Angular `npm start -- --port <포트>`.
-- 백엔드를 다른 포트로 띄웠으면 프런트 개발 서버의 `/api` 프록시 대상(`vite.config.js`의 `server.proxy`, Angular `proxy.conf.json`)과 어긋난다. 확인하는 동안만 임시로 바꾸고, 끝나면 `git checkout -- <파일>`로 되돌린다(커밋하지 않는다).
+- 백엔드를 다른 포트로 띄웠으면 프런트 개발 서버의 `/api` 프록시 대상도 그 포트로 준다. 생성 골격(v0.8.0 이후)의 `vite.config.js`·Angular `proxy.conf.cjs`는 환경변수 `BACKEND_URL`(없으면 기본 포트)을 읽는다: bash `BACKEND_URL=http://localhost:<포트> npm run dev -- --port <프런트 포트>`, PowerShell `$env:BACKEND_URL='http://localhost:<포트>'; npm run dev -- --port <프런트 포트>`(Angular 는 `npm start -- --port <프런트 포트>`). 설정 파일은 고치지 않는다.
+- 프록시 대상이 고정된 프로젝트(이전 골격, `proxy.conf.json`)는 확인하는 동안만 임시로 바꾸고, 끝나면 `git checkout -- <파일>`로 되돌린다(커밋하지 않는다). 프로젝트에 `BACKEND_URL` 방식을 넣는 것은 따로 커밋한다(사람 확인).
 - 띄울 수 없으면(빌드 오류, DB 없음, 프록시 없음 등) 대조를 완료로 보지 않고 원인과 함께 사용자에게 알리고 멈춘다.
 
 ## 3. 스크린샷
 - 화면마다, 명세의 주요 상태(정상, 빈 목록, 입력 오류, 권한 없음 등)마다 찍는다. 세션에서 쓸 수 있는 브라우저 도구를 쓰고, 없으면 사용자에게 찍어 달라고 한다.
+- **hash 라우팅 앱**(`#/경로`)에서 같은 hash 로 이동하면(이미 그 경로에 있을 때 다시 이동·주소창에 같은 주소 입력) 화면이 다시 그려지지 않아 이전 SPA 상태(입력값·검색 결과·열린 팝업·스토어)가 남는다. 상태마다 찍기 전에 페이지를 **reload**(브라우저 새로고침, 도구의 reload·navigate 후 새로고침)한 뒤 확인하고 찍는다. 다른 경로를 거쳐 돌아오는 것으로 대신하지 않는다(스토어 상태는 남는다).
 - 저장: `local/screens/<기능ID>/<화면ID>-<상태>.png`(`local/`은 커밋되지 않는다). 설계서 쪽 이미지는 같은 폴더에 `<화면ID>-설계.png`로 둔다(설계서 페이지 캡처 또는 프로토타입을 같은 창 크기로 찍은 것).
 
 ## 4. 대조

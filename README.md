@@ -7,12 +7,12 @@
 |---|---|
 | 공통 규칙 | 세션 시작 때 자동으로 들어간다(`rules/core.md`): TDD, 가정 금지, push 허락, MR, 보안 |
 | 역할 에이전트·hook | `team-tdd:test-writer`(구현 수정 차단)·`team-tdd:implementer`(테스트 수정 차단) 서브에이전트. TDD 진행 중엔 메인 세션의 테스트·구현 수정도 막는다. 엄격 모드는 역할 세션(`AI_ROLE`). 기본 브랜치 대상 push(`git push origin main`, `"main"`, `HEAD:main`, 기본 브랜치에서 대상 없는 push, 기본 브랜치가 로컬에 있을 때 `--all`·`--branches`, 늘 `--mirror`)와, upstream 이 다른 이름의 브랜치(예: `origin/main`)일 때 대상 없는 `git push`를 막는다. 세션 시작 때 git 작성자 누락·upstream 불일치를 알린다. 한계: `git -C <다른 폴더> push`는 그 폴더가 아니라 hook 입력의 cwd 저장소로 판단한다 |
-| 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지(test→feat 순환마다, 러너의 테스트 실패 요약으로 판정 — 모듈 없음 같은 실행 실패는 오류). `--green`이면 HEAD 테스트 통과도, 출력은 요약(`--verbose` 전체). 로컬과 CI 에서 |
+| 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지(test→feat 순환마다, 러너의 테스트 실패 요약으로 판정 — 모듈 없음 같은 실행 실패는 오류). `--green`이면 HEAD 테스트 통과도, `--red-only`면 test: 커밋 직후(구현 전, 사람 리뷰 게이트) 새 테스트 Red 만, 출력은 요약(`--verbose` 전체). 새 테스트가 모두 건너뛰어지면(외부 의존 테스트) WARN, 프로필 `isolation`으로 격리 검사 명령을 바꾼다. 로컬과 CI 에서 |
 | 결정·미결 기록 | `project-docs/decisions/`·`open-issues/`에 파일 하나씩, 목록 도구 |
 | 새 프로젝트 생성 화면 | start.spring.io 처럼 백엔드·프런트·버전·DB·기준 문서·규칙을 고르면 표준 파일 + 언어별 최소 골격 + git 첫 커밋을 만든다(로컬 화면) |
 | 스킬 | `new-project`, `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `compare-screens`(실제 실행·화면설계서 대조), `db-script`(DDL·DML 작성, 실행은 사람), `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
 | 언어 프리셋 | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`(Karma), `angular-vitest`, `flutter` |
-| GitLab CI 생성 | 프로필마다 빌드·테스트 작업과 격리 검사 작업. 최상위 `GIT_LFS_SKIP_SMUDGE: "1"`(LFS 파일을 받지 않는다), 더할 변수는 `tdd.config.json`의 `ci.variables` |
+| GitLab CI 생성 | 프로필마다 빌드·테스트 작업과 격리 검사 작업. 최상위 `GIT_LFS_SKIP_SMUDGE: "1"`(LFS 파일을 받지 않는다), 더할 변수는 `tdd.config.json`의 `ci.variables`. 작업별 services·variables·스크립트 앞뒤·격리 검사 이미지는 `profiles[].ci`, 그 밖은 `.gitlab-ci.local.yml`(있으면 include). 비밀값으로 보이는 변수 값은 WARN |
 
 언어 차이는 프로젝트 루트의 **`tdd.config.json`** 하나에 모은다(테스트·구현 경로, 테스트·빌드·Red 확인·로컬 실행(`run`) 명령). 프리셋에 없는 언어도 이 파일만 채우면 쓸 수 있다.
 

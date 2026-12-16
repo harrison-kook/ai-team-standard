@@ -351,3 +351,99 @@ test('README hook 안내: --all·--mirror 차단과 git -C <폴더> push 는 hoo
   assert.match(line, /git -C/);
   assert.match(line, /cwd/);
 });
+
+// ---------- v0.8.0 P1 ----------
+
+test('P1-1 review-mr·MR 템플릿: 격리 검사 건너뜀 WARN 이 있으면 로컬 Red 결과를 MR 설명에 붙인다', () => {
+  const review = read('skills/review-mr/SKILL.md');
+  assert.match(review, /건너뜀 WARN/);
+  assert.match(review, /로컬 Red 결과를 MR 설명에 붙/);
+  for (const tpl of [read('templates/gitlab/merge_request_templates/Default.md'), fs.readFileSync(path.resolve(__dirname, '../.gitlab/merge_request_templates/Default.md'), 'utf8')]) {
+    assert.match(tpl, /건너뜀 WARN/);
+    assert.match(tpl, /로컬 Red 결과/);
+  }
+});
+
+test('P1-1 tdd.md·init-project: 외부 의존 테스트 — 건너뜀 WARN, redExclude, 프로필별 격리 검사 명령(isolation)', () => {
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  assert.match(tdd, /`isolation`/);
+  assert.match(tdd, /건너뛰/);
+  assert.match(tdd, /redExclude/);
+  const init = read('skills/init-project/SKILL.md');
+  assert.match(init, /`isolation`/);
+});
+
+test('P1-2 new-feature·tdd.md: 테스트 리뷰 게이트에서 --red-only 로 새 테스트 Red 를 확인한다', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const step = section(s, '5. **테스트**').split('\n6. ')[0];
+  assert.match(step, /check-test-isolation\.cjs origin\/<기본 브랜치> --red-only/);
+  assert.match(read('templates/project-docs/guide/tdd.md'), /--red-only/);
+});
+
+test('P1-5 compare-screens: 같은 hash 로 이동하면 SPA 상태가 남으므로 reload 후 확인한다', () => {
+  const s = read('skills/compare-screens/SKILL.md');
+  assert.match(s, /같은 hash/);
+  assert.match(s, /reload/);
+});
+
+test('P1-6 공통 규칙·tdd.md: 기반 작업(기능 아닌 작업)의 구현 커밋 접두어는 feat(<영역>):·fix:·refactor: 이고 chore: 가 아니다', () => {
+  for (const s of [read('rules/core.md'), read('templates/project-docs/guide/tdd.md')]) {
+    assert.match(s, /기반 작업/);
+    assert.match(s, /feat\(db\):/);
+    assert.match(s, /chore:.*스텁으로 (본다|세)/);
+  }
+});
+
+test('P1-3 compare-screens: 백엔드를 다른 포트로 띄우면 프런트 개발 서버를 BACKEND_URL 로 띄운다(설정 파일을 고치지 않는다)', () => {
+  const s = read('skills/compare-screens/SKILL.md');
+  assert.match(s, /BACKEND_URL=http:\/\/localhost:<포트>/);
+  assert.match(s, /\$env:BACKEND_URL/, 'PowerShell 사용법');
+});
+
+test('P1-7 init-project: java-maven 프리셋인데 mvnw 가 없으면 mvn 명령과 mvn 이 든 CI 이미지를 제안한다', () => {
+  const s = section(read('skills/init-project/SKILL.md'), '## 4. tdd.config.json');
+  assert.match(s, /mvnw/);
+  assert.match(s, /mvn -q test/);
+  assert.match(s, /ciImage/);
+  assert.match(s, /maven:3\.9-eclipse-temurin-/);
+});
+
+test('P1-4 tdd.md·init-project: 생성 CI 확장 지점(profiles[].ci, .gitlab-ci.local.yml 은 생성 잡의 키를 덮어쓸 수 없음), 비밀값은 GitLab CI 변수로', () => {
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  assert.match(tdd, /\.gitlab-ci\.local\.yml/);
+  assert.match(tdd, /scriptBefore/);
+  assert.match(tdd, /isolationImage/);
+  assert.match(tdd, /덮어쓸 수 없/);
+  assert.match(tdd, /비밀값은 GitLab CI 변수/);
+  const init = read('skills/init-project/SKILL.md');
+  assert.match(init, /profiles\[\]\.ci/);
+  assert.match(init, /비밀값은 GitLab CI 변수/);
+});
+
+test('자동 머지 칸: 템플릿 CLAUDE.md 에 칸, init-project 가 묻고 채움, 공통 규칙이 그 칸을 가리킨다', () => {
+  assert.match(read('templates/CLAUDE.md'), /- 자동 머지 예약: \{\{AUTO_MERGE\}\}/);
+  const init = read('skills/init-project/SKILL.md');
+  assert.match(init, /\{\{AUTO_MERGE\}\}/);
+  assert.match(init, /허용 안 함\(기본\)/);
+  assert.match(read('rules/core.md'), /CLAUDE\.md 의 "자동 머지 예약" 칸/);
+  assert.match(read('skills/write-mr-description/SKILL.md'), /"자동 머지 예약" 칸/);
+});
+
+// ---------- v0.8.0 이월: 격리 검사 종료 2 허용(isolationAllowEnvError)은 최후 수단 ----------
+
+test('종료 2 허용: tdd.md 는 isolation·건너뛰기를 먼저, isolationAllowEnvError 는 최후 수단(로컬 Red 첨부), init-project·MR 템플릿·review-mr 가 같은 문구', () => {
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  assert.match(tdd, /isolationAllowEnvError/);
+  assert.match(tdd, /allow_failure/);
+  assert.match(tdd, /최후 수단/);
+  assert.ok(tdd.indexOf('`isolation`으로 격리 검사') < tdd.indexOf('최후 수단'), '권장 순서: isolation·건너뛰기가 먼저');
+  const section = tdd.slice(tdd.indexOf('최후 수단') - 400, tdd.indexOf('최후 수단') + 400);
+  assert.match(section, /로컬 Red 결과를 MR 설명에/);
+  const init = read('skills/init-project/SKILL.md');
+  assert.match(init, /isolationAllowEnvError/);
+  assert.match(init, /최후 수단/);
+  assert.match(read('templates/gitlab/merge_request_templates/Default.md'), /종료 2 허용/);
+  const review = read('skills/review-mr/SKILL.md');
+  assert.match(review, /isolationAllowEnvError/);
+  assert.match(review, /로컬 Red 결과/);
+});

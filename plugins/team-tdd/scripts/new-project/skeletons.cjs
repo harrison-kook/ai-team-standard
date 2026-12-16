@@ -459,10 +459,10 @@ function apiProxyTarget(o) {
   return b.stack && b.stack !== 'none' && b.port ? `http://localhost:${b.port}` : '';
 }
 
-/** Vite 설정 파일 내용. 백엔드가 있으면 개발 서버가 /api 를 백엔드로 넘긴다. */
+/** Vite 설정 파일 내용. 백엔드가 있으면 개발 서버가 /api 를 백엔드로 넘긴다(대상은 BACKEND_URL 환경변수, 없으면 기본 포트). */
 function viteConfig(o, plugin, pkg) {
   const target = apiProxyTarget(o);
-  const server = target ? `\n  server: { proxy: { '/api': '${target}' } },` : '';
+  const server = target ? `\n  // /api 프록시 대상: 백엔드를 다른 포트로 띄우면 BACKEND_URL=http://localhost:<포트> 로 개발 서버를 띄운다.\n  server: { proxy: { '/api': process.env.BACKEND_URL || '${target}' } },` : '';
   return `import { defineConfig } from 'vite';
 import ${plugin} from '${pkg}';
 
@@ -476,7 +476,9 @@ export default defineConfig({
 /** 프록시 안내(생성 결과 notes) */
 function proxyNotes(o, app, file) {
   const target = apiProxyTarget(o);
-  return target ? [`프런트 ${app.name}: 개발 서버가 /api 요청을 백엔드(${target})로 넘긴다. 백엔드 포트를 바꾸면 ${file} 도 바꾼다.`] : [];
+  return target
+    ? [`프런트 ${app.name}: 개발 서버가 /api 요청을 백엔드(${target})로 넘긴다(${file}). 백엔드를 다른 포트로 띄우면 환경변수 BACKEND_URL=http://localhost:<포트> 를 주고 개발 서버를 띄운다(기본 포트를 바꾸면 ${file} 도 바꾼다).`]
+    : [];
 }
 
 function indexHtml(title, entry) {
@@ -657,7 +659,18 @@ function angular(o, app) {
           engines: { node: `>=${o.node}` },
         }),
       },
-      ...(apiProxyTarget(o) ? [{ path: 'proxy.conf.json', content: json({ '/api': { target: apiProxyTarget(o), secure: false } }) }] : []),
+      ...(apiProxyTarget(o)
+        ? [
+            {
+              path: 'proxy.conf.cjs',
+              content: `// /api 프록시 대상: 백엔드를 다른 포트로 띄우면 BACKEND_URL=http://localhost:<포트> 로 개발 서버를 띄운다.
+module.exports = {
+  '/api': { target: process.env.BACKEND_URL || '${apiProxyTarget(o)}', secure: false },
+};
+`,
+            },
+          ]
+        : []),
       {
         path: 'angular.json',
         content: json({
@@ -683,7 +696,7 @@ function angular(o, app) {
                 },
                 serve: {
                   builder: '@angular/build:dev-server',
-                  ...(apiProxyTarget(o) ? { options: { proxyConfig: 'proxy.conf.json' } } : {}),
+                  ...(apiProxyTarget(o) ? { options: { proxyConfig: 'proxy.conf.cjs' } } : {}),
                   configurations: {
                     production: { buildTarget: `${app.name}:build:production` },
                     development: { buildTarget: `${app.name}:build:development` },
@@ -779,7 +792,7 @@ describe('App', () => {
     ],
     profile: { ciImage: `node:${o.node}` },
     postSteps: [],
-    notes: proxyNotes(o, app, 'proxy.conf.json'),
+    notes: proxyNotes(o, app, 'proxy.conf.cjs'),
   };
 }
 

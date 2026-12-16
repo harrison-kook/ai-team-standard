@@ -27,7 +27,7 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 2. 프로젝트 이름과 개요 2~5줄(목적, 주요 구성).
 3. 기준 문서와 우선순위(설계서·요구사항 문서 등). 결정사항(`project-docs/decisions/`)이 1순위인 것은 표준이다. **기능ID 의 기준인 기능구성도는 필수**다(이름·버전을 묻는다). 원본 파일은 `project-docs/specs/`에 커밋한다.
 4. 브랜치 이름 규칙은 표준으로 기능ID 기준 `feature/<기능ID>-<계정>-<YYMMDD>`이다. 기능ID 를 **2레벨만**(예: `feature/AN1-hong-261208`) 쓸지 **2레벨-3레벨**(예: `feature/AN1-1-hong-261208`, `<2레벨기능ID>-<3레벨번호>`)까지 쓸지만 묻는다. 2레벨-3레벨이면 함께 적는다: 기능 하나가 3레벨 여러 개를 덮으면 2레벨 ID 브랜치(`feature/AN1-hong-261208`), 기능ID 의 점(.)은 브랜치에서 하이픈(-)으로(`AN1.1` → `feature/AN1-1-hong-261208`). 기능ID 가 없는 공통 작업은 `feature/common-<짧은 영문>-<계정>-<YYMMDD>`. 버그는 접두어만 `fix/`, 문서·설정은 `docs/`·`chore/` + 짧은 영문.
-5. 그 밖의 식별자 규칙(화면ID 등). 없으면 기능ID 규칙만 적는다.
+5. 그 밖의 식별자 규칙(화면ID 등). 없으면 기능ID 규칙만 적는다. 함께 자동 머지 예약을 묻는다: **허용 안 함(기본)** 또는 사람이 MR 생성을 지시한 경우 파이프라인 성공 조건(`--auto-merge --sha`)으로 예약 허용. 답을 CLAUDE.md 의 `{{AUTO_MERGE}}`에 적는다(허용 안 함: "허용 안 함(기본). MR 을 만들어도 머지는 사람이 한다.", 허용: "허용 — 사용자가 MR 생성을 요청하면 파이프라인 성공 조건으로 예약한다(`glab mr merge <번호> --auto-merge --sha <HEAD 해시>`, `write-mr-description` "자동 머지 예약" 순서). 파이프라인이 실패하면 다시 push 하지 않고 알린다."). 갱신 모드에서 기존 CLAUDE.md 에 이 칸이 없으면 같은 질문으로 줄을 더할지 묻는다.
 6. 기술 스택·버전 요약과 API 문서 도구(예: springdoc OpenAPI, Swashbuckle, FastAPI 기본 문서).
 7. 마켓플레이스 주소(이 플러그인을 받는 사내 Git 저장소 URL). `claude plugin marketplace list`에 `ai-team-standard`가 있으면 그 주소를 기본값으로 제안한다. 주소에 계정·토큰이 있으면 지우고 제안한다(`https://계정:토큰@` → `https://`, ssh 는 `ssh://git@`처럼 사용자명만, `?private_token=` 같은 쿼리도 지운다). 만든 파일에 커밋되기 때문이다. 모르면 비워 두고 `.claude/settings.json`을 만들지 않는다(팀원이 `team-setup.md`대로 직접 등록한다).
 
@@ -35,8 +35,10 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 프로필마다 프리셋 JSON 에서 `main`·`test`·`testCommand`·`buildCommand`·`compile`·`red`·`run`·`classRoots`·`redInclude`·`redExclude`를 가져와 아래처럼 쓴다. `run`은 로컬에서 앱을 띄우는 실행 명령(화면 기능의 실제 실행 확인용)이다. 프리셋 값은 제안일 뿐이니 프로필마다 사용자에게 확인하고, 프리셋에 없으면(`dotnet`·`python-pytest`, 예: `dotnet run --project src/<앱>`, `python -m uvicorn app.main:app --reload`) 묻는다. 띄울 앱이 없는 프로필(라이브러리·배치)은 넣지 않는다. `detect`·`description`·`ci`·`notes`는 넣지 않는다(예외: 최상위 `ci.variables`는 프로젝트가 CI 전체 변수를 더하거나 바꿀 때만 넣는다. 예: `"ci": { "variables": { "GIT_LFS_SKIP_SMUDGE": "0" } }`. 객체여야 하고 키는 변수명 형식이어야 한다).
 - `name`(프로필 이름), `preset`(프리셋 이름, CI 생성에 쓴다), `dir`(폴더, 루트는 `.`)
 - `main`·`test`·`classRoots`·`redInclude`·`redExclude`의 glob 앞에 폴더를 붙인다(루트 제외). 예: `frontend/web/src/**`
+- `java-maven` 프리셋은 Maven wrapper(`./mvnw`) 명령이다. 저장소에 `mvnw`가 없으면 `testCommand`·`buildCommand`·`compile`·`red`·`run`을 모두 설치된 `mvn`으로 바꿔 제안한다(`mvn -q test`, `mvn -q verify`, `mvn -q test-compile`, `mvn -q test -Dsurefire.failIfNoSpecifiedTests=false -Dtest={join:,:{name}}`, `mvn spring-boot:run`, 한 프로필 안에서 섞지 않는다). 이때 프리셋 CI 이미지(`eclipse-temurin`)에는 `mvn`이 없으므로 프로필에 `ciImage`를 `maven:3.9-eclipse-temurin-<자바 버전>`으로 넣는다. wrapper 를 추가하려면(`mvn wrapper:wrapper`) 사용자에게 묻는다.
+- CI 에서 프로필 작업에 DB 같은 서비스·변수·스크립트 앞뒤가 필요하면(예: 생성 CI 를 손으로 고쳐 쓰던 저장소) 프로필에 `profiles[].ci`(`services`·`variables`·`scriptBefore`·`scriptAfter`·`isolationImage`·`isolationAllowEnvError`)로 옮길지 묻는다. 생성 작업에 없는 키·새 작업은 `.gitlab-ci.local.yml`(생성본이 있으면 include 한다)에 둔다. 비밀값은 GitLab CI 변수로 두고 `tdd.config.json`에는 `$변수` 참조만 쓴다. 자세한 것은 `project-docs/guide/tdd.md` "생성 CI 확장 지점".
 - Python 은 `main`을 실제 패키지 폴더로 바꾼다. 프리셋의 `notes`가 있으면 따른다.
-- DB·외부 서비스가 있어야 도는 테스트는 `redExclude`에 넣을지 사용자에게 묻는다.
+- DB·외부 서비스가 있어야 도는 테스트는 `redExclude`에 넣을지 사용자에게 묻는다. CI·팀원 PC 에 DB 가 없어 테스트를 건너뛰는 프로필·옵션(예: Maven `-P<프로필>`)이 있으면, 격리 검사만 그 명령을 쓰게 프로필에 `isolation`(`red`·`testCommand`·`compile` 중 필요한 것, 없는 항목은 프로필 값)을 넣을지 묻는다. 예: `"isolation": { "red": "./mvnw -B test -Pno-db -Dtest={join:,:{name}}", "testCommand": "./mvnw -B test -Pno-db" }`. 그렇게 해도 CI 격리 검사가 환경 오류(종료 2)로 멈춘다고 하면 **최후 수단**으로 `profiles[].ci.isolationAllowEnvError: true`(그 프로필 격리 검사 작업에 `allow_failure: { exit_codes: [2] }`, 기본 `false`)를 넣을지 묻고, 넣으면 MR 설명에 로컬 Red 결과를 붙여야 한다고 알린다. 먼저 제안하지 않는다.
 작성 후 내용을 보여 준다.
 
 ## 5. tools/tdd 복사 (CI·팀원이 플러그인 없이 쓰는 스크립트)

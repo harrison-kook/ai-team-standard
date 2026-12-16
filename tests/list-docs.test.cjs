@@ -59,3 +59,19 @@ test('머리말이 없는 파일은 오류로 알린다', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /20270105-x/);
 });
+
+test('제목의 # 은 주석으로 자르지 않는다(따옴표로 감싼 제목도), 다른 항목의 주석은 뺀다', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-docs-'));
+  fs.mkdirSync(path.join(root, 'decisions'), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, 'decisions', '20270201-order-cancel.md'),
+    '---\ntitle: 주문 #12 취소 규칙 # 이것도 제목\ndate: 2027-02-01\narea: order   # 영역\nids: [OR1]  # 기능ID\nstatus: 확정\n---\n',
+  );
+  fs.writeFileSync(path.join(root, 'decisions', '20270202-order-csharp.md'), '---\ntitle: "C# 클라이언트 #2 지원"\ndate: 2027-02-02\narea: order\nids: []\nstatus: 확정\n---\n');
+  const r = run(root);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /주문 #12 취소 규칙 # 이것도 제목/);
+  assert.match(r.stdout, /C# 클라이언트 #2 지원 \[확정\]/, '따옴표는 벗긴다');
+  assert.match(r.stdout, /order\s+OR1\s/, '다른 항목의 주석은 뺀다');
+  assert.doesNotMatch(r.stdout, /# 영역|# 기능ID/);
+});
