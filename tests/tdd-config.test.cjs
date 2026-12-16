@@ -379,3 +379,9 @@ test('loadConfig: isolation(격리 검사 전용 명령 덮어쓰기)은 선택,
     assert.throws(() => loadConfig(dir), /p.*isolation/, JSON.stringify(bad));
   }
 });
+
+test('parseTestSummary: node spec 의 건너뜀 이유가 붙은 줄("﹣ 이름 (…ms) # 이유")도 이름을 찾는다', () => {
+  const out = '﹣ add first (0.9ms) # SKIP\n﹣ add second (0.2ms) # no db\n﹣ third (0.1ms) # later: 외부 API\n✔ ok one (0.1ms)\nℹ pass 1\nℹ fail 0\nℹ skipped 3\n';
+  assert.deepEqual(parseTestSummary(out).skippedNames, ['add first', 'add second', 'third']);
+  assert.deepEqual(parseTestSummary('ok 2 - add second # SKIP no db\n# pass 0\n# fail 0\n# skipped 1\n').skippedNames, ['add second'], 'TAP 이유');
+});

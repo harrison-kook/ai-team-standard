@@ -263,3 +263,24 @@ test('scriptBefore·scriptAfter 줄은 "- \\"…\\"" 형태로 쓰고 JSON.parse
     }
   }
 });
+
+test('비밀값 경고: 변수 값 안의 사용자정보(://…:…@)를 이름과 상관없이 찾고, services 객체의 variables 도 본다(경고에 값 없음)', () => {
+  const { secretVariableWarnings } = require('../plugins/team-tdd/scripts/lib/tdd-config.cjs');
+  const cfg = {
+    ci: { variables: { DATABASE_URL: 'postgres://app:s3cr3t@db:5432/order', PLAIN_URL: 'postgres://db:5432/order' } },
+    profiles: [
+      {
+        name: 'backend',
+        ci: {
+          variables: { REPO_URL: 'https://hong:tok9@git.example.invalid/a.git', REF_URL: 'postgres://app:$CI_DB_PASSWORD@db/order' },
+          services: ['postgres:16', { name: 'postgres:16', alias: 'db', variables: { POSTGRES_PASSWORD: 'pw1', SVC_URL: 'redis://u:pw2@cache:6379', POSTGRES_DB: 'order' } }],
+        },
+      },
+    ],
+  };
+  const w = secretVariableWarnings(cfg).join('\n');
+  for (const k of ['DATABASE_URL', 'REPO_URL', 'POSTGRES_PASSWORD', 'SVC_URL']) assert.match(w, new RegExp(`\\b${k}\\b`), k);
+  for (const k of ['PLAIN_URL', 'REF_URL', 'POSTGRES_DB']) assert.doesNotMatch(w, new RegExp(`\\b${k}\\b`), k);
+  assert.match(w, /services/, 'services 위치를 알려 준다');
+  assert.doesNotMatch(w, /s3cr3t|tok9|pw1|pw2|hong|app:/, '경고에 값을 넣지 않는다');
+});

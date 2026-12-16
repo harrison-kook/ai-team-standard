@@ -631,3 +631,24 @@ test('tdd.config.json 의 CI 변수에 비밀값으로 보이는 값이 직접 �
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /WARN: .*DB_PASSWORD.*GitLab CI 변수/);
 });
+
+// ---------- v0.8.0 QA: 건너뛴 테스트 이름을 일부만 찾았을 때 ----------
+
+test('건너뛴 테스트 이름 수가 건너뜀 수보다 적으면 WARN 에 "(이름 일부만)" 을 보인다', () => {
+  const dir = repoWithRedOutput('﹣ add second (0.1ms) # no db\nℹ pass 0\nℹ fail 0\nℹ skipped 2\n', 0);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  const warn = r.out.split(/\r?\n/).find((l) => /^WARN: \[p\].*건너뛰/.test(l));
+  assert.ok(warn, r.out);
+  assert.match(warn, /add second/);
+  assert.match(warn, /\(이름 일부만\)/);
+});
+
+test('건너뛴 테스트 이름을 모두 찾았으면 "(이름 일부만)" 을 보이지 않고, 실패와 섞인 INFO 에서도 일부면 보인다', () => {
+  const all = run(repoWithRedOutput('﹣ a1 (0.1ms) # no db\n﹣ a2 (0.1ms) # SKIP\nℹ pass 0\nℹ fail 0\nℹ skipped 2\n', 0));
+  assert.match(all.out, /WARN: \[p\].*a1.*a2/);
+  assert.doesNotMatch(all.out, /이름 일부만/);
+  const mixed = run(repoWithRedOutput('✖ b1 (0.1ms)\n﹣ a1 (0.1ms) # no db\nℹ pass 0\nℹ fail 1\nℹ skipped 2\n'));
+  assert.match(mixed.out, /OK: \[p\] Red 확인/, mixed.out);
+  assert.match(mixed.out, /INFO: \[p\] .*건너뛴 테스트 2개.*a1.*\(이름 일부만\)/);
+});
