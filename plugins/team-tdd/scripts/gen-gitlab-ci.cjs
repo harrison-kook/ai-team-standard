@@ -96,7 +96,7 @@ function servicesBlock(profile) {
   const s = profileCi(profile).services;
   return s && s.length ? ['  services:', ...s.map((x) => `    - ${typeof x === 'string' ? q(x) : JSON.stringify(x)}`)] : [];
 }
-const scriptLines = (profile, key) => (profileCi(profile)[key] || []).map((s) => `    - ${s}`);
+const scriptLines = (profile, key) => (profileCi(profile)[key] || []).map((s) => `    - ${q(s)}`); // 사용자 명령은 YAML 문자열로(콜론·#·* 등이 매핑·주석·별칭이 되지 않게)
 
 const cdLine = (profile) => (isRoot(profile.dir) ? [] : [`    - cd ${q(profile.dir)}`]);
 
