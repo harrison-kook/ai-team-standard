@@ -44,9 +44,9 @@ QA 가 따로 없다고 보고 테스트를 유일한 안전장치로 다룬다.
     "isolationImage": "<JDK 와 Node 18+ 가 든 이미지:태그>"
   }
   ```
-  `scriptBefore`·`scriptAfter`는 빌드·격리 검사 명령의 앞뒤에 붙는다. `isolationImage`는 격리 검사 작업만 쓰는 이미지다. 격리 검사 작업은 이미지에 node 가 없으면 apt 로 설치하는데 버전이 이미지마다 달라, Node 18 미만이면 멈춘다. 그때 Node 18+ 가 든 이미지(태그 고정)를 준다. `isolationAllowEnvError`(참거짓, 기본 `false`)는 아래 "외부 의존(DB 등) 테스트"를 본다.
+  `scriptBefore`·`scriptAfter`는 빌드·격리 검사 명령의 앞뒤에 붙는다(생성 CI 에는 따옴표 문자열로 들어가 `:`·`#`가 든 명령도 그대로다). `scriptAfter`는 같은 `script` 안이라 앞의 빌드·격리 검사가 실패하면 실행되지 않는다. 실패해도 돌아야 하는 정리라면 `.gitlab-ci.local.yml`의 `after_script`가 맞다(생성 작업에 `after_script`가 없을 때). `isolationImage`는 격리 검사 작업만 쓰는 이미지다. 격리 검사 작업은 이미지에 node 가 없으면 apt 로 설치하는데 버전이 이미지마다 달라, Node 18 미만이면 멈춘다. 그때 Node 18+ 가 든 이미지(태그 고정)를 준다. `isolationAllowEnvError`(참거짓, 기본 `false`)는 아래 "외부 의존(DB 등) 테스트"를 본다.
 - `.gitlab-ci.local.yml`: 있으면 생성본이 include 한다. 새 작업이나 생성 작업에 **없는** 키(예: `tags`)를 더할 때 쓴다. GitLab 은 include 한 파일보다 `.gitlab-ci.yml`의 값을 우선하므로, 생성 작업에 이미 있는 키(`script`·`image` 등)는 이 파일로 덮어쓸 수 없다. 그런 것은 `profiles[].ci`나 프로필 명령으로 바꾼다.
-- **비밀값은 GitLab CI 변수로** 둔다(설정 > CI/CD > 변수, masked). `tdd.config.json`은 커밋되므로 `PASSWORD`·`TOKEN`·`SECRET`·`API_KEY` 같은 이름의 변수에 값을 직접 적으면 생성기와 격리 검사가 WARN 을 낸다. `$CI_DB_PASSWORD`처럼 참조로 쓴다.
+- **비밀값은 GitLab CI 변수로** 둔다(설정 > CI/CD > 변수, masked). `tdd.config.json`은 커밋되므로 `PASSWORD`·`TOKEN`·`SECRET`·`API_KEY` 같은 이름의 변수에 값을 직접 적거나, 이름과 상관없이 주소 값에 `://사용자:비밀번호@`를 적으면(`services` 객체의 `variables`도) 생성기와 격리 검사가 WARN 을 낸다. `$CI_DB_PASSWORD`처럼 참조로 쓴다(주소 안에서도 `postgres://app:$CI_DB_PASSWORD@db/order`). `scriptBefore` 같은 명령 안의 비밀값은 검사하지 않는다.
 
 ## 스타일 커밋
 - 접두어 `style:`(범위를 붙여 `style(OR1):`). **동작이 바뀌지 않는** 보기 변경만: CSS·스타일 파일, 클래스 이름, 여백·색·글꼴, 마크업의 장식 요소. 화면설계서 대조에서 나온 차이를 고칠 때 주로 쓴다.
