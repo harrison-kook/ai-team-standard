@@ -15,6 +15,8 @@
 //   - 프로필의 isolation.red·testCommand·compile 이 있으면 격리 검사는 그 명령을 쓴다(예: DB 없는 환경용 프로필).
 //   - 종료 코드: 0 통과, 1 규칙 위반, 2 실행 불가(설정 없음·사용법 오류·커밋 안 한 변경·테스트 실행 실패)
 'use strict';
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const { loadConfig, classify, redTargets, isolationCommands, secretVariableWarnings, expandTemplate, parseTestSummary, CONFIG_FILE } = require('./lib/tdd-config.cjs');
@@ -24,6 +26,34 @@ const STUB_RE = /^chore(\([^)]*\))?:/;
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const lines = (s) => s.split(/\r?\n/).filter(Boolean);
+
+/** 커밋에 파일이 있는지(없을 때 git 의 "fatal: path ... does not exist" 를 찍지 않는다) */
+function existsAt(sha, file) {
+  try {
+    execFileSync('git', ['cat-file', '-e', `${sha}:${file}`], { stdio: ['ignore', 'ignore', 'ignore'] });
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+let hooksDir = null;
+let lfsOff = null;
+/**
+ * 격리 검사의 checkout: 저장소 훅을 돌리지 않는다(core.hooksPath 를 빈 임시 폴더로). CI 에서 Runner 가 깐 LFS 훅이
+ * git-lfs 없는 작업 이미지에서 실패하는 것을 막는다. git-lfs 가 없으면 LFS filter 도 끈다(포인터 파일 그대로).
+ */
+function checkout(ref) {
+  if (!hooksDir) hooksDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-iso-hooks-'));
+  if (lfsOff === null) lfsOff = spawnSync('git', ['lfs', 'version'], { stdio: 'ignore' }).status !== 0;
+  const lfs = lfsOff ? ['-c', 'filter.lfs.required=false', '-c', 'filter.lfs.smudge=', '-c', 'filter.lfs.process='] : [];
+  git('-c', `core.hooksPath=${hooksDir}`, ...lfs, 'checkout', '-q', ref);
+}
+
+function cleanupHooksDir() {
+  if (hooksDir) fs.rmSync(hooksDir, { recursive: true, force: true });
+  hooksDir = null;
+}
 
 /** 프로필 명령은 POSIX 셸로 돌린다. Windows 에서는 Git for Windows 의 bash 를 찾아 쓴다(PATH 의 bash 는 WSL 일 수 있다). */
 function shell() {
@@ -207,14 +237,7 @@ function main() {
   const forProfile = (t) => !onlyProfile || t.profile.name === onlyProfile;
   const work = cycles
     .map((c) => {
-      const existing = c.files.filter((f) => {
-        try {
-          git('cat-file', '-e', `${c.redCommit}:${f}`);
-          return true;
-        } catch (e) {
-          return false;
-        }
-      });
+      const existing = c.files.filter((f) => existsAt(c.redCommit, f)); // 순환 안에서 더했다가 지운 파일은 뺀다
       // --profile 이면 그 프로필만 Red 확인한다(CI 에서 언어별 이미지로 나눠 돌릴 때). 커밋 규칙 검사는 항상 전체.
       return { ...c, targets: redTargets(existing, config).filter(forProfile) };
     })
@@ -229,7 +252,7 @@ function main() {
     try {
       for (const { redCommit, targets } of work) {
         const short = redCommit.slice(0, 8);
-        git('checkout', '-q', redCommit);
+        checkout(redCommit);
         for (const { profile, items } of targets) {
           const cwd = path.join(root, profile.dir || '.');
           const cmd = isolationCommands(profile);
@@ -294,7 +317,7 @@ function main() {
       }
       // 3. HEAD Green 확인(선택)
       if (green) {
-        git('checkout', '-q', original);
+        checkout(original);
         for (const profile of config.profiles.filter((p) => !onlyProfile || p.name === onlyProfile)) {
           const { testCommand } = isolationCommands(profile);
           if (!testCommand) {
@@ -311,7 +334,8 @@ function main() {
         }
       }
     } finally {
-      git('checkout', '-q', original);
+      checkout(original);
+      cleanupHooksDir();
     }
   }
   console.log(redOnly ? 'OK: 테스트 격리 검사 통과 (--red-only: 구현 전 Red 만 확인)' : 'OK: 테스트 격리 검사 통과');
