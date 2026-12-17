@@ -5,7 +5,9 @@ const fs = require('fs');
 const path = require('path');
 
 const CONFIG_FILE = 'tdd.config.json';
-const ISOLATION_KEYS = ['red', 'testCommand', 'compile'];
+const ISOLATION_KEYS = ['red', 'testCommand', 'compile', 'clean'];
+/** isolation 의 문자열이 아닌 항목: env(환경변수 객체), requirePaths·preflight·commentPrefixes(문자열 배열) */
+const ISOLATION_LIST_KEYS = ['requirePaths', 'preflight', 'commentPrefixes'];
 
 /** glob 을 정규식으로 바꾼다. 지원: ** (0개 이상 폴더), * (폴더 구분자 제외), ?, {a,b} */
 function globToRegExp(glob) {
@@ -78,7 +80,8 @@ function loadConfig(projectDir) {
       const iso = p.isolation;
       if (!iso || typeof iso !== 'object' || Array.isArray(iso)) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation 은 객체여야 합니다(예: { "red": "...", "testCommand": "..." })`);
       for (const [k, v] of Object.entries(iso)) {
-        if (!ISOLATION_KEYS.includes(k)) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation 에 모르는 항목 "${k}" 가 있습니다(쓸 수 있는 것: ${ISOLATION_KEYS.join(', ')})`);
+        if (k === 'env' || ISOLATION_LIST_KEYS.includes(k)) continue; // 스텁: 형식 검사 전
+        if (!ISOLATION_KEYS.includes(k)) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation 에 모르는 항목 "${k}" 가 있습니다(쓸 수 있는 것: ${[...ISOLATION_KEYS, 'env', ...ISOLATION_LIST_KEYS].join(', ')})`);
         if (typeof v !== 'string' || !v.trim()) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation.${k} 는 빈 값이 아닌 문자열이어야 합니다`);
       }
     }
@@ -90,11 +93,11 @@ function loadConfig(projectDir) {
   return raw;
 }
 
-/** 격리 검사가 쓰는 프로필 명령: isolation 의 red·testCommand·compile 이 있으면 그것, 없으면 프로필 값 */
+/** 격리 검사가 쓰는 프로필 명령: isolation 의 red·testCommand·compile·clean 이 있으면 그것, 없으면 프로필 값 */
 function isolationCommands(profile) {
   const iso = profile.isolation || {};
   const pick = (k) => (iso[k] !== undefined ? iso[k] : profile[k]);
-  return { red: pick('red'), testCommand: pick('testCommand'), compile: pick('compile') };
+  return { red: pick('red'), testCommand: pick('testCommand'), compile: pick('compile'), clean: pick('clean') };
 }
 
 /** 파일이 어느 프로필의 테스트인지 구현인지 판별한다. 테스트 경로를 먼저 본다. */
