@@ -385,3 +385,66 @@ test('parseTestSummary: node spec 의 건너뜀 이유가 붙은 줄("﹣ 이름
   assert.deepEqual(parseTestSummary(out).skippedNames, ['add first', 'add second', 'third']);
   assert.deepEqual(parseTestSummary('ok 2 - add second # SKIP no db\n# pass 0\n# fail 0\n# skipped 1\n').skippedNames, ['add second'], 'TAP 이유');
 });
+
+// ---------- v0.9.0: 격리 검사 새 항목(clean·env·requirePaths·preflight·commentPrefixes) ----------
+
+function isoConfigDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-config-iso-'));
+  const write = (isolation, extra = {}) =>
+    fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify({ profiles: [{ name: 'p', main: ['src/**'], test: ['tests/**'], isolation, ...extra }] }));
+  return { dir, write };
+}
+
+test('loadConfig: isolation.env 는 객체이고 키는 변수명 형식, 값은 문자열·숫자·참거짓', () => {
+  const { dir, write } = isoConfigDir();
+  write({ env: { SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS: '*:missing,*:future', N: 2, B: true } });
+  assert.equal(loadConfig(dir).profiles[0].isolation.env.N, 2);
+  for (const bad of ['A=1', ['A'], { '1BAD': 'x' }, { 'A-B': 'x' }, { A: { x: 1 } }, { A: null }, { A: [] }]) {
+    write({ env: bad });
+    assert.throws(() => loadConfig(dir), /p.*isolation\.env/, JSON.stringify(bad));
+  }
+});
+
+test('loadConfig: isolation.requirePaths·preflight·commentPrefixes 는 빈 값이 아닌 문자열 배열', () => {
+  const { dir, write } = isoConfigDir();
+  write({ requirePaths: ['node_modules'], preflight: ['./scripts/check-db.sh'], commentPrefixes: ['//', '#'] });
+  const iso = loadConfig(dir).profiles[0].isolation;
+  assert.deepEqual(iso.requirePaths, ['node_modules']);
+  assert.deepEqual(iso.preflight, ['./scripts/check-db.sh']);
+  for (const k of ['requirePaths', 'preflight', 'commentPrefixes']) {
+    for (const bad of ['node_modules', [''], [' '], [3], {}, ['ok', null]]) {
+      write({ [k]: bad });
+      assert.throws(() => loadConfig(dir), new RegExp(`p.*isolation\\.${k}`), `${k} ${JSON.stringify(bad)}`);
+    }
+  }
+});
+
+test('loadConfig: clean 은 프로필·isolation 어디든 빈 값이 아닌 문자열, isolationCommands 가 isolation 값을 먼저 쓴다', () => {
+  const { isolationCommands } = require('../plugins/team-tdd/scripts/lib/tdd-config.cjs');
+  const { dir, write } = isoConfigDir();
+  write({ clean: 'mvn -q clean' }, { clean: './mvnw -q clean' });
+  const p = loadConfig(dir).profiles[0];
+  assert.equal(isolationCommands(p).clean, 'mvn -q clean');
+  write(undefined, { clean: './mvnw -q clean' });
+  assert.equal(isolationCommands(loadConfig(dir).profiles[0]).clean, './mvnw -q clean');
+  for (const bad of ['', ' ', 3, ['x']]) {
+    write(undefined, { clean: bad });
+    assert.throws(() => loadConfig(dir), /p.*clean/, JSON.stringify(bad));
+    write({ clean: bad });
+    assert.throws(() => loadConfig(dir), /p.*isolation\.clean/, JSON.stringify(bad));
+  }
+});
+
+test('secretVariableWarnings: isolation.env 의 비밀값으로 보이는 값·주소 사용자정보도 경고한다(값은 넣지 않는다)', () => {
+  const { secretVariableWarnings } = require('../plugins/team-tdd/scripts/lib/tdd-config.cjs');
+  const cfg = {
+    profiles: [
+      { name: 'be', isolation: { env: { DB_PASSWORD: 'plain-secret-1', DB_URL: 'postgres://app:pw-xyz@db/order', OK_REF: '$CI_DB_PASSWORD', SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS: '*:missing' } } },
+    ],
+  };
+  const w = secretVariableWarnings(cfg).join('\n');
+  assert.match(w, /profiles\[be\]\.isolation\.env\.DB_PASSWORD/);
+  assert.match(w, /profiles\[be\]\.isolation\.env\.DB_URL/);
+  assert.doesNotMatch(w, /OK_REF|FLYWAY/);
+  assert.doesNotMatch(w, /plain-secret-1|pw-xyz/);
+});
