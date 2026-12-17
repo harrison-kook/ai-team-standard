@@ -684,3 +684,93 @@ test('checkout 훅(예: git-lfs 없는 환경의 LFS post-checkout 훅)이 실�
   assert.doesNotMatch(r.out, /configured for Git LFS/);
   assert.equal(git(dir, 'branch', '--show-current'), 'feature', '원래 브랜치로 돌아온다');
 });
+
+// ---------- v0.9.0 A-1·A-2·A-5: 격리 검사 환경변수, clean, 시작 점검 ----------
+
+/** 스텁 → 테스트 → 구현 한 순환 */
+function oneCycle(dir) {
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+}
+
+test('isolation.env 는 Red 단계 명령에만 환경변수로 넘기고(--green 에는 넣지 않는다) 출력에는 이름만 보인다', () => {
+  const dir = makeRepo({
+    red: `node -e "process.exit(process.env.ISO_FLAG === 'on-xyz' ? 0 : 5)" && node runner.cjs {each:{file}}`,
+    testCommand: `node -e "process.exit(process.env.ISO_FLAG ? 7 : 0)" && node runner.cjs`,
+    isolation: { env: { ISO_FLAG: 'on-xyz' } },
+  });
+  oneCycle(dir);
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인/);
+  assert.match(r.out, /OK: \[p\] Green 확인/);
+  assert.match(r.out, /ISO_FLAG/, '적용한 환경변수 이름');
+  assert.doesNotMatch(r.out, /on-xyz/, '값은 보이지 않는다');
+});
+
+const CLEAN_LOG = `node -e "require('fs').appendFileSync('clean.log', 'x\\n')"`;
+const cleanCount = (dir) => (fs.existsSync(path.join(dir, 'clean.log')) ? fs.readFileSync(path.join(dir, 'clean.log'), 'utf8').trim().split('\n').length : 0);
+
+test('clean 은 Red checkout 마다 compile 앞에, --green 에서는 testCommand 앞에 돈다', () => {
+  const dir = makeRepo({ clean: CLEAN_LOG, compile: `node -e "process.exit(require('fs').existsSync('clean.log') ? 0 : 9)"` });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(cleanCount(dir), 1, 'Red 순환 1개');
+  const g = run(dir, '--green');
+  assert.equal(g.code, 0, g.out);
+  assert.equal(cleanCount(dir), 3, 'Red 1 + Green 1 더');
+});
+
+test('isolation.clean 이 있으면 프로필 clean 대신 쓴다', () => {
+  const dir = makeRepo({ clean: 'node -e "process.exit(1)"', isolation: { clean: CLEAN_LOG } });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(cleanCount(dir), 1);
+});
+
+const RED_MARK = `node -e "require('fs').writeFileSync('red-ran', '')" && node runner.cjs {each:{file}}`;
+
+test('clean 실행기를 찾을 수 없으면 이유를 보이고 Red 를 돌리지 않고 종료 2', () => {
+  const dir = makeRepo({ clean: 'no-such-cleaner-xyz -q clean', red: RED_MARK });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /clean 실행기 no-such-cleaner-xyz.*찾을 수 없습니다/);
+  assert.ok(!fs.existsSync(path.join(dir, 'red-ran')), 'Red 명령을 돌리지 않는다');
+});
+
+test('clean 이 실패하면 ERROR(환경 오류) 종료 2', () => {
+  const dir = makeRepo({ clean: 'node -e "process.exit(1)"', red: RED_MARK });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /ERROR: \[p\] clean 실패/);
+  assert.ok(!fs.existsSync(path.join(dir, 'red-ran')));
+});
+
+test('시작 점검: isolation.requirePaths 의 경로가 없으면 checkout·Red 전에 종료 2, 있으면 통과', () => {
+  const dir = makeRepo({ red: RED_MARK, isolation: { requirePaths: ['node_modules'] } });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /ERROR: \[p\] 시작 점검.*node_modules/);
+  assert.ok(!fs.existsSync(path.join(dir, 'red-ran')), 'Red 명령을 돌리지 않는다');
+  fs.mkdirSync(path.join(dir, 'node_modules'));
+  const ok = run(dir);
+  assert.equal(ok.code, 0, ok.out);
+});
+
+test('시작 점검: isolation.preflight 명령이 실패하면 Red 전에 종료 2, 성공하면 통과', () => {
+  const dir = makeRepo({ red: RED_MARK, isolation: { preflight: ['node -e "process.exit(0)"', 'node -e "process.exit(3)"'] } });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /ERROR: \[p\] 시작 점검 실패/);
+  assert.ok(!fs.existsSync(path.join(dir, 'red-ran')));
+  const dir2 = makeRepo({ isolation: { preflight: ['node -e "process.exit(0)"'] } });
+  oneCycle(dir2);
+  assert.equal(run(dir2).code, 0);
+});

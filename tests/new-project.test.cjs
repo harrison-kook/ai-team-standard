@@ -586,3 +586,12 @@ test('생성 화면: 협업 규칙에 자동 머지 선택지가 있고 입력�
   assert.match(html, /o\.autoMerge = \$\('autoMerge'\)\.value/);
   assert.match(html, /options\(\$\('autoMerge'\), catalog\.autoMerge\)/);
 });
+
+test('생성 tdd.config: eGovFrame(mvn) clean 은 mvn, Gradle 은 clean 없음, 프런트(JS)는 isolation.requirePaths', () => {
+  const egov = JSON.parse(file(generate({ ...base, backend: { stack: 'egov-maven', egov: '5.0.0', java: '17' } }), 'tdd.config.json')).profiles[0];
+  assert.equal(egov.clean, 'mvn -q clean');
+  const gradle = JSON.parse(file(generate({ ...base, backend: { stack: 'spring-gradle' } }), 'tdd.config.json')).profiles[0];
+  assert.equal(gradle.clean, undefined);
+  const web = JSON.parse(file(generate({ ...base, frontends: [{ stack: 'react', name: 'web' }] }), 'tdd.config.json')).profiles.find((p) => p.name === 'web');
+  assert.deepEqual(web.isolation, { requirePaths: ['node_modules'] });
+});

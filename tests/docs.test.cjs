@@ -447,3 +447,13 @@ test('종료 2 허용: tdd.md 는 isolation·건너뛰기를 먼저, isolationAl
   assert.match(review, /isolationAllowEnvError/);
   assert.match(review, /로컬 Red 결과/);
 });
+
+// ---------- v0.9.0: init-project 가 clean·isolation 을 프리셋에서 가져오고 mvnw→mvn 치환에 clean 을 넣는다 ----------
+
+test('init-project: 프리셋에서 clean·isolation 을 가져오고 mvnw 없는 저장소는 clean 도 mvn 으로 바꾼다', () => {
+  const s = read('skills/init-project/SKILL.md');
+  assert.match(s, /`compile`·`clean`·`red`/);
+  assert.match(s, /`isolation`/);
+  assert.match(s, /`mvn -q clean`/);
+  assert.match(s, /`testCommand`·`buildCommand`·`red`·`run`·`clean`/, '갱신 모드 비교 대상');
+});

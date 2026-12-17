@@ -114,3 +114,25 @@ test('프리셋 실행 명령(run): 정해진 값이거나 없음', () => {
   assert.deepEqual(Object.keys(RUN).sort(), presets.sort());
   for (const name of presets) assert.equal(load(name).run, RUN[name], name);
 });
+
+// ---------- v0.9.0: clean·시작 점검 기본값 ----------
+
+test('clean: java-maven 프리셋에만 있고 testCommand 와 같은 실행기를 쓴다(Gradle 프리셋에는 없다)', () => {
+  assert.equal(load('java-maven').clean, './mvnw -q clean');
+  for (const name of presets) {
+    const p = load(name);
+    if (name !== 'java-maven') assert.equal(p.clean, undefined, name);
+    if (p.clean) assert.equal(launcher(p.clean), launcher(p.testCommand), name);
+  }
+  const notes = (load('java-maven').notes || []).join('\n');
+  assert.match(notes, /mvn -q clean/, 'mvnw 없는 저장소의 치환 목록에 clean');
+});
+
+test('시작 점검: JS 프리셋은 isolation.requirePaths 기본값 node_modules, 다른 프리셋은 없다', () => {
+  const JS = ['js-vitest', 'js-jest', 'angular', 'angular-vitest'];
+  for (const name of presets) {
+    const iso = load(name).isolation;
+    if (JS.includes(name)) assert.deepEqual(iso && iso.requirePaths, ['node_modules'], name);
+    else assert.equal(iso && iso.requirePaths, undefined, name);
+  }
+});
