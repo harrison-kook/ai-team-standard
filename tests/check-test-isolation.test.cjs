@@ -652,3 +652,35 @@ test('건너뛴 테스트 이름을 모두 찾았으면 "(이름 일부만)" 을
   assert.match(mixed.out, /OK: \[p\] Red 확인/, mixed.out);
   assert.match(mixed.out, /INFO: \[p\] .*건너뛴 테스트 2개.*a1.*\(이름 일부만\)/);
 });
+
+// ---------- v0.9.0 A-6·A-7: 지운 테스트 파일의 fatal 메시지, checkout 훅(LFS) ----------
+
+test('한 순환에서 더했다가 지운 테스트 파일이 있어도 fatal: path ... does not exist 가 찍히지 않는다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub', 'src/b.txt': 'stub' });
+  commit(dir, 'test: a·b 테스트', { 'tests/a.txt': 'expect:hello', 'tests/b.txt': 'expect:bye' });
+  fs.rmSync(path.join(dir, 'tests/b.txt'));
+  commit(dir, 'test: b 테스트는 빼기', {});
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인/);
+  assert.doesNotMatch(r.out, /fatal:/);
+});
+
+test('checkout 훅(예: git-lfs 없는 환경의 LFS post-checkout 훅)이 실패해도 격리 검사의 checkout 은 훅을 돌리지 않는다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const hook = path.join(dir, '.git', 'hooks', 'post-checkout');
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, "#!/bin/sh\necho \"This repository is configured for Git LFS but 'git-lfs' was not found on your path.\" >&2\nexit 1\n");
+  fs.chmodSync(hook, 0o755);
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인/);
+  assert.match(r.out, /OK: \[p\] Green 확인/);
+  assert.doesNotMatch(r.out, /configured for Git LFS/);
+  assert.equal(git(dir, 'branch', '--show-current'), 'feature', '원래 브랜치로 돌아온다');
+});
