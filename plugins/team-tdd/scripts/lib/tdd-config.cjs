@@ -8,6 +8,7 @@ const CONFIG_FILE = 'tdd.config.json';
 const ISOLATION_KEYS = ['red', 'testCommand', 'compile', 'clean'];
 /** isolation 의 문자열이 아닌 항목: env(환경변수 객체), requirePaths·preflight·commentPrefixes(문자열 배열) */
 const ISOLATION_LIST_KEYS = ['requirePaths', 'preflight', 'commentPrefixes'];
+const VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** glob 을 정규식으로 바꾼다. 지원: ** (0개 이상 폴더), * (폴더 구분자 제외), ?, {a,b} */
 function globToRegExp(glob) {
@@ -75,14 +76,30 @@ function loadConfig(projectDir) {
     if (!Array.isArray(p.test) || p.test.length === 0) throw new Error(`${CONFIG_FILE} 의 ${name} 에 test(테스트 경로) 가 없습니다`);
     // run: 로컬에서 앱을 띄우는 명령(선택). 화면 기능의 실제 실행 확인에 쓴다.
     if (p.run !== undefined && (typeof p.run !== 'string' || !p.run.trim())) throw new Error(`${CONFIG_FILE} 의 ${name} 의 run(실행 명령)은 빈 값이 아닌 문자열이어야 합니다`);
-    // isolation: 격리 검사(check-test-isolation)만 쓰는 명령 덮어쓰기(선택). 예: DB 없는 환경용 Maven 프로필(-P…)
+    // clean: 격리 검사가 Red checkout 마다·Green 전에 돌리는 산출물 정리 명령(선택). 예: java-maven "./mvnw -q clean"
+    if (p.clean !== undefined && (typeof p.clean !== 'string' || !p.clean.trim())) throw new Error(`${CONFIG_FILE} 의 ${name} 의 clean(정리 명령)은 빈 값이 아닌 문자열이어야 합니다`);
+    // isolation: 격리 검사(check-test-isolation)만 쓰는 값(선택). 명령 덮어쓰기(예: DB 없는 환경용 Maven 프로필 -P…),
+    // env(Red 단계 환경변수), requirePaths(시작 점검: 있어야 하는 경로), preflight(시작 점검 명령), commentPrefixes(주석 판정 접두어)
     if (p.isolation !== undefined) {
       const iso = p.isolation;
-      if (!iso || typeof iso !== 'object' || Array.isArray(iso)) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation 은 객체여야 합니다(예: { "red": "...", "testCommand": "..." })`);
+      const where = `${CONFIG_FILE} 의 ${name} 의 isolation`;
+      if (!iso || typeof iso !== 'object' || Array.isArray(iso)) throw new Error(`${where} 은 객체여야 합니다(예: { "red": "...", "testCommand": "..." })`);
+      const nonEmpty = (s) => typeof s === 'string' && s.trim() !== '';
       for (const [k, v] of Object.entries(iso)) {
-        if (k === 'env' || ISOLATION_LIST_KEYS.includes(k)) continue; // 스텁: 형식 검사 전
-        if (!ISOLATION_KEYS.includes(k)) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation 에 모르는 항목 "${k}" 가 있습니다(쓸 수 있는 것: ${[...ISOLATION_KEYS, 'env', ...ISOLATION_LIST_KEYS].join(', ')})`);
-        if (typeof v !== 'string' || !v.trim()) throw new Error(`${CONFIG_FILE} 의 ${name} 의 isolation.${k} 는 빈 값이 아닌 문자열이어야 합니다`);
+        if (k === 'env') {
+          if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`${where}.env 는 객체여야 합니다(예: { "SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS": "*:missing,*:future" })`);
+          for (const [ek, ev] of Object.entries(v)) {
+            if (!VAR_NAME_RE.test(ek)) throw new Error(`${where}.env 의 키 "${ek}" 는 변수명 형식(영문·숫자·밑줄, 숫자로 시작하지 않음)이어야 합니다`);
+            if (!['string', 'number', 'boolean'].includes(typeof ev)) throw new Error(`${where}.env 의 값(${ek})은 문자열·숫자·참거짓이어야 합니다`);
+          }
+          continue;
+        }
+        if (ISOLATION_LIST_KEYS.includes(k)) {
+          if (!Array.isArray(v) || !v.every(nonEmpty)) throw new Error(`${where}.${k} 는 빈 값이 아닌 문자열의 배열이어야 합니다`);
+          continue;
+        }
+        if (!ISOLATION_KEYS.includes(k)) throw new Error(`${where} 에 모르는 항목 "${k}" 가 있습니다(쓸 수 있는 것: ${[...ISOLATION_KEYS, 'env', ...ISOLATION_LIST_KEYS].join(', ')})`);
+        if (!nonEmpty(v)) throw new Error(`${where}.${k} 는 빈 값이 아닌 문자열이어야 합니다`);
       }
     }
     // ci.isolationAllowEnvError: CI 격리 검사 작업의 종료 2(환경 오류) 허용(선택, 생성 CI 에서 쓴다)
@@ -290,7 +307,7 @@ function urlUserInfoSecret(value) {
 }
 
 /**
- * tdd.config.json 의 CI 변수(최상위 ci.variables, profiles[].ci.variables, profiles[].ci.services[] 객체의 variables) 중
+ * tdd.config.json 의 CI 변수(최상위 ci.variables, profiles[].ci.variables, profiles[].ci.services[] 객체의 variables)와 격리 검사 환경변수(profiles[].isolation.env) 중
  * 비밀값으로 보이는 이름에 값이 직접 적힌 것과, 이름과 상관없이 값의 주소에 사용자정보(://사용자:비밀번호@)가 적힌 것을 찾는다.
  * tdd.config.json 은 커밋되므로 비밀값은 GitLab CI 변수(설정 > CI/CD > 변수)로 두고 $VAR 로 참조해야 한다. 경고에 값은 넣지 않는다.
  */
@@ -312,6 +329,7 @@ function secretVariableWarnings(config) {
   scan(config && config.ci && config.ci.variables, 'ci.variables');
   for (const p of (config && config.profiles) || []) {
     scan(p && p.ci && p.ci.variables, `profiles[${p.name}].ci.variables`);
+    scan(p && p.isolation && p.isolation.env, `profiles[${p.name}].isolation.env`);
     const services = (p && p.ci && p.ci.services) || [];
     if (Array.isArray(services))
       services.forEach((sv, i) => sv && typeof sv === 'object' && scan(sv.variables, `profiles[${p.name}].ci.services[${i}].variables`));
