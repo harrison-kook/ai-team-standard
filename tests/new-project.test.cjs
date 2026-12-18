@@ -1055,3 +1055,23 @@ test('원격 연결 안내: 표준 저장소 시작 안내(getting-started)와 i
   assert.match(gs, /remote-setup\.md/);
   assert.match(read('skills/init-project/SKILL.md'), /remote-setup\.md/);
 });
+
+test('A-4 .NET 10 + MySQL 미결(db-ef-provider): 선택지 두 가지(Pomelo .NET 10 판 대기 — MySQL·MariaDB 모두 / Oracle 공식 MySql.EntityFrameworkCore 10.x — MySQL 전용·MariaDB 미지원·빌드 미확인), 확인 날짜와 Pomelo 최신 판', () => {
+  for (const db of ['mysql', 'mariadb']) {
+    const r = generate({ ...base, db, backend: { stack: 'aspnet', dotnet: '10' } });
+    const issue = r.files.find((f) => /^project-docs\/open-issues\/\d{8}-db-ef-provider\.md$/.test(f.path)).content;
+    const opts = issue.split('## 선택지')[1].split('\n## ')[0];
+    const items = opts.split('\n').filter((l) => /^\d+\. /.test(l));
+    assert.equal(items.length, 2, `${db}: 선택지 두 가지\n${opts}`);
+    assert.match(items[0], /Pomelo\.EntityFrameworkCore\.MySql/);
+    assert.match(items[0], /\.NET 10 판을 기다/);
+    assert.match(items[0], /MySQL·MariaDB 모두 지원/);
+    assert.match(items[1], /MySql\.EntityFrameworkCore/);
+    assert.match(items[1], /10\.x/);
+    assert.match(items[1], /MySQL 전용/);
+    assert.match(items[1], /MariaDB 미지원/);
+    assert.match(items[1], /빌드 확인(하지 않았다|안 함)/);
+    assert.match(issue, /2026-12-18/);
+    assert.match(issue, /최신 9\.0\.0/);
+  }
+});
