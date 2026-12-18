@@ -60,6 +60,7 @@ docs/decisions/               이 표준의 결정 기록
 
 ## 변경 기록
 - 0.9.1: 시험 문서 — `project-docs/qa` 템플릿·`guide/qa.md`, 시험 문서 초안(`qa-draft`), 제출용 시험 절차서·결과서 엑셀(`qa-export`), new-feature·compare-screens·write-mr-description·review-mr·write-spec-tests·MR(PR) 템플릿 반영(결정 `docs/decisions/20261218-standard-qa-docs.md`)
+- 0.9.0: 격리 검사 새 설정(env·clean·시작 점검·guard·주석만)과 `--green` 바뀐 프로필만(`--green-all`), 병렬 라인 DB 규칙, 팀원 시작 안내(`docs/getting-started.md`), GitHub 지원(Actions 워크플로 생성·PR 템플릿·`gh` 자동 머지 예약)(결정 `docs/decisions/20261218-standard-isolation-v090.md`·`20261218-standard-parallel-db.md`·`20261218-standard-github-support.md`)
 
 ## 이 저장소 개발
 `npm test`(Node 18+, 외부 패키지 없음). 같은 TDD 규칙을 따른다: `chore:` 스텁 → `test:` → `feat:`. 플러그인 형식 확인: `claude plugin validate plugins/team-tdd`, `claude plugin validate .`.
