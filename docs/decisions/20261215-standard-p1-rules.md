@@ -12,7 +12,7 @@ resolves: []
 
 오너가 정한 표준 백로그 P1(v0.7.0, 2026-12-15) 4~8·10·11번. 근거는 파일럿 피드백.
 
-4. **브랜치 이름**(생성기 CLAUDE.md·결정, `new-feature` 3단계, `init-project` 4번): 2레벨-3레벨 규칙에서 기능 하나가 같은 2레벨 아래 3레벨 여러 개를 덮으면 2레벨 ID 브랜치(`feature/AN1-hong-261208`). 기능ID 의 점(.)은 브랜치에서 하이픈(-)으로(`AN1.1` → `feature/AN1-1-hong-261208`), 커밋·MR 제목에는 원래 기능ID. 기능ID 가 없는 공통 작업은 `feature/common-<짧은 영문>-<계정>-<YYMMDD>`.
+4. **브랜치 이름**(생성기 CLAUDE.md·결정, `new-feature` 3단계, `init-project` 4번): 2레벨-3레벨 규칙에서 기능 하나가 같은 2레벨 아래 3레벨 여러 개를 덮으면 2레벨 ID 브랜치(`feature/AN1-<계정>-261208`). 기능ID 의 점(.)은 브랜치에서 하이픈(-)으로(`AN1.1` → `feature/AN1-1-<계정>-261208`), 커밋·MR 제목에는 원래 기능ID. 기능ID 가 없는 공통 작업은 `feature/common-<짧은 영문>-<계정>-<YYMMDD>`.
 5. **화면 기능 미결 체크리스트**(검색 대상·정렬·페이징·코드값·권한·노출)를 `new-feature` 2단계에서 대조한다. **웹 접근성 점검**(본문 바로가기, hash 라우팅 앱에서 앵커 링크 기본 동작이 화면을 바꾸는 문제와 `preventDefault`+`focus()`, 색 대비 본문 4.5:1·큰 글자·UI 요소 3:1)을 `new-feature` 7단계와 `review-mr` 12번, `compare-screens`에서 본다.
 6. `write-spec-tests`: 화면 테스트는 `within(영역)` 안에서 찾는다(공통 레이아웃과 같은 이름 충돌). 미결은 `project-docs/open-issues/`에서 찾고(`list-docs.cjs --open`), 쓰지 않은 동작은 그 폴더에 미결 초안을 남긴다. decisions/ 에는 쓰지 않는다.
 7. **스타일 커밋** `style:`: 동작이 바뀌지 않는 보기 변경만, 그 기능의 `feat:` 뒤. 담당은 진행 표시가 있는 동안 implementer, 지운 뒤 메인 세션. 격리 검사는 `style:`을 구현 커밋으로 센다(테스트 파일을 바꾸면 FAIL, `test:`보다 앞이면 뒤 `test:`가 구현 이후 테스트가 되어 WARN). 검사 코드는 바꾸지 않고 테스트로 고정했다.
