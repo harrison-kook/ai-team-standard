@@ -232,4 +232,13 @@ function marketplaceUrlFrom(dir) {
   }
 }
 
-module.exports = { writeProject, ProjectError, findGradle, gitAuthor, marketplaceUrlFrom, markExecutable, ensurePackageLock };
+/**
+ * 설치본(~/.claude/plugins/cache/<마켓플레이스>/<플러그인>/<버전>)에서 띄웠을 때 마켓플레이스 주소 기본값.
+ * 같은 plugins 폴더의 known_marketplaces.json 에서 그 마켓플레이스의 source 를 읽는다(git → url, github → https://github.com/<repo>.git).
+ * 계정·토큰은 지운다. 설치본이 아니거나 읽을 수 없으면 ''.
+ */
+function marketplaceFromInstall(pluginRoot) {
+  throw new Error('구현 전');
+}
+
+module.exports = { writeProject, ProjectError, findGradle, gitAuthor, marketplaceUrlFrom, marketplaceFromInstall, markExecutable, ensurePackageLock };
