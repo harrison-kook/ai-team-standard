@@ -1,0 +1,142 @@
+// 시험 문서 초안(qa-draft.cjs): 기준 대비 새로 더한 테스트 이름으로 케이스·결과 표를 채운다
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { execFileSync, spawnSync } = require('node:child_process');
+
+const PLUGIN = path.resolve(__dirname, '../plugins/team-tdd');
+const SCRIPT = path.join(PLUGIN, 'scripts/qa-draft.cjs');
+const { draft } = require(SCRIPT);
+const { parseQaDoc } = require('../plugins/team-tdd/scripts/lib/qa-doc.cjs');
+
+function git(cwd, ...args) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+function write(root, p, content) {
+  fs.mkdirSync(path.dirname(path.join(root, p)), { recursive: true });
+  fs.writeFileSync(path.join(root, p), content);
+}
+
+/** main: 기존 테스트 하나. feature/OR1-hong-261218: 테스트 추가·새 파일·도우미 */
+function repo({ template = true, branch = 'feature/OR1-hong-261218' } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-draft-'));
+  git(root, 'init', '-q', '-b', 'main');
+  git(root, 'config', 'user.email', 'dev@example.com');
+  git(root, 'config', 'user.name', 'dev');
+  git(root, 'config', 'core.autocrlf', 'false');
+  write(
+    root,
+    'tdd.config.json',
+    JSON.stringify({ profiles: [{ name: 'web', dir: '.', main: ['src/**'], test: ['src/**/*.test.ts', 'src/testing/**'], redInclude: ['**/*.test.ts'], testCommand: 'npm test' }] }),
+  );
+  if (template) write(root, 'project-docs/qa/_template.md', fs.readFileSync(path.join(PLUGIN, 'templates/project-docs/qa/_template.md'), 'utf8'));
+  write(root, 'src/order.test.ts', "describe('주문', () => {\n  it('기존 테스트', () => {});\n});\n");
+  write(root, 'src/order.ts', 'export const a = 1;\n');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'init');
+  git(root, 'switch', '-q', '-c', branch);
+  write(root, 'src/order.test.ts', "describe('주문', () => {\n  it('기존 테스트', () => {});\n  it('미로그인이면 401', () => {});\n  it.each([[0]])('수량 %s 는 거부', () => {});\n});\n");
+  write(root, 'src/cancel.test.ts', "describe('취소', () => {\n  it('배송 전이면 취소된다', () => {});\n  it(`이름 ${x}`, () => {});\n});\n");
+  write(root, 'src/testing/helpers.ts', "export function it2() { it('도우미 안', () => {}); }\n");
+  write(root, 'src/order.ts', 'export const a = 2;\n');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'test: 주문');
+  return root;
+}
+
+const CASE_COL = (content, col) => parseQaDoc(content, 'x.md').cases.map((c) => c[col]);
+
+test('qa-draft: 브랜치에서 기능ID, 새로 더한 테스트만(기존 제외·redInclude 밖 제외) 파일 경로순·소스 순서로 케이스 행', () => {
+  const root = repo();
+  const r = draft({ root, base: 'main', date: '2026-12-18' });
+  assert.equal(r.file, 'project-docs/qa/20261218-OR1.md');
+  assert.equal(r.feature, 'OR1');
+  assert.equal(r.skipped, 1, '기존 테스트 1개');
+  assert.deepEqual(CASE_COL(r.content, '자동화 테스트'), [
+    'src/cancel.test.ts::취소::배송 전이면 취소된다',
+    'src/cancel.test.ts::취소::이름 ${x}',
+    'src/order.test.ts::주문::미로그인이면 401',
+    'src/order.test.ts::주문::수량 %s 는 거부',
+  ]);
+  assert.deepEqual(CASE_COL(r.content, '시험ID'), ['TC-OR1-001', 'TC-OR1-002', 'TC-OR1-003', 'TC-OR1-004']);
+  assert.deepEqual(CASE_COL(r.content, '기능ID'), ['OR1', 'OR1', 'OR1', 'OR1']);
+  assert.equal(r.added.length, 4);
+});
+
+test('qa-draft: 초안은 형식 검사를 통과하고, 구분은 이름으로 추정, 나머지는 확인 필요, 동적 이름·메모 표시, 머리말·기준 커밋 채움', () => {
+  const root = repo();
+  const r = draft({ root, base: 'main', date: '2026-12-18' });
+  const d = parseQaDoc(r.content, 'x.md');
+  assert.deepEqual(d.errors, []);
+  assert.equal(d.meta.date, '2026-12-18');
+  assert.deepEqual(d.meta.features, ['OR1']);
+  assert.equal(d.meta.branch, 'feature/OR1-hong-261218');
+  assert.equal(d.meta.status, '작성중');
+  assert.equal(d.meta.title, 'OR1 시험');
+  const byTest = (n) => d.cases.find((c) => c['자동화 테스트'].endsWith(n));
+  assert.equal(byTest('미로그인이면 401')['구분'], '권한');
+  assert.equal(byTest('미로그인이면 401')['시험 항목'], '미로그인이면 401');
+  assert.equal(byTest('수량 %s 는 거부')['구분'], '오류');
+  assert.match(byTest('수량 %s 는 거부')['시험 항목'], /동적 이름/);
+  assert.match(byTest('수량 %s 는 거부')['시험 절차'], /매개변수/);
+  for (const col of ['사전조건', '입력 데이터', '예상 결과']) assert.equal(byTest('배송 전이면 취소된다')[col], '확인 필요', col);
+  assert.match(byTest('배송 전이면 취소된다')['시험 절차'], /확인 필요/);
+  assert.match(byTest('배송 전이면 취소된다')['시험 절차'], /추정/);
+  assert.deepEqual(d.results.map((x) => [x['시험ID'], x['판정']]), [['TC-OR1-001', ''], ['TC-OR1-002', ''], ['TC-OR1-003', ''], ['TC-OR1-004', '']]);
+  const head = git(root, 'rev-parse', '--short', 'HEAD');
+  assert.equal(d.env.find((e) => e['항목'] === '기준 커밋')['값'], head);
+});
+
+test('qa-draft: 기능ID 를 브랜치에서 못 뽑으면 --feature 를 달라는 오류, --feature 가 우선', () => {
+  const root = repo({ branch: 'work/x' });
+  assert.throws(() => draft({ root, base: 'main', date: '2026-12-18' }), /--feature/);
+  assert.equal(draft({ root, base: 'main', date: '2026-12-18', feature: 'OR9' }).file, 'project-docs/qa/20261218-OR9.md');
+});
+
+test('qa-draft: 저장소에 템플릿이 없으면 플러그인 템플릿을 쓴다', () => {
+  const root = repo({ template: false });
+  const r = draft({ root, base: 'main', date: '2026-12-18' });
+  assert.deepEqual(parseQaDoc(r.content, 'x.md').errors, []);
+});
+
+test('qa-draft --append: 그 기능의 최신 문서에 없는 테스트만, 번호는 이어서, 파일은 바꾸지 않는다', () => {
+  const root = repo();
+  const first = draft({ root, base: 'main', date: '2026-12-10' });
+  // 앞의 두 행만 남긴 문서
+  const lines = first.content.split('\n').filter((l) => !/TC-OR1-00[34]/.test(l));
+  write(root, 'project-docs/qa/20261210-OR1.md', lines.join('\n'));
+  const r = draft({ root, base: 'main', date: '2026-12-18', append: true });
+  assert.equal(r.file, 'project-docs/qa/20261210-OR1.md');
+  assert.equal(r.added.length, 2);
+  assert.match(r.appendRows, /\| TC-OR1-003 \|.*미로그인이면 401/);
+  assert.match(r.appendRows, /\| TC-OR1-004 \|.*수량 %s 는 거부/);
+  assert.ok(!/배송 전이면/.test(r.appendRows));
+  assert.match(r.appendRows, /## 시험 결과/);
+  assert.equal(fs.readFileSync(path.join(root, 'project-docs/qa/20261210-OR1.md'), 'utf8'), lines.join('\n'));
+});
+
+test('qa-draft CLI: 파일을 만들고, 같은 파일이 있으면 덮어쓰지 않고 종료 1, --append 는 붙일 행만 출력', () => {
+  const root = repo();
+  const run = (...args) => spawnSync(process.execPath, [SCRIPT, 'main', '--date', '2026-12-18', ...args], { cwd: root, encoding: 'utf8' });
+  const a = run();
+  assert.equal(a.status, 0, a.stderr);
+  const file = path.join(root, 'project-docs/qa/20261218-OR1.md');
+  assert.ok(fs.existsSync(file));
+  assert.match(a.stdout, /20261218-OR1\.md/);
+  assert.match(a.stdout, /4/);
+  fs.appendFileSync(file, '\n<!-- 손으로 고침 -->\n');
+  const before = fs.readFileSync(file, 'utf8');
+  const b = run();
+  assert.equal(b.status, 1);
+  assert.match(b.stderr, /이미 있습니다/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  const c = run('--append');
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /붙일 테스트가 없습니다|TC-OR1-/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  const d = spawnSync(process.execPath, [SCRIPT], { cwd: root, encoding: 'utf8' });
+  assert.equal(d.status, 2);
+  assert.match(d.stderr, /사용법/);
+});
