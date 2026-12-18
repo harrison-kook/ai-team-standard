@@ -567,3 +567,57 @@ test('review-mr: 격리 확인 HEAD 와 MR HEAD 가 다를 때 규칙(--no-merge
   assert.match(s, /재사용/);
   assert.match(s, /충돌 해결/);
 });
+
+// ---------- v0.9.0: 팀원 시작 안내 문서(docs/getting-started.md) ----------
+
+const REPO = path.resolve(__dirname, '..');
+const readRepo = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
+
+test('시작 안내: README 맨 위에 "처음이면 여기부터" 링크', () => {
+  const head = readRepo('README.md').split('\n').slice(0, 5).join('\n');
+  assert.match(head, /처음이면 여기부터/);
+  assert.match(head, /docs\/getting-started\.md/);
+});
+
+test('시작 안내: 준비물부터 첫 기능 MR·여러 라인·자주 막히는 곳·Orca(선택)까지 절이 있다', () => {
+  const s = readRepo('docs/getting-started.md');
+  for (const h of ['준비물', '플러그인 설치', '프로젝트 시작', '첫 기능', '매일 쓰는 규칙', '여러 사람', '자주 막히는 곳', 'Orca']) assert.match(s, new RegExp(`^## .*${h}`, 'm'), h);
+  assert.match(s, /^## .*Orca.*선택/m, 'Orca 는 선택');
+});
+
+test('시작 안내: 설치·확인 명령과 v0.9.0 옵션이 실제 이름으로 있다', () => {
+  const s = readRepo('docs/getting-started.md');
+  for (const k of [
+    'claude plugin marketplace add',
+    'claude plugin install team-tdd@ai-team-standard',
+    'claude plugin list',
+    'glab auth login',
+    'git config --global user.name',
+    'node --version',
+    '--red-only',
+    '--green-all',
+    'test(guard):',
+    '--auto-merge',
+    'GIT_LFS_SKIP_SMUDGE',
+    'SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS',
+    'curl',
+    'tdd.config.json',
+  ])
+    assert.ok(s.includes(k), k);
+  assert.match(s, /사람이 할 일/);
+  assert.match(s, /Claude 가 할 일/);
+});
+
+test('시작 안내: 언급한 /team-tdd: 스킬이 모두 실제로 있다', () => {
+  const s = readRepo('docs/getting-started.md');
+  const names = [...new Set([...s.matchAll(/\/team-tdd:([a-z-]+)/g)].map((m) => m[1]))];
+  assert.ok(names.length >= 8, `스킬 언급이 적다: ${names.join(',')}`);
+  for (const n of names) assert.ok(fs.existsSync(path.join(PLUGIN, 'skills', n, 'SKILL.md')), n);
+});
+
+test('시작 안내: 실제 주소 대신 자리표시자를 쓴다', () => {
+  const s = readRepo('docs/getting-started.md');
+  assert.match(s, /<gitlab-host>/);
+  assert.match(s, /<group>\/<repo>/);
+  assert.doesNotMatch(s, /https?:\/\/(?!127\.0\.0\.1|localhost|<)[A-Za-z0-9]/, '실제 호스트 주소');
+});
