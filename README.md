@@ -1,8 +1,25 @@
-# ai-team-standard — AI 협업 TDD 개발 표준
+# GitLab과 GitHub에서 함께 쓸 수 있는 AI 팀 개발 표준(Claude Code 플러그인)
+
+언어와 프레임워크에 맞춰 프로젝트 골격과 CI를 자동으로 만들고, 테스트 먼저(TDD)·역할 분리·자동 품질 검사·안전한 자동 머지까지 같은 흐름으로 운영합니다. v0.9.1부터는 MR(PR)마다 남긴 시험 문서로 제출용 시험 절차서·결과서(엑셀)를 자동으로 만듭니다.
 
 > **처음이면 여기부터:** [docs/getting-started.md](docs/getting-started.md) — 설치부터 첫 기능 MR 까지.
 
 개발 언어와 무관하게(Java·Kotlin·.NET·Python·JavaScript/TypeScript·Flutter 등) 팀원이 Claude Code 와 **같은 규칙·같은 TDD 흐름**으로 일하게 하는 표준이다. Claude Code 플러그인 마켓플레이스이며, 플러그인 `team-tdd` 하나를 배포한다.
+
+## 지원 범위
+| 구분 | 내용 |
+|---|---|
+| 저장소 플랫폼 | GitLab(MR·`glab`·`.gitlab-ci.yml`), GitHub(github.com, PR·`gh`·GitHub Actions) |
+| 백엔드(생성 화면) | Java·Spring Boot(Gradle), Java·eGovFrame(Maven), C#·ASP.NET Core, Python·FastAPI |
+| 프런트(생성 화면) | React·Vue 3(Vite + Vitest), Angular(Vitest), Flutter |
+| 언어 프리셋(`profiles/`) | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`, `angular-vitest`, `flutter`. 그 밖의 언어는 `tdd.config.json`을 직접 채운다 |
+| 공통 흐름 | `new-feature` → `test-writer`(테스트) → `implementer`(구현) → `review-mr` → MR(PR)·자동 머지 예약, 테스트 격리 검사, 시험 문서 |
+
+한계:
+- GitHub 지원은 시험 저장소에서 확인했다. 실제 프로젝트에 적용한 사례는 아직 없다.
+- GitHub Enterprise Server 와 자체 러너(self-hosted runner)는 범위 밖이다.
+- Claude Code 가 있어야 한다(격리 검사·CI·시험 문서 스크립트는 Node 18+ 만으로도 돈다).
+- GitHub 비공개 저장소에서 자동 머지(브랜치 보호·필수 체크)를 쓰려면 유료 요금제가 필요하다.
 
 ## 무엇을 주나
 | 구성 | 내용 |
