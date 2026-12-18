@@ -715,7 +715,8 @@ test('GitHub: tdd.md 생성 CI 가 두 갈래(.github/workflows/team-tdd.yml, �
   assert.match(ci, /\$CI_PROJECT_DIR/);
   assert.match(ci, /team-tdd.*필수 체크|필수 체크.*team-tdd/);
   assert.match(ci, /options/, '서비스 준비 확인 options(GitHub 전용)');
-  assert.match(ci, /\[Q13-자리\]/, '실제 GitHub 실행 확인 자리 표시');
+  assert.match(ci, /실제 GitHub에서 S1~S8 확인함.*확인 전|확인 전.*실제 GitHub에서 S1~S8 확인함/, '실제 GitHub 실행 확인(Q13): 확인을 마칠 때까지 확인 전 표시');
+  assert.doesNotMatch(ci, /\[Q13-자리\]/);
 });
 
 test('GitHub: 시작 안내가 두 갈래(gh 준비물·설치·로그인·workflow 권한, PR 만들기·자동 머지, 스크린샷)', () => {
@@ -724,7 +725,8 @@ test('GitHub: 시작 안내가 두 갈래(gh 준비물·설치·로그인·workf
     assert.ok(s.includes(k), k);
   assert.match(s, /표준\(플러그인\) 저장소.*프로젝트 저장소|프로젝트 저장소.*표준\(플러그인\) 저장소/, '두 저장소 자리를 나눈다');
   assert.match(s, /GitHub.*스크린샷|스크린샷.*GitHub/);
-  assert.match(s, /\[Q13-자리\]/);
+  assert.match(s, /실제 GitHub에서 S1~S8 확인함.*확인 전|확인 전.*실제 GitHub에서 S1~S8 확인함/);
+  assert.doesNotMatch(s, /\[Q13-자리\]/);
 });
 
 test('GitHub: sync-with-main·after-merge·review-mr·new-project·dev-workflow 문구가 GitLab 전용이 아니다', () => {
@@ -733,4 +735,13 @@ test('GitHub: sync-with-main·after-merge·review-mr·new-project·dev-workflow 
   assert.match(read('skills/review-mr/SKILL.md').split('\n---')[0], /MR\(PR\)/);
   assert.match(read('skills/new-project/SKILL.md'), /GitLab 또는 GitHub/);
   assert.match(read('templates/project-docs/guide/dev-workflow.md'), /GitHub 는 PR 의 Actions|PR 의 GitHub Actions/);
+});
+
+test('GitHub 결정: 실제 GitHub 실행 확인(Q13)은 S1~S8, 확인을 마칠 때까지 확인 전 표시', () => {
+  const s = readRepo('docs/decisions/20261218-standard-github-support.md');
+  const q13 = s.split('\n').find((l) => /Q13/.test(l) && /실제 GitHub 실행 확인/.test(l));
+  assert.ok(q13, 'Q13 줄');
+  assert.match(q13, /실제 GitHub에서 S1~S8 확인함/);
+  assert.match(q13, /확인 전/);
+  assert.doesNotMatch(s, /\[Q13-자리\]/);
 });
