@@ -683,11 +683,12 @@ test('생성 화면: 저장소 플랫폼 선택지가 있고 입력에 platform 
   assert.doesNotMatch(html, /GitLab 원격 저장소는 직접 만들어/);
 });
 
-test('QA M3: 프런트(JS)가 있으면 생성 안내에 첫 커밋 전 npm install 로 package-lock.json 을 만들어 커밋하라고 적는다(테스트 돌려 보기 칸과 연결)', () => {
+test('A-3(QA M3): 프런트(JS)가 있으면 생성 안내에 생성기가 첫 커밋 전 package-lock.json 을 만든다고 적고, 그 단계가 실패했을 때 할 일을 적는다', () => {
   const notes = generate({ ...base, frontends: [{ stack: 'react', name: 'web' }] }).notes.join('\n');
-  assert.match(notes, /npm install/);
+  assert.match(notes, /npm install --package-lock-only/);
   assert.match(notes, /package-lock\.json/);
-  assert.match(notes, /만든 뒤 테스트를 돌려 본다/);
+  assert.match(notes, /실패/);
+  assert.doesNotMatch(notes, /만든 뒤 테스트를 돌려 본다/, 'lock 은 테스트 돌려 보기 칸과 상관없다');
   assert.match(notes, /frontend\/web/);
   assert.doesNotMatch(generate({ ...base, backend: { stack: 'fastapi' } }).notes.join('\n'), /package-lock/);
 });
@@ -698,5 +699,6 @@ test('QA N4: 생성 화면 칸 설명 — 첫 커밋 작성자, 만든 뒤 테�
   assert.match(near('authorName'), /전역 git/);
   assert.match(near('verify'), /package-lock\.json/);
   assert.match(near('verify'), /첫 커밋/);
+  assert.doesNotMatch(near('verify'), /끄면 첫 push 전에 npm install/, 'A-3: lock 은 이 칸과 상관없이 만든다');
   assert.match(near('marketplaceUrl'), /\.claude\/settings\.json/);
 });

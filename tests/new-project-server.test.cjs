@@ -15,6 +15,19 @@ const { generate } = generateMod;
 const IDENTITY = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
 Object.assign(process.env, IDENTITY);
 
+// lock 파일 단계(npm install --package-lock-only)가 테스트에서 네트워크를 쓰지 않게 가짜 npm 을 쓴다.
+// 가짜 npm 은 받은 인자를 package-lock.json 에 적는다.
+const FAKE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-fake-npm-'));
+const fwd = (p) => p.replace(/\\/g, '/');
+function fakeNpm(name, body) {
+  const p = path.join(FAKE_DIR, name);
+  fs.writeFileSync(p, body);
+  return `"${fwd(process.execPath)}" "${fwd(p)}"`;
+}
+const FAKE_NPM = fakeNpm('npm-ok.cjs', "require('fs').writeFileSync('package-lock.json', JSON.stringify({ fake: true, args: process.argv.slice(2) }) + '\\n');\n");
+const FAILING_NPM = fakeNpm('npm-fail.cjs', "process.stderr.write('npm ERR! network 연결 실패\\n'); process.exit(1);\n");
+process.env.TEAM_TDD_NPM = FAKE_NPM;
+
 const options = {
   projectName: 'demo-app',
   displayName: '데모',
@@ -350,4 +363,108 @@ test('주소 정화: 경로 뒤 쿼리의 @ 와 인코딩된 %40 은 그대로 �
   assert.equal(stripUrlCredentials('https://u%40x:tok@git.example.com/std/a.git'), 'https://git.example.com/std/a.git');
   assert.equal(stripUrlCredentials('https://git.example.com/std/a%40b.git'), 'https://git.example.com/std/a%40b.git');
   assert.equal(stripUrlCredentials('https://tok@git.example.com/std/a.git'), 'https://git.example.com/std/a.git');
+});
+
+// ---------- v0.9.2 A-2: gradlew 실행 비트(Windows 는 chmod 가 git 에 반영되지 않는다) ----------
+
+const { markExecutable, ensurePackageLock } = require('../plugins/team-tdd/scripts/new-project/write.cjs');
+
+const springOptions = { ...options, backend: { stack: 'spring-gradle' }, frontends: [] };
+const lsMode = (dir, p) => execFileSync('git', ['ls-files', '-s', p], { cwd: dir, encoding: 'utf8' }).trim().split(/\s+/)[0];
+
+test('A-2 markExecutable: git add 뒤 gradle wrapper 의 gradlew 를 인덱스에 100755 로 올린다, 없으면 건너뛴다', () => {
+  const dir = tempRepo();
+  fs.mkdirSync(path.join(dir, 'backend'));
+  fs.writeFileSync(path.join(dir, 'backend', 'gradlew'), '#!/bin/sh\n');
+  execFileSync('git', ['-c', 'core.fileMode=false', 'add', '-A'], { cwd: dir });
+  execFileSync('git', ['update-index', '--chmod=-x', 'backend/gradlew'], { cwd: dir });
+  assert.equal(lsMode(dir, 'backend/gradlew'), '100644');
+  const gen = { postSteps: [{ kind: 'gradle-wrapper', dir: 'backend', version: '9.9.2' }, { kind: 'gradle-wrapper', dir: 'other', version: '9.9.2' }] };
+  assert.deepEqual(markExecutable(dir, gen), ['backend/gradlew']);
+  assert.equal(lsMode(dir, 'backend/gradlew'), '100755');
+  assert.deepEqual(markExecutable(dir, { postSteps: [] }), []);
+});
+
+test('A-2 writeProject: Spring(Gradle) 첫 커밋의 gradlew 는 100755(gradle 이 없어 wrapper 를 못 만들어도 있는 gradlew 에 준다)', () => {
+  const saved = process.env.GRADLE_USER_HOME;
+  process.env.GRADLE_USER_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-nogradle-')); // 실제 gradle 을 돌리지 않게
+  try {
+    const gen = generate(springOptions);
+    gen.files.push({ path: 'backend/gradlew', content: '#!/bin/sh\n' });
+    const r = writeProject(gen, { parentDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-')), git: true, verify: false });
+    assert.equal(r.steps.find((s) => s.name === 'git').ok, true, JSON.stringify(r.steps));
+    assert.equal(lsMode(r.dir, 'backend/gradlew'), '100755');
+  } finally {
+    if (saved === undefined) delete process.env.GRADLE_USER_HOME;
+    else process.env.GRADLE_USER_HOME = saved;
+  }
+});
+
+test('A-2 writeProject: git 을 끄면 gradlew 실행 권한을 커밋할 때 줄 명령(update-index --chmod=+x)을 알린다', () => {
+  const saved = process.env.GRADLE_USER_HOME;
+  process.env.GRADLE_USER_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-nogradle-'));
+  try {
+    const r = writeProject(generate(springOptions), { parentDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-')), git: false, verify: false });
+    assert.match(r.steps.map((s) => s.message).join('\n'), /git update-index --chmod=\+x backend\/gradlew/);
+  } finally {
+    if (saved === undefined) delete process.env.GRADLE_USER_HOME;
+    else process.env.GRADLE_USER_HOME = saved;
+  }
+});
+
+// ---------- v0.9.2 A-3: package-lock.json 은 verify 와 상관없이 첫 커밋에 ----------
+
+test('A-3 writeProject: verify 를 꺼도 JS 프런트마다 npm install --package-lock-only 로 lock 을 만들어 첫 커밋에 넣는다', () => {
+  const r = writeProject(generate({ ...options, frontends: [{ stack: 'react', name: 'web' }, { stack: 'vue', name: 'admin' }] }), { parentDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-')), git: true, verify: false });
+  for (const app of ['web', 'admin']) {
+    const step = r.steps.find((s) => s.name === `package-lock (frontend/${app})`);
+    assert.ok(step && step.ok, JSON.stringify(r.steps));
+    const lock = JSON.parse(fs.readFileSync(path.join(r.dir, 'frontend', app, 'package-lock.json'), 'utf8'));
+    assert.deepEqual(lock.args.slice(0, 2), ['install', '--package-lock-only']);
+    assert.equal(lsMode(r.dir, `frontend/${app}/package-lock.json`), '100644', '첫 커밋에 들어 있다');
+  }
+  // lock 단계는 git 앞이다
+  assert.ok(r.steps.findIndex((s) => s.name.startsWith('package-lock')) < r.steps.findIndex((s) => s.name === 'git'));
+});
+
+test('A-3 ensurePackageLock: npm 이 실패해도 예외 없이 실패 단계와 안내, 생성·첫 커밋은 계속한다', () => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-')), 'demo-app');
+  const gen = generate(options);
+  for (const f of gen.files) {
+    fs.mkdirSync(path.dirname(path.join(dir, f.path)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f.path), f.content);
+  }
+  const steps = ensurePackageLock(dir, gen, { npm: FAILING_NPM });
+  assert.equal(steps.length, 1);
+  assert.equal(steps[0].ok, false);
+  assert.equal(steps[0].name, 'package-lock (frontend/web)');
+  assert.match(steps[0].message, /frontend\/web/);
+  assert.match(steps[0].message, /npm install/);
+  assert.match(steps[0].message, /package-lock\.json/);
+  assert.match(steps[0].message, /커밋/);
+  assert.ok(!fs.existsSync(path.join(dir, 'frontend/web/package-lock.json')));
+
+  const saved = process.env.TEAM_TDD_NPM;
+  process.env.TEAM_TDD_NPM = FAILING_NPM;
+  try {
+    const r = writeProject(generate(options), { parentDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-')), git: true, verify: false });
+    assert.equal(r.steps.find((s) => s.name === 'package-lock (frontend/web)').ok, false);
+    assert.equal(r.steps.find((s) => s.name === 'git').ok, true, '첫 커밋은 한다');
+  } finally {
+    process.env.TEAM_TDD_NPM = saved;
+  }
+});
+
+test('A-3 ensurePackageLock: lock 이 이미 있거나 JS 가 아니면 건너뛰고, API 옵션 lock:false 면 돌리지 않는다', () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-'));
+  const none = writeProject(generate(options), { parentDir: parent, git: false, verify: false, lock: false });
+  assert.ok(!none.steps.some((s) => s.name.startsWith('package-lock')));
+  assert.ok(!fs.existsSync(path.join(none.dir, 'frontend/web/package-lock.json')));
+
+  fs.writeFileSync(path.join(none.dir, 'frontend/web/package-lock.json'), '{"keep":true}\n');
+  assert.deepEqual(ensurePackageLock(none.dir, generate(options), { npm: FAILING_NPM }), []);
+  assert.equal(fs.readFileSync(path.join(none.dir, 'frontend/web/package-lock.json'), 'utf8'), '{"keep":true}\n');
+
+  const py = writeProject(generate({ ...options, backend: { stack: 'fastapi' }, frontends: [] }), { parentDir: parent, git: false, verify: false });
+  assert.ok(!py.steps.some((s) => s.name.startsWith('package-lock')));
 });
