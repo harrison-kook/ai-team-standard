@@ -292,3 +292,35 @@ test('featureOfBranch: feature/<기능ID>-<계정>-<YYMMDD> 에서 기능ID, 공
   assert.equal(featureOfBranch('main'), null);
   assert.equal(featureOfBranch('<이름>/v0.9.1-qa-docs'), null);
 });
+
+test('qa-doc: 앞의 UTF-8 BOM 은 무시한다(parseQaDoc·loadQaDocs)', () => {
+  const d = parseQaDoc('\uFEFF' + doc(), 'x.md');
+  assert.deepEqual(d.errors, []);
+  assert.equal(d.meta.template, TEMPLATE_VERSION);
+  const dir = tmpDir({ '20261210-OR1.md': '\uFEFF' + doc() });
+  const r = loadQaDocs(dir);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.docs[0].cases.length, 2);
+});
+
+test('qa-doc: 같은 절이 두 번 있으면 오류(파일:줄), 표 중간 빈 줄 뒤에 표 행이 더 있으면 오류', () => {
+  const twice = doc() + '\n## 시험 케이스\n\n' + CASE_H + '\n' + sep(11) + '\n| TC-OR1-003 | | OR1 | | c | 정상 | | | | | 수동 |\n';
+  const t = parseQaDoc(twice, 'x.md');
+  const lineNo = twice.split('\n').lastIndexOf('## 시험 케이스') + 1;
+  assert.ok(t.errors.some((e) => e.line === lineNo && /시험 케이스/.test(e.message) && /두 번/.test(e.message)), msgs(t.errors));
+  const gap = doc({ cases: ['| TC-OR1-001 | | OR1 | | a | 정상 | | | | | 수동 |', '', '| TC-OR1-002 | | OR1 | | b | 정상 | | | | | 수동 |'], results: [] });
+  const g = parseQaDoc(gap, 'x.md');
+  const rowNo = gap.split('\n').findIndex((l) => l.startsWith('| TC-OR1-002')) + 1;
+  assert.ok(g.errors.some((e) => e.line === rowNo && /빈 줄/.test(e.message)), msgs(g.errors));
+});
+
+test('qa-doc: 머리말에 자리표시자(<…>)가 남으면 경고(testers·reviewer·screens·mr 등), date 는 실제 달력 날짜', () => {
+  const ph = doc().replace('reviewer: PM', 'reviewer: <확인자, 없으면 "확인 필요">').replace('screens: [UP-OR-001]', 'screens: [<화면ID>]').replace('testers: [작업자, QA]', 'testers: [<작업자 역할명>, QA]');
+  const d = parseQaDoc(ph, 'x.md');
+  assert.deepEqual(d.errors, []);
+  for (const k of ['reviewer', 'screens', 'testers']) assert.ok(d.warnings.some((w) => w.line === 1 && w.message.includes(k) && /자리표시자/.test(w.message)), `${k}: ${msgs(d.warnings)}`);
+  assert.deepEqual(parseQaDoc(doc(), 'x.md').warnings.filter((w) => /자리표시자/.test(w.message)), []);
+  assert.match(msgs(parseQaDoc(doc({ date: '2026-13-45' }), 'x.md').errors), /date/);
+  assert.match(msgs(parseQaDoc(doc({ date: '2026-02-30' }), 'x.md').errors), /date/);
+  assert.deepEqual(parseQaDoc(doc({ date: '2028-02-29' }), 'x.md').errors, []);
+});

@@ -168,3 +168,21 @@ test('qa-draft: 한글 메서드 이름 테스트를 케이스로 넣고, 이름
   assert.equal(a.status, 0, a.stderr);
   assert.match(a.stderr, /WARN: src\/test\/java\/OrderTest\.java:5: /);
 });
+
+test('qa-draft CLI: --feature 와 브랜치에서 추정한 기능ID 는 파일 이름에 쓸 수 있는 값만([0-9A-Za-z._-], .. 금지), 아니면 사용법 오류 종료 2와 이유', () => {
+  const root = repo();
+  const run = (...args) => spawnSync(process.execPath, [SCRIPT, 'main', '--date', '2026-12-18', ...args], { cwd: root, encoding: 'utf8' });
+  for (const bad of ['../x', 'a:b', 'a/b', 'a\\b', '..', 'OR 1']) {
+    const r = run('--feature', bad);
+    assert.equal(r.status, 2, `${bad}: ${r.stderr}`);
+    assert.match(r.stderr, /기능ID/, bad);
+  }
+  assert.ok(!fs.existsSync(path.join(root, 'project-docs/qa/20261218-..md')));
+  assert.equal(run('--feature', 'OR1.2_a-b').status, 0);
+  // 하위 폴더가 될 브랜치 이름(feature/a/b-<계정>-<YYMMDD>)
+  const sub = repo({ branch: 'feature/a/b-dev-261218' });
+  const b = spawnSync(process.execPath, [SCRIPT, 'main', '--date', '2026-12-18'], { cwd: sub, encoding: 'utf8' });
+  assert.equal(b.status, 2, b.stderr);
+  assert.match(b.stderr, /a\/b/);
+  assert.ok(!fs.existsSync(path.join(sub, 'project-docs/qa/20261218-a')));
+});

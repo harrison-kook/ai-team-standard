@@ -295,3 +295,100 @@ test('xlsx 스타일 이름이 lib/xlsx 에 있다(절차서·결과서가 쓰�
   for (const s of used) assert.ok(s in STYLE, s);
   assert.ok(used.has('title') && used.has('header') && used.has('label'));
 });
+
+test('qa-export CLI: --version 은 파일 이름에 쓸 수 있는 값만([0-9A-Za-z._-], .. 금지), 아니면 사용법 오류 종료 2와 이유. qa-docs.json 의 version 도 같다', () => {
+  const good = project({ 'project-docs/qa/20261210-OR1.md': OR1 });
+  for (const bad of ['../1', '1.0/x', 'a:b', '..']) {
+    const r = spawnSync(process.execPath, [SCRIPT, '--version', bad, '--date', '2026-12-18'], { cwd: good, encoding: 'utf8' });
+    assert.equal(r.status, 2, `${bad}: ${r.stderr}`);
+    assert.match(r.stderr, /버전|version/, bad);
+  }
+  assert.ok(!fs.existsSync(path.join(good, 'local')));
+  const json = project({ 'project-docs/qa/20261210-OR1.md': OR1, 'project-docs/qa/qa-docs.json': JSON.stringify({ ...COVER, version: '../../x' }) });
+  const j = spawnSync(process.execPath, [SCRIPT, '--date', '2026-12-18'], { cwd: json, encoding: 'utf8' });
+  assert.equal(j.status, 2, j.stderr);
+  assert.match(j.stderr, /version|버전/);
+});
+
+test('loadCover: qa-docs.json 앞의 UTF-8 BOM 은 무시한다', () => {
+  const dir = project({ 'qa-docs.json': '\uFEFF' + JSON.stringify(COVER) });
+  assert.equal(loadCover(dir, {}).cover.projectName, '시험 사업');
+});
+
+test('loadCover·--check: 개정 이력에 YYYY-MM-DD·자리표시자가 남으면 경고, 머리말 자리표시자도 --check 에서 WARN', () => {
+  const left = loadCover(project({ 'qa-docs.json': JSON.stringify({ ...COVER, revisions: [{ version: '1.0', date: 'YYYY-MM-DD', description: '최초 작성', author: '<작성자>', reviewer: '확인자B' }] }) }), {});
+  assert.ok(left.warnings.some((w) => /개정 이력/.test(w) && /YYYY-MM-DD/.test(w)), left.warnings.join('\n'));
+  assert.ok(left.warnings.some((w) => /개정 이력/.test(w) && /자리표시자|작성자/.test(w)), left.warnings.join('\n'));
+  assert.ok(!loadCover(project({ 'qa-docs.json': JSON.stringify(COVER) }), {}).warnings.some((w) => /개정 이력/.test(w)));
+  const root = project({ 'project-docs/qa/20261210-OR1.md': OR1.replace('reviewer: PM', 'reviewer: <확인자>'), 'project-docs/qa/qa-docs.json': JSON.stringify(COVER) });
+  const r = spawnSync(process.execPath, [SCRIPT, '--check'], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /WARN: 20261210-OR1\.md:1: .*reviewer/);
+});
+
+/** fs 함수를 잠시 바꿔 쓰기 실패를 흉내 낸다 */
+function withFsFailure(name, when, fn) {
+  const orig = fs[name];
+  fs[name] = function (...a) {
+    if (when(...a)) {
+      const e = new Error('EBUSY: resource busy or locked');
+      e.code = 'EBUSY';
+      throw e;
+    }
+    return orig.apply(this, a);
+  };
+  try {
+    return fn();
+  } finally {
+    fs[name] = orig;
+  }
+}
+
+test('exportQa: 엑셀 쓰기 실패(EBUSY 등)는 파일 이름과 함께 별도 오류(exitCode 3), 두 파일은 임시 이름으로 쓴 뒤 바꿔 한쪽만 바뀌지 않는다', () => {
+  const root = project({ 'project-docs/qa/20261210-OR1.md': OR1, 'project-docs/qa/qa-docs.json': JSON.stringify(COVER) });
+  const out = path.join(root, 'local/qa-export');
+  fs.mkdirSync(out, { recursive: true });
+  const proc = path.join(out, '시험절차서-1.2.xlsx');
+  const res = path.join(out, '시험결과서-1.2.xlsx');
+  fs.writeFileSync(proc, 'old-proc');
+  fs.writeFileSync(res, 'old-res');
+  const expectFail = (name, when) => {
+    let err;
+    try {
+      withFsFailure(name, when, () => exportQa({ root, date: '2026-12-18' }));
+    } catch (e) {
+      err = e;
+    }
+    assert.ok(err, `${name}: 오류가 나야 한다`);
+    assert.equal(err.exitCode, 3);
+    assert.match(err.message, /시험결과서-1\.2\.xlsx/);
+    assert.match(err.message, /다른 프로그램에서 열려 있으면 닫고 다시/);
+    assert.equal(fs.readFileSync(proc, 'utf8'), 'old-proc', `${name}: 절차서는 그대로`);
+    assert.equal(fs.readFileSync(res, 'utf8'), 'old-res', `${name}: 결과서는 그대로`);
+    assert.deepEqual(fs.readdirSync(out).sort(), ['시험결과서-1.2.xlsx', '시험절차서-1.2.xlsx'], `${name}: 임시 파일이 남지 않는다`);
+  };
+  // 결과서 임시 파일 쓰기 실패
+  expectFail('writeFileSync', (f) => String(f).includes('시험결과서'));
+  // 열려 있는 결과서(이름 바꾸기 실패)
+  expectFail('renameSync', (a, b) => String(a) === res || String(b) === res);
+  // 실패가 없으면 둘 다 바뀐다
+  const ok = exportQa({ root, date: '2026-12-18' });
+  assert.equal(ok.files.length, 2);
+  for (const f of [proc, res]) assert.equal(fs.readFileSync(f).readUInt32LE(0), 0x04034b50);
+  assert.deepEqual(fs.readdirSync(out).sort(), ['시험결과서-1.2.xlsx', '시험절차서-1.2.xlsx']);
+});
+
+test('qa-export CLI: 쓰기 실패는 종료 3, 파일 이름과 닫고 다시 하라는 안내, 사용법에 종료 코드 3', () => {
+  const root = project({ 'project-docs/qa/20261210-OR1.md': OR1 });
+  const hook = path.join(root, 'fail-hook.cjs');
+  fs.writeFileSync(hook, "const fs = require('fs'); const o = fs.renameSync; fs.renameSync = function (a, b) { if (String(b).includes('시험결과서')) { const e = new Error('EBUSY: resource busy or locked'); e.code = 'EBUSY'; throw e; } return o.apply(this, arguments); };\n");
+  const r = spawnSync(process.execPath, ['-r', hook, SCRIPT, '--date', '2026-12-18'], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stderr, /시험결과서-1\.0\.xlsx/);
+  assert.match(r.stderr, /다른 프로그램에서 열려 있으면 닫고 다시/);
+  assert.ok(!fs.existsSync(path.join(root, 'local/qa-export/시험절차서-1.0.xlsx')), '한쪽만 남지 않는다');
+  const u = spawnSync(process.execPath, [SCRIPT, '--nope'], { cwd: root, encoding: 'utf8' });
+  assert.equal(u.status, 2);
+  assert.match(u.stderr, /3/);
+  assert.match(fs.readFileSync(SCRIPT, 'utf8'), /종료 코드:.*3 /);
+});
