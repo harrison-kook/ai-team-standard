@@ -27,7 +27,7 @@ description: DB 스키마·데이터 변경 스크립트(DDL·DML)를 명세와 
 
 ## 5. 커밋
 - 기능 브랜치에서 `chore(db):` 접두어로 커밋한다(테스트·구현과 따로). 이미 실행된 스크립트는 고치지 않고 새 파일로 바꾼다.
-- 테스트가 이 스키마에 기대면(통합 테스트 등) 테스트 쪽 스키마 준비 방법은 프로젝트 CLAUDE.md 를 따르고, 없으면 묻는다.
+- 테스트가 이 스키마에 기대면(통합 테스트 등) 테스트 쪽 스키마 준비 방법은 프로젝트 CLAUDE.md 기술 스택의 `테스트 DB·스키마 준비` 줄을 따른다. 그 줄이 없거나 "확인 필요"면(미결 `project-docs/open-issues/*-db-test-schema.md`) 정하지 않고 묻는다.
 
 ## 6. 마이그레이션 도구(Flyway 등)를 쓰는 프로젝트
 - 마이그레이션 파일(예: `src/main/resources/db/migration/`)은 구현 파일이라 이 스킬의 `project-docs/db/` 스크립트와 다르다. 기능 순환(test→feat) 안에서 implementer 가 쓴다.

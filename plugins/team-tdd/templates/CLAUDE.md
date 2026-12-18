@@ -28,6 +28,7 @@
 
 ## 기술 스택과 코딩 규칙
 {{STACK}}
+- 테스트 DB·스키마 준비: {{TEST_SCHEMA}}
 - API 문서 도구: {{API_DOC_TOOL}}
 - 코드 영역별 규칙은 `.claude/rules/<영역>.md`에 두고 머리말 `paths:`로 그 코드를 열 때만 읽히게 한다(예: `.claude/rules/_example.md`).
 
@@ -37,6 +38,7 @@
 | 테스트 작성·완료 판단(TDD) | [project-docs/guide/tdd.md](project-docs/guide/tdd.md) |
 | 테스트·구현 역할(에이전트·역할 세션), Claude 요청 예시 | [project-docs/guide/dev-workflow.md](project-docs/guide/dev-workflow.md) |
 | 시험 문서(시험 케이스·결과, 제출용 시험 절차서·결과서 엑셀) | [project-docs/guide/qa.md](project-docs/guide/qa.md) |
-| 팀원 개인 설정(플러그인·MR(PR) 도구·역할 세션) | [project-docs/guide/team-setup.md](project-docs/guide/team-setup.md) |
+| 팀원 개인 설정(플러그인·MR(PR) 도구·역할 세션·JDK 등 개발 도구) | [project-docs/guide/team-setup.md](project-docs/guide/team-setup.md) |
+| 환경변수·로컬 실행 설정(DB 접속 등, 값은 저장소에 넣지 않는다) | [project-docs/guide/env.md](project-docs/guide/env.md) |
 | 기능을 만들거나 고치기 전(관련 결정 확인), 결정·미결 기록 | [project-docs/decisions/README.md](project-docs/decisions/README.md), `record-decision` 스킬 |
 | 반복 절차 | 스킬 `/team-tdd:<이름>`: `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `compare-screens`(화면 대조), `db-script`(DB 스크립트, 실행은 사람), `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
