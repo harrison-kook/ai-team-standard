@@ -29,6 +29,20 @@ const DEFECT_ID_RE = /^DF-(.+)-(\d{2})$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PLACEHOLDER_RE = /<[^<>\s][^<>]*>/;
 
+/** 실제 달력 날짜인 YYYY-MM-DD 인가(2026-13-45·2026-02-30 은 아니다) */
+function isDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+
+/** 파일 이름 조각으로 쓸 수 있는 값인가(기능ID·버전): 영문·숫자·. _ - 만, .. 은 안 된다 */
+const isSafeName = (s) => /^[0-9A-Za-z._-]+$/.test(String(s || '')) && !String(s).includes('..');
+
+/** 앞의 UTF-8 BOM 을 뗀다(메모장 등이 붙인다) */
+const stripBom = (s) => String(s).replace(/^\uFEFF/, '');
+
 /** 머리말(---로 둘러싼 key: value). 배열은 [a, b] 형식만. list-docs.cjs 와 같은 규칙. */
 function parseFrontMatter(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
@@ -87,17 +101,23 @@ function parseQaDoc(text, file) {
   const out = { file, meta: {}, env: [], cases: [], results: [], defects: [], reviews: [], screens: [], errors: [], warnings: [] };
   const err = (line, message) => out.errors.push({ file, line, message });
   const warn = (line, message) => out.warnings.push({ file, line, message });
-  const lines = String(text).split(/\r?\n/);
+  text = stripBom(text);
+  const lines = text.split(/\r?\n/);
 
-  const fm = parseFrontMatter(String(text));
+  const fm = parseFrontMatter(text);
   if (!fm) err(1, '머리말(--- 로 둘러싼 template·date·features 등)이 없습니다');
   else {
     out.meta = fm.data;
     if (fm.data.template !== TEMPLATE_VERSION) err(1, `머리말 template 은 ${TEMPLATE_VERSION} 이어야 합니다(지금: ${fm.data.template || '없음'})`);
-    if (!DATE_RE.test(fm.data.date || '')) err(1, '머리말 date 는 YYYY-MM-DD 형식이어야 합니다');
+    if (!isDate(fm.data.date)) err(1, '머리말 date 는 실제 날짜인 YYYY-MM-DD 형식이어야 합니다');
     if (!Array.isArray(fm.data.features) || !fm.data.features.length) err(1, '머리말 features 에 기능ID 가 하나 이상 있어야 합니다(예: [OR1])');
     else if (fm.data.features.some((f) => PLACEHOLDER_RE.test(f))) err(1, '머리말 features 에 자리표시자(<기능ID>)가 남아 있습니다');
     for (const k of ['testers', 'screens']) if (typeof fm.data[k] === 'string') fm.data[k] = fm.data[k] ? [fm.data[k]] : [];
+    for (const [k, v] of Object.entries(fm.data)) {
+      if (k === 'template' || k === 'features') continue;
+      const left = (Array.isArray(v) ? v : [v]).filter((x) => PLACEHOLDER_RE.test(String(x)));
+      if (left.length) warn(1, `머리말 ${k} 에 자리표시자가 남아 있습니다: ${left.join(', ')}`);
+    }
   }
 
   // 절 나누기(코드 블록 안의 ## 와 | 는 무시)
@@ -114,6 +134,7 @@ function parseQaDoc(text, file) {
     if (l.startsWith('## ')) {
       current = { title: l.slice(3).trim(), lines: [] };
       if (!sections.has(current.title)) sections.set(current.title, current);
+      else if (SECTIONS.some((x) => x.title === current.title)) err(i + 1, `"## ${current.title}" 절이 두 번 있습니다. 한 절에 모읍니다(뒤의 절은 읽지 않는다)`);
       continue;
     }
     if (current) current.lines.push({ no: i + 1, text: l });
@@ -143,7 +164,11 @@ function parseQaDoc(text, file) {
     }
     for (let j = start + 2; j < s.lines.length; j++) {
       const l = s.lines[j];
-      if (!l.text.trim().startsWith('|')) break;
+      if (!l.text.trim().startsWith('|')) {
+        const more = s.lines.slice(j + 1).find((x) => x.text.trim().startsWith('|'));
+        if (more) err(more.no, `"## ${sec.title}" 표 중간에 빈 줄(또는 표가 아닌 줄)이 있어 이 행부터 읽지 않았습니다. 표 행 사이에 빈 줄을 두지 않습니다`);
+        break;
+      }
       const cells = splitRow(l.text);
       if (cells.every((c) => c === '')) continue;
       if (cells.length !== sec.headers.length) {
@@ -215,7 +240,7 @@ function loadQaDocs(dir) {
     .readdirSync(dir)
     .filter((f) => f.endsWith('.md') && f !== 'README.md' && !f.startsWith('_'))
     .sort();
-  const docs = files.map((f) => parseQaDoc(fs.readFileSync(path.join(dir, f), 'utf8'), f));
+  const docs = files.map((f) => parseQaDoc(stripBom(fs.readFileSync(path.join(dir, f), 'utf8')), f));
   docs.sort((a, b) => String(a.meta.date || '').localeCompare(String(b.meta.date || '')) || a.file.localeCompare(b.file));
   for (const d of docs) {
     for (const r of d.results) {
@@ -318,4 +343,4 @@ function featureOfBranch(branch) {
   return m[1];
 }
 
-module.exports = { TEMPLATE_VERSION, SECTIONS, parseQaDoc, loadQaDocs, aggregate, escapeCell, featureOfBranch, parseFrontMatter };
+module.exports = { TEMPLATE_VERSION, SECTIONS, parseQaDoc, loadQaDocs, aggregate, escapeCell, featureOfBranch, parseFrontMatter, isDate, isSafeName, stripBom };

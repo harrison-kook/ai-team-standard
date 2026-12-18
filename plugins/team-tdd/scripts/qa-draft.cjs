@@ -2,6 +2,7 @@
 // 시험 문서 초안: 기준 브랜치 대비 새로 더한 테스트의 이름으로 project-docs/qa/<YYYYMMDD>-<기능ID>.md 의 시험 케이스·결과 표를 채운다.
 // 테스트 소스를 정적으로 읽는다(빌드·실행 없음). 구분은 이름의 낱말로 추정하고, 사전조건·절차·입력·예상 결과는 "확인 필요"로 둔다.
 // 사용법: node tools/tdd/qa-draft.cjs origin/<기본 브랜치> [--feature <기능ID>] [--append] [--date YYYY-MM-DD]
+// 종료 코드: 0 정상, 1 오류(같은 파일이 있음 등), 2 사용법 오류(기능ID 가 파일 이름에 쓸 수 없는 값 포함)
 //   --feature  기능ID(없으면 브랜치 이름 <접두어>/<기능ID>-<계정>-<YYMMDD> 에서)
 //   --append   새 파일을 만들지 않고, 그 기능의 최신 시험 문서에 없는 테스트만 붙일 행으로 출력한다(파일은 바꾸지 않는다)
 'use strict';
@@ -9,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { loadConfig, classify, matchAny } = require('./lib/tdd-config.cjs');
-const { parseQaDoc, escapeCell, featureOfBranch } = require('./lib/qa-doc.cjs');
+const { parseQaDoc, escapeCell, featureOfBranch, isSafeName } = require('./lib/qa-doc.cjs');
 const { extractTests, extractTestsWithWarnings, guessKind } = require('./lib/test-names.cjs');
 
 const QA_DIR = 'project-docs/qa';
@@ -92,6 +93,12 @@ function draft(opts) {
   const branch = git(root, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
   const feature = opts.feature || featureOfBranch(branch);
   if (!feature) throw new Error(`브랜치 이름(${branch})에서 기능ID 를 찾지 못했습니다(<접두어>/<기능ID>-<계정>-<YYMMDD>). --feature <기능ID> 로 주세요`);
+  if (!isSafeName(feature)) {
+    const from = opts.feature ? '--feature' : `브랜치 ${branch} 에서 추정`;
+    const e = new Error(`기능ID "${feature}"(${from}) 는 파일 이름에 쓸 수 없습니다. 영문·숫자·. _ - 만 쓰고 .. 은 안 됩니다. --feature <기능ID> 로 주세요`);
+    e.exitCode = 2;
+    throw e;
+  }
   const date = opts.date || today();
   const { found, skipped, warnings } = newTests(root, base, config);
 
@@ -184,7 +191,7 @@ if (require.main === module) {
     r = draft(opts);
   } catch (e) {
     console.error('ERROR: ' + e.message);
-    process.exit(1);
+    process.exit(e.exitCode || 1);
   }
   for (const w of r.warnings) console.error(`WARN: ${w.file}:${w.line}: ${w.message}`);
   if (opts.append) {

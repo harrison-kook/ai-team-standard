@@ -3,11 +3,11 @@
 // 표지·개정 이력은 project-docs/qa/qa-docs.json, 인자가 덮어쓴다. 값이 없으면 <사업명> 같은 자리표시자를 넣고 경고한다.
 // 사용법: node tools/tdd/qa-export.cjs [--version 1.0] [--out local/qa-export] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--features OR1,OR2]
 //         [--project-name …] [--organization …] [--author …] [--reviewer …] [--doc-number …] [--date YYYY-MM-DD] [--check]
-// 종료 코드: 0 정상, 1 형식 오류(파일을 쓰지 않는다), 2 사용법 오류
+// 종료 코드: 0 정상, 1 형식 오류(파일을 쓰지 않는다), 2 사용법 오류, 3 파일 쓰기 실패(두 파일 모두 바꾸지 않는다)
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { loadQaDocs, aggregate } = require('./lib/qa-doc.cjs');
+const { loadQaDocs, aggregate, isSafeName, stripBom } = require('./lib/qa-doc.cjs');
 const { buildXlsx } = require('./lib/xlsx.cjs');
 
 const QA_DIR = 'project-docs/qa';
@@ -26,7 +26,7 @@ function loadCover(dir, args = {}) {
   let j = {};
   if (fs.existsSync(file)) {
     try {
-      j = JSON.parse(fs.readFileSync(file, 'utf8'));
+      j = JSON.parse(stripBom(fs.readFileSync(file, 'utf8')));
     } catch (e) {
       throw new Error(`${QA_DIR}/qa-docs.json 을 읽을 수 없습니다(JSON 형식 오류): ${e.message}`);
     }
@@ -58,6 +58,15 @@ function loadCover(dir, args = {}) {
       .filter(([, v]) => PLACEHOLDER_RE.test(String(v)))
       .map(([k]) => k);
     if (left.length) warnings.push(`표지에 자리표시자가 남았습니다: ${left.join(', ')} (${QA_DIR}/qa-docs.json 또는 인자로 채우세요)`);
+    const cols = { version: '버전', date: '일자', description: '내용', author: '작성자', reviewer: '확인자' };
+    const revLeft = [];
+    (Array.isArray(j.revisions) ? j.revisions : []).forEach((r, i) => {
+      for (const [k, label] of Object.entries(cols)) {
+        const v = String((r || {})[k] === undefined ? '' : r[k]);
+        if (/YYYY-MM-DD/.test(v) || PLACEHOLDER_RE.test(v)) revLeft.push(`${i + 1}행 ${label}(${v})`);
+      }
+    });
+    if (revLeft.length) warnings.push(`개정 이력에 YYYY-MM-DD·자리표시자가 남았습니다: ${revLeft.join(', ')} (${QA_DIR}/qa-docs.json 의 revisions 를 채우세요)`);
   }
   return { cover, warnings };
 }
@@ -243,17 +252,83 @@ function exportQa(opts = {}) {
   const fmt = (w) => (typeof w === 'string' ? w : `${w.file}:${w.line}: ${w.message}`);
   const res = { errors: loaded.errors, warnings: [...loaded.warnings.map(fmt), ...coverWarnings], files: [], aggregate: agg, docs: loaded.docs.length };
   if (res.errors.length || opts.check) return res;
+  if (!isSafeName(cover.version)) {
+    const e = new Error(`버전 "${cover.version}"(--version 또는 ${QA_DIR}/qa-docs.json 의 version)은 파일 이름에 쓸 수 없습니다. 영문·숫자·. _ - 만 쓰고 .. 은 안 됩니다`);
+    e.exitCode = 2;
+    throw e;
+  }
   const books = buildWorkbooks(agg, cover, docs);
   const out = opts.out ? path.resolve(root, opts.out) : path.join(root, 'local', 'qa-export');
   fs.mkdirSync(out, { recursive: true });
+  const list = [];
   for (const [kind, name] of [['procedure', '시험절차서'], ['result', '시험결과서']]) {
     const { buffer, warnings } = buildXlsx(books[kind]);
     res.warnings.push(...warnings);
-    const file = path.join(out, `${name}-${cover.version}.xlsx`);
-    fs.writeFileSync(file, buffer);
-    res.files.push(file);
+    list.push({ file: path.join(out, `${name}-${cover.version}.xlsx`), buffer });
   }
+  writeTogether(list);
+  res.files.push(...list.map((x) => x.file));
   return res;
+}
+
+/**
+ * 여러 파일을 함께 쓴다: 모두 임시 이름으로 쓰고, 옛 파일을 비켜 둔 뒤 이름을 바꾼다.
+ * 어느 단계든 실패하면 되돌려 옛 파일을 그대로 두고(한쪽만 바뀌지 않게) exitCode 3 오류를 던진다.
+ */
+function writeTogether(list) {
+  const stamp = `${process.pid}-${Date.now()}`;
+  const tmp = (f) => path.join(path.dirname(f), `.${path.basename(f)}.${stamp}.tmp`);
+  const bak = (f) => path.join(path.dirname(f), `.${path.basename(f)}.${stamp}.bak`);
+  const rm = (f) => {
+    try {
+      fs.unlinkSync(f);
+    } catch {
+      // 없으면 그만
+    }
+  };
+  const fail = (file, e) => {
+    const err = new Error(`${path.basename(file)} 을 쓰지 못했습니다(${e.code || e.message}). 파일이 엑셀 등 다른 프로그램에서 열려 있으면 닫고 다시 실행하세요. 두 파일 모두 바꾸지 않았습니다`);
+    err.exitCode = 3;
+    err.file = file;
+    return err;
+  };
+  for (let i = 0; i < list.length; i++) {
+    try {
+      fs.writeFileSync(tmp(list[i].file), list[i].buffer);
+    } catch (e) {
+      for (let k = 0; k <= i; k++) rm(tmp(list[k].file));
+      throw fail(list[i].file, e);
+    }
+  }
+  const moved = [];
+  const placed = [];
+  let cur = list[0].file;
+  try {
+    for (const x of list) {
+      cur = x.file;
+      if (fs.existsSync(x.file)) {
+        fs.renameSync(x.file, bak(x.file));
+        moved.push(x.file);
+      }
+    }
+    for (const x of list) {
+      cur = x.file;
+      fs.renameSync(tmp(x.file), x.file);
+      placed.push(x.file);
+    }
+  } catch (e) {
+    for (const f of placed) rm(f);
+    for (const f of moved) {
+      try {
+        fs.renameSync(bak(f), f);
+      } catch {
+        // 되돌리지 못하면 비켜 둔 파일이 남는다(이름에 .bak)
+      }
+    }
+    for (const x of list) rm(tmp(x.file));
+    throw fail(cur, e);
+  }
+  for (const f of moved) rm(bak(f));
 }
 
 module.exports = { buildWorkbooks, exportQa, loadCover };
@@ -261,6 +336,7 @@ module.exports = { buildWorkbooks, exportQa, loadCover };
 function usage() {
   console.error('사용법: node tools/tdd/qa-export.cjs [--version <버전>] [--out <폴더>] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--features OR1,OR2]');
   console.error('        [--project-name …] [--organization …] [--author …] [--reviewer …] [--doc-number …] [--date YYYY-MM-DD] [--check]');
+  console.error('종료 코드: 0 정상, 1 형식 오류, 2 사용법 오류, 3 파일 쓰기 실패(다른 프로그램에서 열린 파일 등)');
   process.exit(2);
 }
 
@@ -279,13 +355,17 @@ if (require.main === module) {
     } else usage();
   }
   for (const k of ['from', 'to', 'date']) if (opts[k] && !/^\d{4}-\d{2}-\d{2}$/.test(opts[k])) usage();
+  if (opts.version !== undefined && !isSafeName(opts.version)) {
+    console.error(`--version "${opts.version}" 는 파일 이름에 쓸 수 없습니다(버전은 영문·숫자·. _ - 만, .. 금지)`);
+    usage();
+  }
   if (opts.features) opts.features = opts.features.split(',').map((x) => x.trim()).filter(Boolean);
   let r;
   try {
     r = exportQa(opts);
   } catch (e) {
     console.error('ERROR: ' + e.message);
-    process.exit(2);
+    process.exit(e.exitCode || 2);
   }
   for (const w of r.warnings) console.error('WARN: ' + w);
   for (const e of r.errors) console.error(`ERROR: ${e.file}:${e.line}: ${e.message}`);
