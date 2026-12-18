@@ -73,7 +73,7 @@ function serviceKey(image) {
   return String(image).replace(/@.*$/, '').replace(/:[^/]*$/, '').replace(/\//g, '-');
 }
 
-function services(profile, profileUserVars) {
+function services(profile, profileUserVars, topUserVars = {}) {
   const list = profileCi(profile).services || [];
   if (!list.length) return undefined;
   const out = {};
@@ -86,7 +86,7 @@ function services(profile, profileUserVars) {
     if (out[key]) throw new Error(`${where}: 서비스 키 "${key}" 가 겹칩니다. alias 를 주세요`);
     const own = mapVars(obj.variables, `${where}.variables`);
     if (own.shell.length) throw new Error(`${where}.variables: 서비스 변수에는 $CI_PROJECT_DIR 을 쓸 수 없습니다`);
-    const env = { ...profileUserVars, ...own.env };
+    const env = { ...topUserVars, ...profileUserVars, ...own.env };
     let options = obj.options;
     if (options === undefined) {
       const base = serviceKey(obj.name).split('-').pop();
@@ -101,10 +101,10 @@ function services(profile, profileUserVars) {
 function cacheWith(profile, ci) {
   if (!ci.cachePaths || !ci.cachePaths.length) return null;
   const keyFiles = (ci.cacheKeyFiles || []).map((f) => inDir(profile.dir, f));
-  return {
-    path: ci.cachePaths.map((p) => inDir(profile.dir, p)).join('\n'),
-    key: keyFiles.length ? `${profile.name}-\${{ hashFiles(${keyFiles.map((f) => `'${f}'`).join(', ')}) }}` : `${profile.name}-deps`,
-  };
+  // 키 파일이 없으면 실행마다 새 키로 저장하고 restore-keys 로 가장 최근 캐시를 복원한다(고정 키는 처음 캐시가 갱신되지 않는다)
+  return keyFiles.length
+    ? { path: ci.cachePaths.map((p) => inDir(profile.dir, p)).join('\n'), key: `${profile.name}-\${{ hashFiles(${keyFiles.map((f) => `'${f}'`).join(', ')}) }}`, 'restore-keys': `${profile.name}-` }
+    : { path: ci.cachePaths.map((p) => inDir(profile.dir, p)).join('\n'), key: `${profile.name}-deps-\${{ github.run_id }}`, 'restore-keys': `${profile.name}-deps-` };
 }
 
 const wd = (profile) => (isRoot(profile.dir) ? {} : { 'working-directory': profile.dir });
@@ -121,7 +121,7 @@ function profileParts(profile, top) {
   const env = { ...pre.env, ...user.env };
   const shellNames = new Set(user.shell.map(([k]) => k));
   const shell = [...top.shell, ...pre.shell.filter(([k]) => !(k in user.env) && !shellNames.has(k)), ...user.shell];
-  return { p, ci, env, shell, services: services(profile, user.env) };
+  return { p, ci, env, shell, services: services(profile, user.env, top.userEnv) };
 }
 
 function buildJob(profile, top, lfs) {
@@ -129,7 +129,7 @@ function buildJob(profile, top, lfs) {
   const cache = cacheWith(profile, ci);
   const steps = [
     { name: 'git 준비', run: GIT_INSTALL },
-    { uses: CHECKOUT, with: { ref: '${{ github.event.pull_request.head.sha || github.sha }}', lfs } },
+    { uses: CHECKOUT, with: { ref: '${{ github.event.pull_request.head.sha || github.sha }}', lfs, 'persist-credentials': false } },
     ...setEnvStep(shell),
     ...(cache ? [{ uses: 'actions/cache@v4', with: cache }] : []),
     ...(ci.setup || []).map((s) => ({ name: 'setup', run: s, ...wd(profile) })),
@@ -150,7 +150,8 @@ function buildJob(profile, top, lfs) {
   }
   return {
     needs: ['changes'],
-    if: `\${{ always() && (github.event_name == 'push' || needs.changes.outputs.${profile.name} == 'true') }}`,
+    // !cancelled(): changes 가 건너뛰어진 push 에서도 돌고, 실행이 취소되면 돌지 않는다(always() 는 취소돼도 돈다)
+    if: `\${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.${profile.name} == 'true') }}`,
     'runs-on': 'ubuntu-latest',
     container: { image: profile.ciImage || ci.image },
     ...(svc ? { services: svc } : {}),
@@ -203,6 +204,10 @@ function build(config, opts = {}) {
   }
   const topVars = { ...DEFAULT_VARIABLES, ...checkVariables(config.ci && config.ci.variables) };
   const top = mapVars(topVars, 'tdd.config.json 의 ci.variables');
+  // 서비스 컨테이너에 넘길 최상위 변수: 사용자가 준 ci.variables 만(기본 변수·$CI_PROJECT_DIR 쓰는 값 제외)
+  const userTop = (config.ci && config.ci.variables) || {};
+  top.userEnv = Object.fromEntries(Object.entries(top.env).filter(([k]) => k in userTop));
+  const roots = profiles.filter((p) => isRoot(p.dir)).map((p) => p.name);
   const lfs = String(topVars.GIT_LFS_SKIP_SMUDGE) === '0';
   const paths = {};
   for (const p of profiles) paths[p.name] = changePaths(p, preset(p.preset).ci || {}, WORKFLOW_FILE);
@@ -213,7 +218,7 @@ function build(config, opts = {}) {
       outputs: Object.fromEntries(profiles.map((p) => [p.name, `\${{ steps.changes.outputs.${p.name} }}`])),
       steps: [
         { uses: CHECKOUT, with: { ref: HEAD_SHA, 'fetch-depth': 0, lfs } },
-        { id: 'changes', name: '바뀐 프로필', env: { BASE_REF, TDD_CHANGE_PATHS: JSON.stringify(paths) }, run: 'node tools/tdd/changed-profiles.cjs "origin/$BASE_REF"' },
+        { id: 'changes', name: '바뀐 프로필', env: { BASE_REF, TDD_CHANGE_PATHS: JSON.stringify(paths), ...(roots.length ? { TDD_ROOT_PROFILES: JSON.stringify(roots) } : {}) }, run: 'node tools/tdd/changed-profiles.cjs "origin/$BASE_REF"' },
       ],
     },
   };
