@@ -255,3 +255,11 @@ test('buildXlsx: 모든 시트가 "텍스트로 저장된 숫자" 경고를 끈�
     assertWellFormed(xml, name);
   }
 });
+
+test('buildXlsx: 문자열 안의 _x0041_ 꼴은 _x005F_x 로 이스케이프해 글자 그대로 보인다', () => {
+  const files = unzip(buildXlsx({ sheets: [{ name: 'S', rows: [['a_x0041_b', '_x00e9_', 'x_y']] }] }).buffer);
+  const xml = files.get('xl/sharedStrings.xml').toString();
+  assert.ok(xml.includes('a_x005F_x0041_b'), xml);
+  assert.ok(xml.includes('_x005F_x00e9_'), xml);
+  assert.ok(xml.includes('x_y'), xml);
+});

@@ -245,3 +245,17 @@ test('extractTestsWithWarnings: 테스트 표시(애너테이션·특성)는 찾
   assert.deepEqual(names(ok.tests), names(extractTests(JAVA, 'OrderServiceTest.java')));
   assert.deepEqual(extractTestsWithWarnings("it('a', () => {})", 'a.test.ts').warnings, []);
 });
+
+test('Java: @DisplayName 의 {0}·{index} 같은 매개변수 자리표시자는 동적 이름', () => {
+  const t = extractTests('class T {\n  @ParameterizedTest\n  @DisplayName("수량 {0} 은 거부")\n  void a(int q) {}\n\n  @Test\n  @DisplayName("고정 이름")\n  void b() {}\n\n  @RepeatedTest(3)\n  @DisplayName("반복 {index}")\n  void c() {}\n}\n', 'T.java');
+  assert.equal(byName(t, 'T::수량 {0} 은 거부').dynamic, true);
+  assert.equal(byName(t, 'T::고정 이름').dynamic, false);
+  assert.equal(byName(t, 'T::반복 {index}').dynamic, true);
+});
+
+test('Java·Kotlin: @Nested 클래스 이름(한글 포함)을 경로에 넣는다', () => {
+  const java = 'class OrderServiceTest {\n  @Nested\n  class 취소 {\n    @Test\n    void 권한_없는_사용자는_거부() {}\n  }\n  @Nested\n  class Create {\n    @Test\n    void ok() {}\n  }\n}\n';
+  assert.deepEqual(names(extractTests(java, 'OrderServiceTest.java')), ['OrderServiceTest::취소::권한_없는_사용자는_거부', 'OrderServiceTest::Create::ok']);
+  const kt = 'class OrderTest {\n  @Nested\n  inner class 취소 {\n    @Test\n    fun `권한 없는 사용자는 거부`() {}\n  }\n}\n';
+  assert.deepEqual(names(extractTests(kt, 'OrderTest.kt')), ['OrderTest::취소::권한 없는 사용자는 거부']);
+});

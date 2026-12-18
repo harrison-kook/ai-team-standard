@@ -392,3 +392,17 @@ test('qa-export CLI: 쓰기 실패는 종료 3, 파일 이름과 닫고 다시 �
   assert.match(u.stderr, /3/);
   assert.match(fs.readFileSync(SCRIPT, 'utf8'), /종료 코드:.*3 /);
 });
+
+test('loadCover·CLI: qa-docs.json 이 객체가 아니면(null 등) 형식 오류, --from 이 --to 보다 늦으면 사용법 오류', () => {
+  for (const bad of ['null', '[]', '"x"']) assert.throws(() => loadCover(project({ 'qa-docs.json': bad }), {}), /qa-docs\.json.*형식/, bad);
+  const root = project({ 'project-docs/qa/20261210-OR1.md': OR1, 'project-docs/qa/qa-docs.json': 'null' });
+  const a = spawnSync(process.execPath, [SCRIPT, '--check'], { cwd: root, encoding: 'utf8' });
+  assert.equal(a.status, 2);
+  assert.match(a.stderr, /qa-docs\.json.*형식/);
+  assert.doesNotMatch(a.stderr, /TypeError|Cannot read/);
+  const good = project({ 'project-docs/qa/20261210-OR1.md': OR1 });
+  const b = spawnSync(process.execPath, [SCRIPT, '--check', '--from', '2026-12-20', '--to', '2026-12-10'], { cwd: good, encoding: 'utf8' });
+  assert.equal(b.status, 2);
+  assert.match(b.stderr, /--from/);
+  assert.equal(spawnSync(process.execPath, [SCRIPT, '--check', '--from', '2026-12-10', '--to', '2026-12-10'], { cwd: good, encoding: 'utf8' }).status, 0);
+});

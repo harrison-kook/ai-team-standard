@@ -290,7 +290,7 @@ test('featureOfBranch: feature/<기능ID>-<계정>-<YYMMDD> 에서 기능ID, 공
   assert.equal(featureOfBranch('fix/OR2-dev2-261209'), 'OR2');
   assert.equal(featureOfBranch('feature/common-layout-dev-261208'), null);
   assert.equal(featureOfBranch('main'), null);
-  assert.equal(featureOfBranch('<이름>/v0.9.1-qa-docs'), null);
+  assert.equal(featureOfBranch('dev/v0.9.1-qa-docs'), null);
 });
 
 test('qa-doc: 앞의 UTF-8 BOM 은 무시한다(parseQaDoc·loadQaDocs)', () => {
@@ -323,4 +323,22 @@ test('qa-doc: 머리말에 자리표시자(<…>)가 남으면 경고(testers·r
   assert.match(msgs(parseQaDoc(doc({ date: '2026-13-45' }), 'x.md').errors), /date/);
   assert.match(msgs(parseQaDoc(doc({ date: '2026-02-30' }), 'x.md').errors), /date/);
   assert.deepEqual(parseQaDoc(doc({ date: '2028-02-29' }), 'x.md').errors, []);
+});
+
+test('qa-doc: 시험ID 의 기능ID 부분과 기능ID 열이 다르면 경고, GFM 짧은 구분 줄(|-|-|)도 표로 읽는다', () => {
+  const d = parseQaDoc(doc({ cases: ['| TC-OR2-001 | | OR1 | | a | 정상 | | | | | 수동 |'], results: [] }), 'x.md');
+  assert.ok(d.warnings.some((w) => /TC-OR2-001/.test(w.message) && /OR1/.test(w.message)), msgs(d.warnings));
+  assert.ok(!parseQaDoc(doc(), 'x.md').warnings.some((w) => /기능ID/.test(w.message)));
+  const gfm = doc().replace(sep(11), '|' + '-|'.repeat(11)).replace(sep(8), '|:-|' + '-|'.repeat(7));
+  const g = parseQaDoc(gfm, 'x.md');
+  assert.deepEqual(g.errors, []);
+  assert.equal(g.cases.length, 2);
+  assert.equal(g.results.length, 2);
+});
+
+test('loadQaDocs: 문서 사이에 결함ID 가 겹치면 경고', () => {
+  const def = (f, date) => doc({ feature: f, date, results: [`| TC-${f}-001 | x | Fail | ${date} | DF-OR1-01 | | | |`, `| TC-${f}-002 | x | Pass | ${date} | | | | |`], defects: [`| DF-OR1-01 | TC-${f}-001 | x | 상 | | | 열림 |`] });
+  const dir = tmpDir({ '20261210-OR1.md': def('OR1', '2026-12-10'), '20261211-OR3.md': def('OR3', '2026-12-11') });
+  const r = loadQaDocs(dir);
+  assert.ok(r.warnings.some((w) => /DF-OR1-01/.test(w.message) && /20261210-OR1\.md/.test(w.message) && w.file === '20261211-OR3.md'), msgs(r.warnings));
 });

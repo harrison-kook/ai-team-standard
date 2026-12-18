@@ -115,3 +115,9 @@ test('시작 안내: 첫 기능 표에 시험 문서 단계, 만들어지는 파
   assert.match(faq, /qa-export\.cjs --check/);
   assert.match(faq, /머리글/);
 });
+
+test('머리말 status 는 자유 값(예: 작성중·완료·검토완료)이라고 guide/qa.md 와 템플릿에 밝힌다', () => {
+  const g = read('templates/project-docs/guide/qa.md');
+  assert.match(g.split('\n').find((l) => l.includes('`status`')) || '', /자유 값.*작성중·완료·검토완료/);
+  assert.match(read('templates/project-docs/qa/_template.md'), /status.*자유 값.*작성중·완료·검토완료/);
+});

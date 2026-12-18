@@ -186,3 +186,22 @@ test('qa-draft CLI: --feature 와 브랜치에서 추정한 기능ID 는 파일 
   assert.match(b.stderr, /a\/b/);
   assert.ok(!fs.existsSync(path.join(sub, 'project-docs/qa/20261218-a')));
 });
+
+test('qa-draft: 이름을 바꾼(R) 테스트 파일은 옛 경로와 비교해 더한 테스트만 새 케이스로 센다', () => {
+  const root = repo();
+  // 기준에 테스트가 많은 파일을 두고(브랜치에서 git 이 이름 바꾸기로 알아보게), 브랜치에서 옮기며 하나를 더한다
+  const many = Array.from({ length: 8 }, (_, i) => `  it('기존 ${i + 1}', () => {});`);
+  git(root, 'switch', '-q', 'main');
+  write(root, 'src/pay.test.ts', ["describe('결제', () => {", ...many, '});', ''].join('\n'));
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'test: 결제');
+  git(root, 'switch', '-q', 'feature/OR1-dev-261218');
+  git(root, 'merge', '-q', '--no-edit', 'main');
+  git(root, 'mv', 'src/pay.test.ts', 'src/payment.test.ts');
+  write(root, 'src/payment.test.ts', ["describe('결제', () => {", ...many, "  it('한도 초과면 거부', () => {});", '});', ''].join('\n'));
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'test: 결제 파일 이름 바꾸고 한도');
+  const r = draft({ root, base: 'main', date: '2026-12-18' });
+  const cols = CASE_COL(r.content, '자동화 테스트').filter((c) => c.startsWith('src/payment'));
+  assert.deepEqual(cols, ['src/payment.test.ts::결제::한도 초과면 거부']);
+});
