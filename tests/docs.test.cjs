@@ -621,3 +621,116 @@ test('시작 안내: 실제 주소 대신 자리표시자를 쓴다', () => {
   assert.match(s, /<group>\/<repo>/);
   assert.doesNotMatch(s, /https?:\/\/(?!127\.0\.0\.1|localhost|<)[A-Za-z0-9]/, '실제 호스트 주소');
 });
+
+// ---------- v0.9.0 GitHub 지원(문서·스킬) ----------
+
+test('GitHub: 공통 규칙이 MR 을 GitLab MR·GitHub PR 로 한 번 정의하고 자동 머지에 gh 갈래(--match-head-commit)', () => {
+  const core = read('rules/core.md');
+  const git = section(core, '## 3.').split('\n## ')[0];
+  assert.match(git, /MR.*GitLab merge request.*GitHub pull request/);
+  assert.match(git, /gh pr create/);
+  assert.match(git, /gh pr merge --auto/);
+  assert.match(git, /--match-head-commit/);
+  assert.match(git, /glab mr create/, 'GitLab 갈래는 그대로');
+});
+
+test('GitHub: write-mr-description GitHub 갈래 — gh pr create --body-file, gh pr edit, 열린 PR 확인, 트리거에 PR', () => {
+  const s = read('skills/write-mr-description/SKILL.md');
+  const desc = s.split('\n---')[0];
+  assert.match(desc, /PR 만들어줘/);
+  assert.match(desc, /gh pr create/);
+  const gh = section(s, '## GitHub 갈래');
+  for (const k of ['gh auth status', 'gh pr list --head', 'gh pr create --base', '--body-file', 'gh pr edit', '.github/pull_request_template.md', 'Automatically delete head branches']) assert.ok(gh.includes(k), k);
+  assert.doesNotMatch(gh.split('\n## ')[0], /--description "\$\(cat/, 'GitHub 는 파일로 넘긴다');
+});
+
+test('GitHub: write-mr-description 스크린샷은 올리지 않고 "확인 필요"와 파일 목록', () => {
+  const gh = section(read('skills/write-mr-description/SKILL.md'), '## GitHub 갈래');
+  const shot = section(gh, '### 스크린샷').split('\n### ')[0];
+  assert.match(shot, /업로드.*API 가 없/);
+  assert.match(shot, /끌어다 놓기 — 확인 필요/);
+  assert.match(shot, /파일 (경로 )?목록/);
+  assert.doesNotMatch(shot, /git add|커밋해 링크/, '스크린샷을 저장소에 커밋하지 않는다');
+});
+
+test('GitHub: write-mr-description 자동 머지 안전 확인 1~5 와 결과 한 줄, 하나라도 안 맞으면 예약하지 않는다', () => {
+  const gh = section(read('skills/write-mr-description/SKILL.md'), '## GitHub 갈래');
+  const am = section(gh, '### 자동 머지 예약').split('\n### ')[0];
+  for (const k of [
+    'allow_auto_merge',
+    'required_status_checks',
+    'rules/branches/',
+    'team-tdd',
+    'headRefOid',
+    'statusCheckRollup',
+    'gh pr merge <번호> --auto',
+    '--match-head-commit <HEAD 해시>',
+    'autoMergeRequest',
+    'MERGED',
+  ])
+    assert.ok(am.includes(k), k);
+  assert.match(am, /예약하지 않고/);
+  assert.match(am, /--merge/, '머지 방식이 없으면 merge commit');
+  assert.match(am, /다시 push 하지 않/);
+  assert.match(am, /자동 머지 확인: auto-merge 허용 (예|아니오), 방식 \S+ 허용 (예|아니오), 필수 체크 team-tdd (있음|없음), head <8자리> 체크 시작, 예약 결과 \S+/);
+  assert.match(am, /CLAUDE\.md/);
+});
+
+test('GitHub: init-project 가 origin 호스트로 플랫폼을 추정하고 모르면 묻는다, 파일 표·검사가 플랫폼별', () => {
+  const s = read('skills/init-project/SKILL.md');
+  assert.match(s.split('\n---')[0], /GitHub Actions|\.github/);
+  const step1 = section(s, '## 1.').split('\n## ')[0];
+  assert.match(step1, /git remote get-url origin/);
+  assert.match(step1, /github\.com/);
+  assert.match(step1, /gitlab/);
+  assert.match(step1, /묻는다/);
+  assert.match(step1, /"platform"/);
+  const files = section(s, '## 6.').split('\n## ')[0];
+  assert.match(files, /gen-github-actions\.cjs --default-branch/);
+  assert.match(files, /\.github\/workflows\/team-tdd\.yml/);
+  assert.match(files, /\.github\/pull_request_template\.md/);
+  assert.match(files, /\{\{PLATFORM\}\}/);
+  assert.match(files, /glab ci lint.*GitLab/);
+  assert.match(s, /gh pr merge <번호> --auto --merge --match-head-commit/, '자동 머지 칸 GitHub 문구');
+});
+
+test('GitHub: team-setup 3장이 glab·gh 두 갈래(gh 설치·로그인·workflow 권한)', () => {
+  const s = read('templates/project-docs/guide/team-setup.md');
+  const tools = section(s, '## 3.').split('\n## ')[0];
+  assert.match(tools, /GitLab/);
+  assert.match(tools, /glab auth login/);
+  assert.match(tools, /winget install --id GitHub\.CLI|winget install --id GitHub\.cli/);
+  assert.match(tools, /gh auth login/);
+  assert.match(tools, /gh auth refresh -s workflow/);
+  assert.match(tools, /PR 만들어줘/);
+});
+
+test('GitHub: tdd.md 생성 CI 가 두 갈래(.github/workflows/team-tdd.yml, 손 작업은 다른 워크플로 파일), 비밀값은 Actions secrets, $CI_* 는 GitHub 에서 오류', () => {
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  const ci = section(tdd, '## 생성 CI 확장 지점').split('\n## ')[0];
+  assert.match(ci, /\.github\/workflows\/team-tdd\.yml/);
+  assert.match(ci, /다른 워크플로 파일/);
+  assert.match(ci, /Actions secrets/);
+  assert.match(ci, /\$\{\{ secrets\./);
+  assert.match(ci, /\$CI_PROJECT_DIR/);
+  assert.match(ci, /team-tdd.*필수 체크|필수 체크.*team-tdd/);
+  assert.match(ci, /options/, '서비스 준비 확인 options(GitHub 전용)');
+  assert.match(ci, /\[Q13-자리\]/, '실제 GitHub 실행 확인 자리 표시');
+});
+
+test('GitHub: 시작 안내가 두 갈래(gh 준비물·설치·로그인·workflow 권한, PR 만들기·자동 머지, 스크린샷)', () => {
+  const s = readRepo('docs/getting-started.md');
+  for (const k of ['gh (GitHub CLI)', 'winget install --id GitHub.cli', 'brew install gh', 'gh auth login', 'gh auth status', 'gh auth refresh -s workflow', 'gh pr create', '--match-head-commit', '.github/workflows/team-tdd.yml', 'Actions secrets'])
+    assert.ok(s.includes(k), k);
+  assert.match(s, /표준\(플러그인\) 저장소.*프로젝트 저장소|프로젝트 저장소.*표준\(플러그인\) 저장소/, '두 저장소 자리를 나눈다');
+  assert.match(s, /GitHub.*스크린샷|스크린샷.*GitHub/);
+  assert.match(s, /\[Q13-자리\]/);
+});
+
+test('GitHub: sync-with-main·after-merge·review-mr·new-project·dev-workflow 문구가 GitLab 전용이 아니다', () => {
+  assert.match(read('skills/sync-with-main/SKILL.md').split('\n---')[0], /This branch is out-of-date/);
+  assert.match(read('skills/after-merge/SKILL.md').split('\n---')[0], /MR\(PR\)/);
+  assert.match(read('skills/review-mr/SKILL.md').split('\n---')[0], /MR\(PR\)/);
+  assert.match(read('skills/new-project/SKILL.md'), /GitLab 또는 GitHub/);
+  assert.match(read('templates/project-docs/guide/dev-workflow.md'), /GitHub 는 PR 의 Actions|PR 의 GitHub Actions/);
+});
