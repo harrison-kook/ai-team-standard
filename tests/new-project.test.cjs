@@ -595,3 +595,87 @@ test('생성 tdd.config: eGovFrame(mvn) clean 은 mvn, Gradle 은 clean 없음, 
   const web = JSON.parse(file(generate({ ...base, frontends: [{ stack: 'react', name: 'web' }] }), 'tdd.config.json')).profiles.find((p) => p.name === 'web');
   assert.deepEqual(web.isolation, { requirePaths: ['node_modules'] });
 });
+
+// ── 저장소 플랫폼(GitLab·GitHub) ──
+const { generate: genGithub } = require('../plugins/team-tdd/scripts/gen-github-actions.cjs');
+
+test('카탈로그: 저장소 플랫폼 gitlab(기본)·github, 다른 값은 검증 오류', () => {
+  assert.deepEqual(catalog.platforms.map((x) => x.id), ['gitlab', 'github']);
+  assert.ok(validate({ ...base, platform: 'bitbucket', frontends: [{ stack: 'react', name: 'web' }] }).some((e) => /플랫폼/.test(e)));
+  assert.deepEqual(validate({ ...base, platform: 'github', frontends: [{ stack: 'react', name: 'web' }] }), []);
+});
+
+test('GitHub: .github 워크플로·PR 템플릿을 만들고 .gitlab 파일은 만들지 않는다, tdd.config 에 platform', () => {
+  const input = { ...base, defaultBranch: 'master', frontends: [{ stack: 'react', name: 'web' }] };
+  const gh = generate({ ...input, platform: 'github' });
+  const gl = generate(input);
+  assert.ok(!gh.files.some((f) => f.path.startsWith('.gitlab')), gh.files.map((f) => f.path).join(', '));
+  const config = JSON.parse(file(gh, 'tdd.config.json'));
+  assert.equal(config.platform, 'github');
+  assert.equal(file(gh, '.github/workflows/team-tdd.yml'), genGithub(config, { defaultBranch: 'master' }));
+  assert.match(file(gh, '.github/workflows/team-tdd.yml'), /changed-profiles\.cjs/);
+  // PR 템플릿은 MR 템플릿과 같은 원본(두 벌 두지 않는다)
+  assert.equal(file(gh, '.github/pull_request_template.md'), file(gl, '.gitlab/merge_request_templates/Default.md'));
+  // GitLab(기본)은 지금 그대로: platform 키 없음, .github 없음
+  assert.equal(JSON.parse(file(gl, 'tdd.config.json')).platform, undefined);
+  assert.ok(!gl.files.some((f) => f.path.startsWith('.github')));
+  assert.ok(has(gl, '.gitlab-ci.yml'));
+});
+
+test('tools/tdd: 바뀐 프로필 판정 스크립트(changed-profiles.cjs)도 플러그인과 똑같이 복사한다', () => {
+  for (const platform of ['gitlab', 'github']) {
+    const r = generate({ ...base, platform, frontends: [{ stack: 'react', name: 'web' }] });
+    assert.equal(file(r, 'tools/tdd/changed-profiles.cjs'), fs.readFileSync(path.join(PLUGIN, 'scripts/changed-profiles.cjs'), 'utf8'), platform);
+    assert.match(file(r, 'tools/tdd/README.md'), /changed-profiles\.cjs/);
+  }
+});
+
+test('GitHub: CLAUDE.md 저장소 플랫폼 줄·계정·자동 머지(gh --match-head-commit) 문구, README 는 gh', () => {
+  const input = { ...base, frontends: [{ stack: 'react', name: 'web' }] };
+  const ghOff = file(generate({ ...input, platform: 'github' }), 'CLAUDE.md');
+  assert.doesNotMatch(ghOff, /\{\{/);
+  const platformLine = (s) => s.split('\n').find((l) => /저장소 플랫폼/.test(l));
+  assert.match(platformLine(ghOff), /GitHub/);
+  assert.match(platformLine(ghOff), /PR/);
+  assert.match(platformLine(ghOff), /`gh`/);
+  assert.match(platformLine(file(generate(input), 'CLAUDE.md')), /GitLab.*`glab`/);
+  assert.match(ghOff, /계정은 GitHub 계정/);
+  assert.doesNotMatch(ghOff, /glab/);
+  const on = file(generate({ ...input, platform: 'github', autoMerge: 'pipeline' }), 'CLAUDE.md');
+  const line = on.split('\n').find((l) => /자동 머지 예약/.test(l));
+  assert.match(line, /gh pr merge <번호> --auto --merge --match-head-commit <HEAD 해시>/);
+  assert.match(line, /사용자가 PR 생성을 요청/);
+  assert.match(line, /team-tdd/, '필수 체크 이름');
+  assert.match(line, /예약하지 않고/, '저장소 설정이 안 맞으면 예약하지 않는다');
+  assert.doesNotMatch(line, /glab/);
+  // GitLab 문구는 그대로
+  assert.match(file(generate({ ...input, autoMerge: 'pipeline' }), 'CLAUDE.md'), /glab mr merge <번호> --auto-merge --sha/);
+  const readme = file(generate({ ...input, platform: 'github' }), 'README.md');
+  assert.match(readme, /gh/);
+  assert.doesNotMatch(readme, /glab/);
+});
+
+test('GitHub: 결정 파일 영향에 워크플로 파일, 생성 안내에 필수 체크 team-tdd 와 workflow 권한', () => {
+  const r = generate({ ...base, platform: 'github', frontends: [{ stack: 'react', name: 'web' }] });
+  const decision = r.files.find((f) => /^project-docs\/decisions\/\d{8}-dev-process-team-tdd\.md$/.test(f.path)).content;
+  assert.match(decision, /\.github\/workflows\/team-tdd\.yml/);
+  assert.doesNotMatch(decision, /\.gitlab-ci\.yml/);
+  assert.match(decision, /저장소 플랫폼: GitHub/);
+  const notes = r.notes.join('\n');
+  assert.match(notes, /필수 체크.*team-tdd/);
+  assert.match(notes, /gh auth refresh -s workflow/);
+  assert.doesNotMatch(generate({ ...base, frontends: [{ stack: 'react', name: 'web' }] }).notes.join('\n'), /gh auth/);
+});
+
+test('템플릿 CLAUDE.md: 협업 규칙에 저장소 플랫폼 자리({{PLATFORM}})', () => {
+  assert.match(fs.readFileSync(path.join(PLUGIN, 'templates/CLAUDE.md'), 'utf8'), /^- 저장소 플랫폼: \{\{PLATFORM\}\}$/m);
+});
+
+test('생성 화면: 저장소 플랫폼 선택지가 있고 입력에 platform 을 넣는다', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../plugins/team-tdd/scripts/new-project/ui.html'), 'utf8');
+  assert.match(html, /<select id="platform">/);
+  assert.match(html, /o\.platform = \$\('platform'\)\.value/);
+  assert.match(html, /options\(\$\('platform'\), catalog\.platforms\)/);
+  assert.match(html, /remoteHint\(/, '만든 뒤 안내 문구는 플랫폼별(ui-logic remoteHint)');
+  assert.doesNotMatch(html, /GitLab 원격 저장소는 직접 만들어/);
+});

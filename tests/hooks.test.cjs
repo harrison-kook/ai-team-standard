@@ -216,3 +216,16 @@ test('세션 시작 안내: TDD 진행 중이면 기능과 이어 하는 방법�
   assert.match(r.stdout, /OR1-1/);
   assert.doesNotMatch(sessionContext(gitProject()).stdout, /TDD 진행 중/);
 });
+
+test('세션 시작 안내: tdd.config.json 의 platform 이 github 면 "이 저장소: GitHub(PR, gh)" 한 줄, 아니면 없다', () => {
+  const dir = project();
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'tdd.config.json'), 'utf8'));
+  assert.doesNotMatch(sessionContext(dir).stdout, /이 저장소: GitHub/);
+  fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify({ ...cfg, platform: 'github' }));
+  const r = sessionContext(dir);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /이 저장소: GitHub\(PR, gh\)/);
+  // 설정이 깨져 있어도 세션 시작은 막지 않는다
+  fs.writeFileSync(path.join(dir, 'tdd.config.json'), '{ 깨진');
+  assert.equal(sessionContext(dir).status, 0);
+});
