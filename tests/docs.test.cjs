@@ -745,3 +745,17 @@ test('GitHub 결정: 실제 GitHub 실행 확인(Q13)은 S1~S8, 확인을 마칠
   assert.match(q13, /확인 전/);
   assert.doesNotMatch(s, /\[Q13-자리\]/);
 });
+
+test('GitHub 자동 머지(실제 확인 반영): 3단계는 이 SHA 의 첫 job 이 생기면 예약, team-tdd 체크는 앞 job 이 끝난 뒤 생긴다, 5단계 MERGED 는 team-tdd 가 이미 성공이었으면 정상', () => {
+  const gh = section(read('skills/write-mr-description/SKILL.md'), '## GitHub 갈래');
+  const am = section(gh, '### 자동 머지 예약').split('\n### ')[0];
+  const step3 = am.split('\n3. ')[1].split('\n4. ')[0];
+  assert.match(step3, /changes/);
+  assert.match(step3, /team-tdd.*(끝난 뒤|마지막에) 생긴다/);
+  const step5 = am.split('\n5. ')[1].split('\n\n')[0];
+  assert.match(step5, /MERGED/);
+  assert.match(step5, /이미 성공/);
+  assert.match(step5, /정상/);
+  assert.match(am, /예약 결과 (예약됨|즉시 머지됨)/);
+  assert.match(am, /즉시 머지됨/);
+});
