@@ -243,7 +243,7 @@ function junit(src, kotlin, warnings) {
     const display = shown || name;
     const kind = h[1];
     const notes = { ParameterizedTest: '매개변수', RepeatedTest: '반복', TestFactory: '동적 테스트', TestTemplate: '템플릿' };
-    out.push({ pos: namePos, it: item([...enclosing(classes, namePos).map((c) => c.display), display], { note: notes[kind] || '', dynamic: kind === 'TestFactory' || /\{\w*\}/.test(shown || '') }) });
+    out.push({ pos: namePos, it: item([...enclosing(classes, namePos).map((c) => c.display), display], { note: notes[kind] || '', dynamic: kind === 'TestFactory' || (['ParameterizedTest', 'RepeatedTest', 'TestTemplate'].includes(kind) && /\{\w+\}/.test(shown || '')) }) });
   }
   return out.sort((a, b) => a.pos - b.pos).map((x) => x.it);
 }

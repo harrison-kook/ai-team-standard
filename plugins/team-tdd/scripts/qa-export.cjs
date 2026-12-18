@@ -7,7 +7,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { loadQaDocs, aggregate, isSafeName, stripBom } = require('./lib/qa-doc.cjs');
+const { loadQaDocs, aggregate, isSafeName, stripBom, splitIds } = require('./lib/qa-doc.cjs');
 const { buildXlsx } = require('./lib/xlsx.cjs');
 
 const QA_DIR = 'project-docs/qa';
@@ -136,22 +136,30 @@ function mergedEnv(docs) {
   for (const d of docs) {
     for (const e of d.env || []) {
       const k = e['항목'];
-      const v = String(e['값'] || '').trim();
+      const v = String(e['값'] || '').trim().replace(/\s+/g, ' '); // 공백만 다른 값은 같은 값
       if (!map.has(k)) map.set(k, []);
       if (v && !PLACEHOLDER_RE.test(v) && !map.get(k).includes(v)) map.get(k).push(v);
     }
   }
-  return [...map].filter(([, v]) => v.length).map(([k, v]) => `${k}: ${v.join(', ')}`).join('\n');
+  return [...map].filter(([, v]) => v.length).map(([k, v]) => `${k}: ${v.join(' / ')}`).join('\n');
 }
 
 /** 시험 결과서 "격리 검사" 시트: 문서당 한 행(문서·기능ID·명령·판정·HEAD·기준·원문) */
 function isolationSheet(docs) {
-  throw new Error('구현 전');
+  const headers = ['문서', '기능ID', '명령', '판정', 'HEAD', '기준', '원문'];
+  const verdict = (v) => ({ v, s: v === 'PASS' ? 'pass' : v === 'FAIL' || v === 'ERROR' ? 'fail' : 'body' });
+  const rows = docs.map((d) => {
+    const x = d.isolation || { command: '', verdict: '', head: '', base: '', raw: '' };
+    return [B(d.file), B((d.meta.features || []).join(', ')), B(x.command), verdict(x.verdict), B(x.head), B(x.base), B(x.raw)];
+  });
+  return tableSheet('격리 검사', [22, 12, 40, 8, 12, 24, 60], headers, rows.length ? rows : [[B('해당 없음')]]);
 }
 
 /** 집계 결과와 표지 정보로 두 통합 문서 정의를 만든다 */
 function buildWorkbooks(agg, cover, docs = []) {
-  const features = [...new Set(agg.cases.map((c) => c['기능ID']))];
+  // 범위: 기능ID 칸을 나눠 중복 없이 정렬, 빈 칸이 있으면 끝에 "공통"
+  const features = [...new Set(agg.cases.flatMap((c) => splitIds(c['기능ID'])))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  if (agg.cases.some((c) => !splitIds(c['기능ID']).length)) features.push('공통');
   const caseCols = ['시험ID', '요구사항ID', '기능ID', '화면ID', '시험 항목', '구분', '사전조건', '시험 절차', '입력 데이터', '예상 결과', '자동화 테스트'];
   const overview = {
     name: '시험 개요',
@@ -207,9 +215,12 @@ function buildWorkbooks(agg, cover, docs = []) {
       [L('미시험'), N(s.untested)],
       [L('통과율'), RATE(s.rate)],
       ['통과율 = Pass ÷ (전체 − N/A). 미시험은 분모에 포함한다.'],
+      [`격리 검사: 문서 ${docs.length}개 중 PASS ${docs.filter((d) => d.isolation && d.isolation.verdict === 'PASS').length} (시트 "격리 검사")`],
       [],
       ['기능ID', '전체', 'Pass', 'Fail', 'N/A', '미시험', '통과율'].map(H),
       ...agg.byFeature.map((f) => [B(f.feature), N(f.total), N(f.pass), N(f.fail), N(f.na), N(f.untested), RATE(f.rate)]),
+      [],
+      ['기능ID 가 여럿인 케이스는 시험ID 의 기능ID 한 곳에만 센다(합계 = 전체). 기능ID 가 빈 케이스는 공통.'],
       [],
       ['심각도', '열림', '조치', '종료', '계'].map(H),
       ...sev,
@@ -237,7 +248,7 @@ function buildWorkbooks(agg, cover, docs = []) {
   const book = (title, sheets) => ({ title, creator: cover.author, created: cover.date, sheets });
   return {
     procedure: book('시험 절차서', [coverSheet(cover, '시험 절차서', cover.docNumber.procedure), revisionSheet(cover), overview, caseSheet, traceSheet]),
-    result: book('시험 결과서', [coverSheet(cover, '시험 결과서', cover.docNumber.result), revisionSheet(cover), summary, resultSheet, defectSheet]),
+    result: book('시험 결과서', [coverSheet(cover, '시험 결과서', cover.docNumber.result), revisionSheet(cover), summary, isolationSheet(docs), resultSheet, defectSheet]),
   };
 }
 
@@ -257,12 +268,14 @@ function exportQa(opts = {}) {
   );
   const fmt = (w) => (typeof w === 'string' ? w : `${w.file}:${w.line}: ${w.message}`);
   const res = { errors: loaded.errors, warnings: [...loaded.warnings.map(fmt), ...coverWarnings], files: [], aggregate: agg, docs: loaded.docs.length };
-  if (res.errors.length || opts.check) return res;
+  if (res.errors.length) return res;
+  // --check 도 버전을 본다(형식 오류가 먼저, 그다음 버전)
   if (!isSafeName(cover.version)) {
     const e = new Error(`버전 "${cover.version}"(--version 또는 ${QA_DIR}/qa-docs.json 의 version)은 파일 이름에 쓸 수 없습니다. 영문·숫자·. _ - 만 쓰고 .. 은 안 됩니다`);
     e.exitCode = 2;
     throw e;
   }
+  if (opts.check) return res;
   const books = buildWorkbooks(agg, cover, docs);
   const out = opts.out ? path.resolve(root, opts.out) : path.join(root, 'local', 'qa-export');
   fs.mkdirSync(out, { recursive: true });

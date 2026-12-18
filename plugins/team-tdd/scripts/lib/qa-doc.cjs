@@ -28,6 +28,7 @@ const CASE_ID_RE = /^TC-(.+)-(\d{3})$/;
 const DEFECT_ID_RE = /^DF-(.+)-(\d{2})$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PLACEHOLDER_RE = /<[^<>\s][^<>]*>/;
+const ISOLATION_TITLE = '격리 검사';
 
 /** 실제 달력 날짜인 YYYY-MM-DD 인가(2026-13-45·2026-02-30 은 아니다) */
 function isDate(s) {
@@ -98,7 +99,7 @@ const isSeparator = (line) => /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(li
 
 /** 마크다운 한 파일을 읽는다. 오류·경고는 { file, line, message } */
 function parseQaDoc(text, file) {
-  const out = { file, meta: {}, env: [], cases: [], results: [], defects: [], reviews: [], screens: [], errors: [], warnings: [] };
+  const out = { file, meta: {}, env: [], cases: [], results: [], defects: [], reviews: [], screens: [], isolation: null, errors: [], warnings: [] };
   const err = (line, message) => out.errors.push({ file, line, message });
   const warn = (line, message) => out.warnings.push({ file, line, message });
   text = stripBom(text);
@@ -124,13 +125,17 @@ function parseQaDoc(text, file) {
   const sections = new Map();
   let current = null;
   let inCode = false;
+  const isoLines = []; // "## 격리 검사" 절의 코드 블록 줄
   for (let i = fm ? fm.lines : 0; i < lines.length; i++) {
     const l = lines[i];
     if (/^\s*(```|~~~)/.test(l)) {
       inCode = !inCode;
       continue;
     }
-    if (inCode) continue;
+    if (inCode) {
+      if (current && current.title === ISOLATION_TITLE && sections.get(ISOLATION_TITLE) === current) isoLines.push(l);
+      continue;
+    }
     if (l.startsWith('## ')) {
       current = { title: l.slice(3).trim(), lines: [] };
       if (!sections.has(current.title)) sections.set(current.title, current);
@@ -181,6 +186,14 @@ function parseQaDoc(text, file) {
     }
   }
 
+  // 격리 검사(코드 블록). 결과서 "격리 검사" 시트에 쓴다. 없거나 결과 줄이 없으면 경고만
+  const iso = sections.get(ISOLATION_TITLE);
+  if (!iso) warn(0, `"## ${ISOLATION_TITLE}" 절이 없습니다(결과서 격리 검사 시트가 빈칸이 된다)`);
+  else {
+    out.isolation = parseIsolation(isoLines);
+    if (!out.isolation.verdict) warn(iso.lines.length ? iso.lines[0].no - 1 : 0, `"## ${ISOLATION_TITLE}" 절에 결과 줄(OK: 테스트 격리 검사 통과 … 또는 FAIL)이 없습니다. check-test-isolation 출력을 코드 블록에 붙입니다`);
+  }
+
   // 값 검사
   for (const [key, cols] of Object.entries(ALLOWED)) {
     for (const row of out[key]) {
@@ -200,7 +213,7 @@ function parseQaDoc(text, file) {
     }
     const idm = CASE_ID_RE.exec(id);
     if (!idm) err(c.line, `시험ID "${id}" 는 TC-<기능ID>-<세 자리 번호> 형식이어야 합니다(예: TC-OR1-001)`);
-    else if (idm[1] !== c['기능ID']) warn(c.line, `시험ID ${id} 의 기능ID 부분(${idm[1]})과 기능ID 열(${c['기능ID']})이 다릅니다`);
+    else if (splitIds(c['기능ID']).length && !splitIds(c['기능ID']).includes(idm[1])) warn(c.line, `시험ID ${id} 의 기능ID 부분(${idm[1]})과 기능ID 열(${c['기능ID']})이 다릅니다`);
     if (caseIds.has(id)) err(c.line, `시험ID ${id} 가 이 문서에 두 번 있습니다`);
     caseIds.add(id);
   }
@@ -274,7 +287,8 @@ function aggregate(docs, opts = {}) {
     .filter(inRange)
     .slice()
     .sort((a, b) => String(a.meta.date || '').localeCompare(String(b.meta.date || '')) || String(a.file).localeCompare(String(b.file)));
-  const want = (featureId) => !opts.features || !opts.features.length || opts.features.includes(featureId);
+  // 기능ID 칸이 "AC1, AC3" 처럼 여럿이면 하나라도 맞으면 넣는다
+  const want = (cell) => !opts.features || !opts.features.length || splitIds(cell).some((f) => opts.features.includes(f));
 
   const cases = new Map(); // 시험ID → 최신 케이스
   const history = new Map(); // 시험ID → [{date, verdict, row, doc}]
@@ -338,15 +352,19 @@ function aggregate(docs, opts = {}) {
     s.rate = denom > 0 ? s.pass / denom : null;
     return s;
   };
-  const features = [...new Set(results.map((r) => r['기능ID']))].sort(byId);
-  const byFeature = features.map((f) => ({ feature: f, ...count(results.filter((r) => r['기능ID'] === f)) }));
+  // 기능별 집계: 케이스 하나를 한 기능ID 에만 센다(summaryFeature, 합계 = 전체). 공통은 끝에
+  const features = [...new Set(results.map(summaryFeature))].sort((a, b) => (a === '공통') - (b === '공통') || byId(a, b));
+  const byFeature = features.map((f) => ({ feature: f, ...count(results.filter((r) => summaryFeature(r) === f)) }));
   const defectList = [...defects.keys()].sort(byId).map((k) => defects.get(k));
   return { cases: caseList, results, defects: defectList, summary: count(results), byFeature, errors: [] };
 }
 
 /** 기능ID 칸 값("AC1, AC3")을 나눈 목록(앞뒤 공백·빈 값 제외) */
 function splitIds(v) {
-  throw new Error('구현 전');
+  return String(v === null || v === undefined ? '' : v)
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
 }
 
 /**
@@ -354,7 +372,10 @@ function splitIds(v) {
  * 여럿이면 시험ID 의 기능ID 부분(칸에 있으면), 아니면 칸의 첫 값.
  */
 function summaryFeature(c) {
-  throw new Error('구현 전');
+  const ids = splitIds(c['기능ID']);
+  if (!ids.length) return '공통';
+  const m = CASE_ID_RE.exec(String(c['시험ID'] || ''));
+  return m && ids.includes(m[1]) ? m[1] : ids[0];
 }
 
 /**
@@ -362,7 +383,17 @@ function summaryFeature(c) {
  * @returns { command, verdict: 'PASS'|'FAIL'|'ERROR'|'', head, base, raw }
  */
 function parseIsolation(lines) {
-  throw new Error('구현 전');
+  const ls = (lines || []).map((l) => String(l));
+  const command = ls.filter((l) => l.startsWith('$ ')).map((l) => l.slice(2).trim()).join('\n');
+  const has = (re) => ls.some((l) => re.test(l.trim()));
+  const verdict = has(/^FAIL\b/) ? 'FAIL' : has(/^ERROR\b/) ? 'ERROR' : has(/^OK: 테스트 격리 검사 통과/) ? 'PASS' : '';
+  let head = '';
+  let base = '';
+  for (const l of ls) {
+    const m = /HEAD ([0-9a-f]{7,40}), 기준 (.+?) ([0-9a-f]{7,40})\)/.exec(l);
+    if (m) [head, base] = [m[1], `${m[2]} ${m[3]}`];
+  }
+  return { command, verdict, head, base, raw: ls.join('\n') };
 }
 
 /** 브랜치 이름(<접두어>/<기능ID>-<계정>-<YYMMDD>)에서 기능ID. 공통 작업(common-…)·규칙 밖은 null */
