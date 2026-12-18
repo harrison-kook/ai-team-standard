@@ -75,12 +75,12 @@ GitHub 에는 PR 첨부 업로드 공개 API 가 없다. 올리지 않는다. �
    - 브랜치 보호: `gh api repos/{owner}/{repo}/branches/<기본 브랜치> --jq '.protection.required_status_checks.contexts'` (`required_status_checks`)
    - 규칙 세트: `gh api repos/{owner}/{repo}/rules/branches/<기본 브랜치> --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context]'`
    - 비어 있거나 `team-tdd`가 없으면 예약하지 않는다(비공개 저장소는 요금제에 따라 브랜치 보호를 못 쓴다 — 그때도 예약하지 않는다).
-3. 체크 시작: `gh pr view <번호> --json headRefOid,statusCheckRollup` — `headRefOid`가 `git rev-parse HEAD`와 같고 `statusCheckRollup`에 이 SHA 의 `team-tdd`가 생길 때까지 간격을 두고 다시 본다.
+3. 체크 시작: `gh pr view <번호> --json headRefOid,statusCheckRollup` — `headRefOid`가 `git rev-parse HEAD`와 같고 `statusCheckRollup`에 이 SHA 의 워크플로 job 이 하나라도(보통 `changes`) 생길 때까지 간격을 두고 다시 본다. `team-tdd` 체크는 앞 job 이 모두 끝난 뒤 마지막에 생긴다. 2단계에서 필수 체크로 확인했으므로 GitHub 는 그것이 생겨 성공할 때까지 기다린다.
 4. 예약: `gh pr merge <번호> --auto --merge --match-head-commit <HEAD 해시>` (`--merge` 자리에 CLAUDE.md 가 정한 방식). `--match-head-commit`은 확인한 커밋 뒤 누가 push 했으면 거부하게 한다.
-5. 확인: `gh pr view <번호> --json state,autoMergeRequest` — `autoMergeRequest`가 있으면 예약됨. `state`가 `MERGED`면 체크를 기다리지 않고 바로 머지된 것이다(2단계 판정이 틀렸다). 바로 사용자에게 알린다.
+5. 확인: `gh pr view <번호> --json state,autoMergeRequest` — `autoMergeRequest`가 있으면 예약됨. `state`가 `MERGED`면 GitHub 가 바로 머지한 것이다. 예약할 때 이 head 의 `team-tdd`가 이미 성공이었으면 정상이다(조건이 이미 맞으면 바로 머지한다, 결과는 "즉시 머지됨"). 그렇지 않았는데 `MERGED`면 2단계 판정이 틀린 것이니 바로 사용자에게 알린다.
 
 1~5 결과는 PR 설명 끝이나 보고에 한 줄로 남긴다(GitLab 판의 "head_pipeline sha = HEAD" 기록과 같은 이유):
 `자동 머지 확인: auto-merge 허용 예, 방식 merge 허용 예, 필수 체크 team-tdd 있음, head <8자리> 체크 시작, 예약 결과 예약됨`
-(안 맞은 항목은 "아니오"·"없음"으로, 예약 결과는 "예약 안 함(이유)"·"즉시 머지됨"으로 적는다.)
+(안 맞은 항목은 "아니오"·"없음"으로, 예약 결과는 "예약됨"·"즉시 머지됨(team-tdd 이미 성공)"·"예약 안 함(이유)"으로 적는다.)
 
 체크가 실패하면 고치려고 다시 push 하지 않는다. 실패한 체크와 PR 주소를 사용자에게 알린다. 허용이 없으면 예약하지 않고 PR 주소만 알린다.
