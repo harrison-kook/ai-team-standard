@@ -65,7 +65,8 @@ cp "${CLAUDE_PLUGIN_ROOT}/scripts/lib/tdd-config.cjs" "${CLAUDE_PLUGIN_ROOT}/scr
 | `CLAUDE.md` | `CLAUDE.md` | `{{...}}`를 3단계 답으로 채운다. `{{PROFILE_TABLE}}`은 프로필·폴더·테스트·빌드·실행 명령 표. `{{PLATFORM}}`은 1단계 플랫폼: GitLab "GitLab — MR(merge request), `glab`, CI 는 `.gitlab-ci.yml`", GitHub "GitHub — PR(pull request, 규칙·스킬의 "MR"), `gh`, CI 는 GitHub Actions(`.github/workflows/team-tdd.yml`)" |
 | `project-docs/decisions/README.md`, `_template.md` | `project-docs/decisions/` | |
 | `project-docs/open-issues/README.md`, `_template.md` | `project-docs/open-issues/` | |
-| `project-docs/guide/tdd.md`, `dev-workflow.md`, `team-setup.md` | `project-docs/guide/` | |
+| `project-docs/guide/tdd.md`, `dev-workflow.md`, `team-setup.md`, `qa.md` | `project-docs/guide/` | `guide/qa.md`는 시험 문서 규칙 |
+| `project-docs/qa/_template.md`, `README.md`, `qa-docs.json` | `project-docs/qa/` | 시험 문서 템플릿과 엑셀 표지 설정(자리표시자). 이미 있으면 덮어쓰지 않는다. 초안은 `tools/tdd/qa-draft.cjs`, 엑셀은 `tools/tdd/qa-export.cjs` |
 | `project-docs/specs/README.md` | `project-docs/specs/README.md` | 기준 문서 원본을 커밋하는 자리. 3단계에서 이름을 받은 문서의 원본을 여기에 커밋하라고 안내한다 |
 | GitLab: `.gitlab/merge_request_templates/Default.md` / GitHub: `.github/pull_request_template.md` | `gitlab/merge_request_templates/Default.md` | 두 플랫폼이 같은 원본을 쓴다 |
 | `.claude/rules/_example.md` | `claude/rules-example.md` | 영역 규칙 예시 |

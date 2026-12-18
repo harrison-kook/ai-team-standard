@@ -343,7 +343,7 @@ function generate(input) {
   add('CLAUDE.md', read('templates/CLAUDE.md').replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => (k in fill ? fill[k] : m)));
 
   // 4. project-docs, MR 템플릿, .claude
-  for (const p of ['decisions/README.md', 'decisions/_template.md', 'open-issues/README.md', 'open-issues/_template.md', 'specs/README.md', 'guide/tdd.md', 'guide/dev-workflow.md', 'guide/team-setup.md', 'qa/_template.md', 'qa/README.md', 'qa/qa-docs.json']) {
+  for (const p of ['decisions/README.md', 'decisions/_template.md', 'open-issues/README.md', 'open-issues/_template.md', 'specs/README.md', 'guide/tdd.md', 'guide/dev-workflow.md', 'guide/team-setup.md', 'guide/qa.md', 'qa/_template.md', 'qa/README.md', 'qa/qa-docs.json']) {
     add(`project-docs/${p}`, withBranch(read(`templates/project-docs/${p}`)));
   }
   // MR·PR 템플릿은 같은 원본(두 벌 두지 않는다)

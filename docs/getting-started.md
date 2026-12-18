@@ -94,9 +94,10 @@ npm run new-project -- --parent D:/work      # 만들 위치 지정
 | 파일 | 역할 |
 |---|---|
 | `tdd.config.json` | 프로필(언어·폴더)마다 테스트·구현 경로, 테스트·빌드·Red 확인·실행 명령. 역할 hook·격리 검사·CI 가 모두 읽는다 |
-| `tools/tdd/` | 격리 검사(`check-test-isolation.cjs`)·결정 목록(`list-docs.cjs`)·바뀐 프로필 판정(`changed-profiles.cjs`, GitHub Actions) 복사본. 플러그인 없는 PC·CI 도 쓴다. 직접 고치지 않는다 |
+| `tools/tdd/` | 격리 검사(`check-test-isolation.cjs`)·결정 목록(`list-docs.cjs`)·바뀐 프로필 판정(`changed-profiles.cjs`, GitHub Actions)·시험 문서 초안(`qa-draft.cjs`)·제출용 엑셀(`qa-export.cjs`) 복사본. 플러그인 없는 PC·CI 도 쓴다. 직접 고치지 않는다 |
 | `CLAUDE.md` | 이 프로젝트만의 규칙: 기본 브랜치, 브랜치 이름, 식별자, 기준 문서 우선순위, 기술 스택, 저장소 플랫폼, 자동 머지 예약 허용 여부 |
-| `project-docs/guide/` | `tdd.md`(TDD·격리 검사·병렬 라인 DB 규칙), `dev-workflow.md`(역할과 요청 예시), `team-setup.md`(개인 설정) |
+| `project-docs/guide/` | `tdd.md`(TDD·격리 검사·병렬 라인 DB 규칙), `dev-workflow.md`(역할과 요청 예시), `team-setup.md`(개인 설정), `qa.md`(시험 문서) |
+| `project-docs/qa/` | MR 마다 남기는 시험 문서(`<YYYYMMDD>-<기능ID>.md`)와 템플릿·엑셀 표지 설정(`qa-docs.json`). 핵심 스크린샷은 `assets/<기능ID>/` |
 | `project-docs/decisions/`, `open-issues/` | 확정된 결정·미결 사항을 파일 하나씩 |
 | `project-docs/specs/` | 기준 문서(기능 정의·화면설계서 등) 원본 |
 | GitLab: `.gitlab/merge_request_templates/Default.md` / GitHub: `.github/pull_request_template.md` | MR(PR) 설명 템플릿(같은 원본) |
@@ -129,6 +130,7 @@ Claude Code 에서 "OR1 작업 시작"처럼 기능ID 와 함께 요청한다. �
 | 13. 머지 | **머지는 사람이 한다** | — |
 | 14. 정리 | "머지했어" | `/team-tdd:after-merge`: 기본 브랜치 최신화, 머지된 브랜치 정리 |
 
+- **시험 문서**: 8단계 점검 뒤 `node tools/tdd/qa-draft.cjs origin/<기본 브랜치>`로 `project-docs/qa/<YYYYMMDD>-<기능ID>.md` 초안을 만든다(새로 더한 테스트 이름으로 케이스 표). 사람이 사전조건·절차·예상 결과를 다듬고 결과 표를 채우며, 화면 기능은 9단계 화면 대조 결과도 옮긴다. MR 과 함께 커밋한다. 제출용 엑셀은 `node tools/tdd/qa-export.cjs --version <버전>`(`project-docs/guide/qa.md`).
 - 진행 중(4~7단계)에는 메인 세션도 테스트·구현 파일을 직접 고치지 못한다(hook). 고칠 점은 해당 역할 에이전트에게 다시 시킨다.
 - 이미 통과하는 것이 정상인 회귀 방지 테스트는 `test(guard):`(기능ID 와 함께 `test(OR1,guard):`)로 커밋한다. 새 동작의 테스트에는 쓰지 않는다.
 - 보기만 바꾸는 변경은 `feat:` 뒤 `style:` 커밋.
@@ -178,6 +180,7 @@ Claude Code 에서 "OR1 작업 시작"처럼 기능ID 와 함께 요청한다. �
 | GitLab: MR 에 스크린샷 첨부가 400 | `glab api -F file=@...`는 멀티파트가 아니다. curl 멀티파트로 올린다. 토큰은 환경변수 `GITLAB_TOKEN` 또는 `glab config get token`으로 셸 변수에 읽어 쓰고 출력하지 않는다:<br>PowerShell `curl.exe --silent --fail --header "PRIVATE-TOKEN: $token" --form "file=@local/screens/OR1/화면.png" "https://<gitlab-host>/api/v4/projects/<프로젝트 ID>/uploads"`<br>Git Bash 는 `curl`(같은 인자) |
 | GitHub: 워크플로 파일이 든 push 가 거부된다(`workflow` scope) | `gh auth refresh -s workflow`로 토큰에 권한을 더하고 다시 push 한다 |
 | GitHub: 자동 머지를 예약하지 않았다고 한다 | 보고의 "자동 머지 확인:" 줄에서 안 맞은 항목을 본다. 저장소 Settings > General "Allow auto-merge", 기본 브랜치 필수 체크 `team-tdd`(비공개 저장소는 요금제에 따라 못 쓴다) |
+| `qa-export.cjs --check`(또는 엑셀 생성)가 `파일:줄: … 표 머리글이 템플릿과 다릅니다` | 시험 문서의 절 제목·표 머리글은 템플릿 그대로 둔다(열 추가·순서 변경 금지). 셀 안 줄바꿈은 `<br>`, `\|`. 정해진 값(구분·판정·심각도)과 ID 형식은 `project-docs/guide/qa.md` 1절 |
 | 역할 세션에서 환경변수가 안 먹는다(VS Code) | 터미널에서 띄운다. PowerShell `$env:AI_ROLE="test-writer"; claude`, Git Bash `AI_ROLE=test-writer claude` |
 
 ---

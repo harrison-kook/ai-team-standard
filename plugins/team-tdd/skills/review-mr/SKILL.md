@@ -23,6 +23,7 @@ description: MR(PR)을 올리기 전(또는 리뷰할 때) team-tdd 공통 규�
 13. 테스트 값이 결정의 허용 범위 안인지, 같은 규칙(길이·형식·코드)을 테스트끼리 다르게 가정하지 않는지.
 14. 기존 테스트의 기대값을 바꾸거나 지운 `test:` 커밋: 원래 지키던 성질(권한·경계·오류)이 다른 테스트로 남는지, 근거 결정이 MR 설명의 "기존 테스트 변경"에 있는지.
 15. 격리 확인 HEAD 와 MR HEAD: 격리 검사 통과 줄의 `HEAD <해시>`가 MR HEAD 와 다르면 `git log --no-merges <확인 HEAD>..<MR HEAD>`를 본다. 비어 있고(대상 브랜치 merge 커밋만) merge 에 충돌 해결이 없으면(`git show --cc <merge 커밋>`이 비어 있음) **Red 확인 결과만** 재사용하고 MR 설명에 "격리 확인 HEAD <해시>, 이후 main merge 만"을 적는다. Green 은 MR HEAD 의 CI 결과(빌드·테스트 job)나 MR HEAD 에서 `--green`을 다시 돌려 본다(merge 로 들어온 대상 브랜치 변경과 합쳐 통과하는지는 재사용할 수 없다). 그 밖(새 커밋·충돌 해결)은 격리 검사를 다시 돌린다.
+16. 시험 문서: 기능 변경 MR 에 `project-docs/qa/<YYYYMMDD>-<기능ID>.md`가 있는지, 형식 검사 `node tools/tdd/qa-export.cjs --check`가 통과하는지(표 머리글·정해진 값), 결과 판정 빈칸(미시험)과 Fail 인데 결함ID 가 없는 행, 화면이 있는 기능의 "화면 대조" 절(차이 표·핵심 스크린샷). 형식은 `project-docs/guide/qa.md`.
 
 ## 저장소 규칙
 CLAUDE.md 와 바뀐 파일에 해당하는 `.claude/rules/*.md`(머리말 `paths:`)의 규칙을 항목으로 추가해 점검한다.
