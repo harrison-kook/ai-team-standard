@@ -448,3 +448,32 @@ test('secretVariableWarnings: isolation.env 의 비밀값으로 보이는 값·�
   assert.doesNotMatch(w, /OK_REF|FLYWAY/);
   assert.doesNotMatch(w, /plain-secret-1|pw-xyz/);
 });
+
+// ---------- v0.9.0 GitHub: platform ----------
+
+test('loadConfig·platformOf: platform 은 gitlab·github, 없으면 gitlab, 다른 값은 오류', () => {
+  const { platformOf } = require('../plugins/team-tdd/scripts/lib/tdd-config.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-config-pf-'));
+  const write = (platform) => fs.writeFileSync(path.join(dir, 'tdd.config.json'), JSON.stringify({ platform, profiles: [{ name: 'p', main: ['src/**'], test: ['tests/**'] }] }));
+  write('github');
+  assert.equal(platformOf(loadConfig(dir)), 'github');
+  write('gitlab');
+  assert.equal(platformOf(loadConfig(dir)), 'gitlab');
+  write(undefined);
+  assert.equal(platformOf(loadConfig(dir)), 'gitlab');
+  for (const bad of ['bitbucket', 'GitHub', '', 1]) {
+    write(bad);
+    assert.throws(() => loadConfig(dir), /platform.*gitlab.*github/, JSON.stringify(bad));
+  }
+});
+
+test('secretVariableWarnings: GitHub 이면 Actions secrets, GitLab 이면 GitLab CI 변수 문구', () => {
+  const { secretVariableWarnings } = require('../plugins/team-tdd/scripts/lib/tdd-config.cjs');
+  const profiles = [{ name: 'p', ci: { variables: { DB_PASSWORD: 'plain', DB_URL: 'postgres://a:b@h/d' } } }];
+  const gh = secretVariableWarnings({ platform: 'github', profiles }).join('\n');
+  assert.match(gh, /Actions secrets/);
+  assert.doesNotMatch(gh, /GitLab CI 변수/);
+  const gl = secretVariableWarnings({ profiles }).join('\n');
+  assert.match(gl, /GitLab CI 변수/);
+  assert.doesNotMatch(gl, /Actions secrets/);
+});

@@ -284,3 +284,12 @@ test('비밀값 경고: 변수 값 안의 사용자정보(://…:…@)를 이름
   assert.match(w, /services/, 'services 위치를 알려 준다');
   assert.doesNotMatch(w, /s3cr3t|tok9|pw1|pw2|hong|app:/, '경고에 값을 넣지 않는다');
 });
+
+test('services 객체의 GitHub 전용 options 는 GitLab CI 에 넣지 않고 경고한다', () => {
+  const { generate, warnings } = require('../plugins/team-tdd/scripts/gen-gitlab-ci.cjs');
+  const cfg = { profiles: [{ name: 'api', preset: 'java-gradle', main: ['src/main/**'], test: ['src/test/**'], ci: { services: [{ name: 'example/db:1', alias: 'db', options: '--health-cmd "x"' }] } }] };
+  const yml = generate(cfg);
+  assert.doesNotMatch(yml, /options|health-cmd/);
+  assert.match(yml, /"alias":"db"/);
+  assert.match(warnings(cfg).join('\n'), /options.*GitLab 에는 없는 키/);
+});
