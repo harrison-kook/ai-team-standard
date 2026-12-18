@@ -799,12 +799,13 @@ test('B-7 생성: .claude/rules/_example.md 의 paths 가 프로필 폴더(backe
   assert.match(md, /# 주문 영역 규칙/, '본문은 템플릿 그대로');
 });
 
-test('B-7 rulesExample: /** 로 끝나는 폴더 글롭만 쓰고, 그런 글롭이 없는 프로필은 <폴더>/**/order/**', () => {
+test('B-7 rulesExample: 글롭의 와일드카드 앞 폴더(프로필 폴더보다 깊은 것)마다 <폴더>/**/order/**, 그런 폴더가 없는 프로필은 <프로필 폴더>/**/order/**', () => {
   const tpl = fs.readFileSync(path.join(PLUGIN, 'templates/claude/rules-example.md'), 'utf8');
   const md = rulesExample(tpl, [
-    { name: 'backend', dir: 'backend', main: ['backend/app/**/*.py'], test: ['backend/**/test_*.py'] },
+    { name: 'backend', dir: 'backend', main: ['backend/src/**/*.py', 'backend/app/**/*.py'], test: ['backend/tests/**', 'backend/**/test_*.py'] },
     { name: 'web', dir: 'frontend/web', main: ['frontend/web/src/**'], test: ['frontend/web/**/*.spec.ts'] },
+    { name: 'tool', dir: 'tool', main: ['tool/**/*.go'], test: ['tool/**/*_test.go'] },
   ]);
-  assert.deepEqual(pathsOf(md), ['backend/**/order/**', 'frontend/web/src/**/order/**']);
+  assert.deepEqual(pathsOf(md), ['backend/src/**/order/**', 'backend/app/**/order/**', 'backend/tests/**/order/**', 'frontend/web/src/**/order/**', 'tool/**/order/**']);
   assert.equal(md.split('---').slice(2).join('---'), tpl.split('---').slice(2).join('---'), '머리말 밖은 그대로');
 });
