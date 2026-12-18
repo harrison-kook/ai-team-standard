@@ -80,6 +80,25 @@ function gradleWrapper(target, version) {
   }
 }
 
+/**
+ * git add 뒤 gradle wrapper 의 gradlew 를 인덱스에 실행 파일(100755)로 올린다.
+ * Windows 는 chmod 가 git 에 반영되지 않아(core.fileMode=false) update-index 로 한다.
+ * @returns 실행 비트를 준 경로(저장소 기준) 목록
+ */
+function markExecutable(dir, gen) {
+  throw new Error('구현 전');
+}
+
+/**
+ * JS 프로필(package.json 있고 package-lock.json 없음)마다 `<npm> install --package-lock-only` 로 lock 파일을 만든다.
+ * CI 는 npm ci 라 lock 이 첫 커밋에 있어야 한다. 실패해도 생성은 계속한다(단계 실패로 보이고 안내한다).
+ * @param opts { lock: false 면 건너뜀, npm: npm 명령(기본 환경변수 TEAM_TDD_NPM, 없으면 npm) }
+ * @returns 단계 목록 [{ name, ok, message }]
+ */
+function ensurePackageLock(dir, gen, opts = {}) {
+  throw new Error('구현 전');
+}
+
 function git(dir, ...args) {
   return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
@@ -177,4 +196,4 @@ function marketplaceUrlFrom(dir) {
   }
 }
 
-module.exports = { writeProject, ProjectError, findGradle, gitAuthor, marketplaceUrlFrom };
+module.exports = { writeProject, ProjectError, findGradle, gitAuthor, marketplaceUrlFrom, markExecutable, ensurePackageLock };
