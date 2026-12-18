@@ -465,6 +465,6 @@ test('A-3 ensurePackageLock: lock 이 이미 있거나 JS 가 아니면 건너�
   assert.deepEqual(ensurePackageLock(none.dir, generate(options), { npm: FAILING_NPM }), []);
   assert.equal(fs.readFileSync(path.join(none.dir, 'frontend/web/package-lock.json'), 'utf8'), '{"keep":true}\n');
 
-  const py = writeProject(generate({ ...options, backend: { stack: 'fastapi' }, frontends: [] }), { parentDir: parent, git: false, verify: false });
+  const py = writeProject(generate({ ...options, backend: { stack: 'fastapi' }, frontends: [] }), { parentDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-')), git: false, verify: false });
   assert.ok(!py.steps.some((s) => s.name.startsWith('package-lock')));
 });
