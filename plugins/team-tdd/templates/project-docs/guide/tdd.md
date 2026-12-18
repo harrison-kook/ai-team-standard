@@ -71,7 +71,7 @@ node tools/tdd/check-test-isolation.cjs origin/{{DEFAULT_BRANCH}}     # 작업 �
 - **사람 리뷰 게이트**: `test:` 커밋 직후(구현 전)에는 `--red-only`로 새 테스트가 Red 인지 먼저 본다(HEAD 가 `test:` 커밋이어야 한다. 마지막 구현 이후의 `test:` 커밋들만 본다). 구현 뒤에는 옵션 없이(또는 `--green`) 돌린다.
 - `--green`은 HEAD 의 `testCommand`도 돌린다. **바뀐 프로필만** 돈다: `origin/<기본 브랜치>...HEAD`에서 바뀐 파일이 그 프로필의 `main`·`test`에 들거나, 루트가 아닌 프로필이면 `dir` 아래에 있을 때(빌드 파일 포함). `tdd.config.json`이 바뀌면 모든 프로필. 건너뛴 프로필은 INFO 로 알린다. 모든 프로필은 `--green-all`, 한 프로필은 `--profile <이름>`.
 - 시작 점검: checkout 전에 Red·Green 대상 프로필의 `isolation.requirePaths`(예: `node_modules`)와 `isolation.preflight`를 본다. 실패하면 Red 를 돌리지 않고 ERROR(종료 2).
-- 통과 줄에 확인한 HEAD 와 기준의 짧은 해시가 나온다(`OK: 테스트 격리 검사 통과 (HEAD 1a2b3c4d, 기준 origin/main 5e6f7a8b)`). MR HEAD 가 이와 다르면 `review-mr`의 규칙을 따른다.
+- 통과 줄에 확인한 HEAD 와 기준의 짧은 해시가 나온다(`OK: 테스트 격리 검사 통과 (HEAD 1a2b3c4d, 기준 origin/{{DEFAULT_BRANCH}} 5e6f7a8b)`). MR HEAD 가 이와 다르면 `review-mr`의 규칙을 따른다.
 - 격리 검사의 checkout 은 저장소 훅을 돌리지 않고, `git lfs`가 없으면 LFS filter 도 끈다(git-lfs 없는 CI 이미지의 LFS 훅 실패 방지).
 
 ### 외부 의존(DB 등) 테스트
