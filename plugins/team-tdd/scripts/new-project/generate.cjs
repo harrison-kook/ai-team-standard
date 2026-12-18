@@ -114,6 +114,12 @@ const NAME_RE = /^[a-z][a-z0-9-]{1,48}[a-z0-9]$/;
 const APP_RE = /^[a-z][a-z0-9-]{0,30}$/;
 const PKG_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
+/** Git 주소의 마지막 경로 이름(.git·끝 / 제외, 소문자). scp 형식(host:group/repo)도 된다 */
+function repoName(url) {
+  const last = String(url).replace(/[?#].*$/, '').replace(/[\\/]+$/, '').split(/[\\/:]/).pop() || '';
+  return last.replace(/\.git$/i, '').toLowerCase();
+}
+
 /** 기본값을 채운 입력 */
 function normalize(input) {
   const o = { defaultBranch: 'main', docs: [], db: 'none', node: catalog.node[0], branchLevel: catalog.branchLevels[0].id, autoMerge: catalog.autoMerge[0].id, platform: catalog.platforms[0].id, ...input };
@@ -155,6 +161,9 @@ function validate(input) {
   const o = normalize(input);
   const errors = [];
   if (o.marketplaceUrlError) errors.push(o.marketplaceUrlError);
+  else if (o.marketplaceUrl && repoName(o.marketplaceUrl) === String(o.projectName || '').toLowerCase()) {
+    errors.push(`마켓플레이스 주소는 team-tdd 플러그인을 받는 표준 저장소 주소입니다. 만들 프로젝트(${o.projectName})의 저장소 주소를 넣지 마세요(모르면 비워 둡니다).`);
+  }
   if (!NAME_RE.test(o.projectName || '')) errors.push('프로젝트 이름은 영문 소문자로 시작하는 3~50자 소문자·숫자·하이픈이어야 합니다(예: order-portal).');
   if (!/^[A-Za-z0-9._/-]+$/.test(o.defaultBranch)) errors.push('기본 브랜치 이름이 올바르지 않습니다.');
   if (!byId(catalog.backends, o.backend.stack)) errors.push(`알 수 없는 백엔드: ${o.backend.stack}`);
@@ -209,6 +218,26 @@ function profileFrom(presetName, name, dir, overrides) {
   for (const k of ['testCommand', 'buildCommand', 'compile', 'clean', 'red', 'run', 'isolation']) if (p[k]) out[k] = p[k];
   for (const [k, v] of Object.entries(overrides || {})) out[k] = GLOB_KEYS.includes(k) ? v.map(pre) : v;
   return out;
+}
+
+// .claude/rules/_example.md 의 paths: 를 프로필 폴더 기준으로 만든다(예: backend/src/main/**/order/**).
+// 돌려주는 값: 예시 파일 내용
+function rulesExample(template, profiles) {
+  const paths = [];
+  for (const p of profiles) {
+    // 글롭에서 와일드카드가 든 칸 앞의 폴더(예: backend/src/main/** → backend/src/main). 프로필 폴더 자체는 빼고 모은다
+    const dirs = [];
+    for (const g of [...(p.main || []), ...(p.test || [])]) {
+      const segs = g.split('/');
+      const i = segs.findIndex((x) => /[*?{[]/.test(x));
+      const d = segs.slice(0, i < 0 ? segs.length - 1 : i).join('/');
+      if (d && d !== p.dir && !dirs.includes(d)) dirs.push(d);
+    }
+    const mine = dirs.length ? dirs.map((d) => `${d}/**/order/**`) : [`${p.dir}/**/order/**`];
+    for (const x of mine) if (!paths.includes(x)) paths.push(x);
+  }
+  const [, , ...rest] = template.split('---');
+  return ['---\npaths:', ...paths.map((x) => `  - "${x}"`), '---'].join('\n') + rest.join('---');
 }
 
 function stackLines(o) {
@@ -282,7 +311,7 @@ function generate(input) {
   const jsApps = o.frontends.filter((f) => ['react', 'vue', 'angular'].includes(f.stack));
   if (jsApps.length) {
     notes.push(
-      `package-lock.json: 첫 커밋 전에 npm install 로 lock 파일을 만들어 커밋한다(CI 는 npm ci 라 lock 파일이 있어야 한다). 생성 화면의 "만든 뒤 테스트를 돌려 본다"를 켜면 생성기가 첫 커밋 전에 npm install 을 돌려 첫 커밋에 들어간다. 껐으면 첫 push 전에 ${jsApps.map((f) => f.dir).join(', ')} 에서 npm install 하고 package-lock.json 을 커밋한다.`,
+      `package-lock.json: CI 는 npm ci 라 lock 파일이 있어야 한다. 생성기가 첫 커밋 전에 ${jsApps.map((f) => f.dir).join(', ')} 에서 npm install --package-lock-only 로 만들어 첫 커밋에 넣는다(네트워크·npm 레지스트리 필요). 결과에 package-lock 단계 실패가 보이면 첫 push 전에 그 폴더에서 npm install 하고 package-lock.json 을 커밋한다.`,
     );
   }
   const config = github ? { platform: 'github', profiles } : { profiles };
@@ -349,7 +378,7 @@ function generate(input) {
   // MR·PR 템플릿은 같은 원본(두 벌 두지 않는다)
   const mrTemplate = withBranch(read('templates/gitlab/merge_request_templates/Default.md'));
   add(github ? '.github/pull_request_template.md' : '.gitlab/merge_request_templates/Default.md', mrTemplate);
-  add('.claude/rules/_example.md', read('templates/claude/rules-example.md'));
+  add('.claude/rules/_example.md', rulesExample(read('templates/claude/rules-example.md'), profiles));
   if (o.marketplaceUrl) add('.claude/settings.json', read('templates/claude/settings.json').replace('"{{MARKETPLACE_URL}}"', () => JSON.stringify(o.marketplaceUrl)));
   if (o.marketplaceUrlStripped) notes.push('마켓플레이스 주소에서 계정·토큰을 지웠다. 인증은 각 PC 의 git 자격 증명(credential helper·SSH 키)으로 한다.');
 
@@ -424,4 +453,4 @@ ${profileTable}
   return { files, config, postSteps, notes, options: o };
 }
 
-module.exports = { catalog, validate, generate, normalize };
+module.exports = { catalog, validate, generate, normalize, rulesExample };

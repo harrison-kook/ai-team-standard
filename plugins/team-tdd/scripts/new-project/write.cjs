@@ -80,6 +80,52 @@ function gradleWrapper(target, version) {
   }
 }
 
+/**
+ * git add 뒤 gradle wrapper 의 gradlew 를 인덱스에 실행 파일(100755)로 올린다.
+ * Windows 는 chmod 가 git 에 반영되지 않아(core.fileMode=false) update-index 로 한다.
+ * @returns 실행 비트를 준 경로(저장소 기준) 목록
+ */
+function markExecutable(dir, gen) {
+  const marked = [];
+  for (const p of gradlewPaths(gen)) {
+    if (!fs.existsSync(path.join(dir, p))) continue;
+    git(dir, 'update-index', '--chmod=+x', p);
+    marked.push(p);
+  }
+  return marked;
+}
+
+/** gradle wrapper 후처리 폴더의 gradlew(저장소 기준, / 구분) */
+function gradlewPaths(gen) {
+  return (gen.postSteps || []).filter((s) => s.kind === 'gradle-wrapper').map((s) => `${s.dir}/gradlew`);
+}
+
+/**
+ * JS 프로필(package.json 있고 package-lock.json 없음)마다 `<npm> install --package-lock-only` 로 lock 파일을 만든다.
+ * CI 는 npm ci 라 lock 이 첫 커밋에 있어야 한다. 실패해도 생성은 계속한다(단계 실패로 보이고 안내한다).
+ * @param opts { lock: false 면 건너뜀, npm: npm 명령(기본 환경변수 TEAM_TDD_NPM, 없으면 npm) }
+ * @returns 단계 목록 [{ name, ok, message }]
+ */
+function ensurePackageLock(dir, gen, opts = {}) {
+  if (opts.lock === false) return [];
+  const npm = opts.npm || process.env.TEAM_TDD_NPM || 'npm';
+  const steps = [];
+  for (const p of gen.config.profiles) {
+    const cwd = path.join(dir, p.dir);
+    if (!fs.existsSync(path.join(cwd, 'package.json')) || fs.existsSync(path.join(cwd, 'package-lock.json'))) continue;
+    const r = sh(`${npm} install --package-lock-only --no-audit --no-fund`, cwd);
+    const made = r.ok && fs.existsSync(path.join(cwd, 'package-lock.json'));
+    steps.push({
+      name: `package-lock (${p.dir})`,
+      ok: made,
+      message: made
+        ? 'package-lock.json 생성(npm install --package-lock-only)'
+        : `package-lock.json 을 만들지 못했다(CI 의 npm ci 에 필요). 네트워크·레지스트리를 확인하고 ${p.dir} 에서 npm install 을 돌려 package-lock.json 을 커밋한다(첫 push 전).\n${r.output}`,
+    });
+  }
+  return steps;
+}
+
 function git(dir, ...args) {
   return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
@@ -115,6 +161,9 @@ function writeProject(gen, opts) {
     }
   }
 
+  // CI 는 npm ci 라 lock 이 첫 커밋에 있어야 한다(verify 와 상관없이)
+  steps.push(...ensurePackageLock(dir, gen, opts));
+
   if (opts.verify) {
     for (const p of gen.config.profiles) {
       const cwd = path.join(dir, p.dir);
@@ -124,10 +173,16 @@ function writeProject(gen, opts) {
     }
   }
 
+  if (!opts.git) {
+    const gw = gradlewPaths(gen); // wrapper 를 못 만들었으면 사람이 만든 뒤에도 필요하다
+    if (gw.length) steps.push({ name: 'gradlew 실행 권한', ok: true, message: `git 저장소를 만들지 않았다. 커밋할 때 git add 뒤 ${gw.map((p) => `\`git update-index --chmod=+x ${p}\``).join(', ')} 로 실행 권한을 준다(Windows 는 파일 권한이 git 에 반영되지 않는다).` });
+  }
+
   if (opts.git) {
     const branch = gen.options.defaultBranch;
     git(dir, 'init', '-q', '-b', branch);
     git(dir, 'add', '-A');
+    markExecutable(dir, gen); // Windows 는 chmod 가 인덱스에 반영되지 않는다
     // 전역 user.name·email 이 없는 PC 를 위해 화면에서 받은 작성자를 이 커밋에만 쓴다(설정 파일은 바꾸지 않는다).
     const a = opts.author || {};
     const who = a.name && a.email ? ['-c', `user.name=${a.name}`, '-c', `user.email=${a.email}`] : [];
@@ -177,4 +232,25 @@ function marketplaceUrlFrom(dir) {
   }
 }
 
-module.exports = { writeProject, ProjectError, findGradle, gitAuthor, marketplaceUrlFrom };
+/**
+ * 설치본(~/.claude/plugins/cache/<마켓플레이스>/<플러그인>/<버전>)에서 띄웠을 때 마켓플레이스 주소 기본값.
+ * 같은 plugins 폴더의 known_marketplaces.json 에서 그 마켓플레이스의 source 를 읽는다(git → url, github → https://github.com/<repo>.git).
+ * 계정·토큰은 지운다. 설치본이 아니거나 읽을 수 없으면 ''.
+ */
+function marketplaceFromInstall(pluginRoot) {
+  const root = path.resolve(pluginRoot);
+  const mkt = path.basename(path.dirname(path.dirname(root)));
+  const cache = path.dirname(path.dirname(path.dirname(root)));
+  if (path.basename(cache) !== 'cache') return '';
+  try {
+    const known = JSON.parse(fs.readFileSync(path.join(path.dirname(cache), 'known_marketplaces.json'), 'utf8'));
+    const src = known && known[mkt] && known[mkt].source;
+    if (!src) return '';
+    const url = src.source === 'git' ? src.url : src.source === 'github' && src.repo ? `https://github.com/${src.repo}.git` : '';
+    return url ? stripUrlCredentials(String(url)) : '';
+  } catch (e) {
+    return ''; // 파일 없음·깨진 JSON·정화 불가(비밀값을 기본값으로 쓰지 않는다)
+  }
+}
+
+module.exports = { writeProject, ProjectError, findGradle, gitAuthor, marketplaceUrlFrom, marketplaceFromInstall, markExecutable, ensurePackageLock };

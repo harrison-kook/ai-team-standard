@@ -342,3 +342,70 @@ test('loadQaDocs: 문서 사이에 결함ID 가 겹치면 경고', () => {
   const r = loadQaDocs(dir);
   assert.ok(r.warnings.some((w) => /DF-OR1-01/.test(w.message) && /20261210-OR1\.md/.test(w.message) && w.file === '20261211-OR3.md'), msgs(r.warnings));
 });
+
+// ---------- v0.9.2 B-12·B-13·B-14 ----------
+
+const { splitIds, summaryFeature, parseIsolation } = require('../plugins/team-tdd/scripts/lib/qa-doc.cjs');
+
+test('B-12 splitIds: 쉼표로 나누고 공백·빈 값을 뺀다', () => {
+  assert.deepEqual(splitIds('AC1, AC3'), ['AC1', 'AC3']);
+  assert.deepEqual(splitIds(' AC1 ,, '), ['AC1']);
+  assert.deepEqual(splitIds(''), []);
+  assert.deepEqual(splitIds(undefined), []);
+});
+
+test('B-12 qa-doc: 기능ID 칸이 여럿이면 포함 여부로 보고, 빈 칸은 경고하지 않는다(시험ID·기능ID 비교 오탐)', () => {
+  const d = parseQaDoc(doc({ cases: ['| TC-AC1-001 | | AC1, AC3 | | a | 정상 | | | | | 수동 |', '| TC-AC1-002 | | | | b | 정상 | | | | | 수동 |', '| TC-AC1-003 | | AC2, AC3 | | c | 정상 | | | | | 수동 |'], results: [] }), 'x.md');
+  const w = d.warnings.filter((x) => /기능ID 부분/.test(x.message));
+  assert.equal(w.length, 1, msgs(d.warnings));
+  assert.match(w[0].message, /TC-AC1-003/);
+});
+
+test('B-12 aggregate: 기능 거르기는 나눈 기능ID 중 하나라도 맞으면 넣는다', () => {
+  const d = parseQaDoc(doc({ cases: ['| TC-AC1-001 | | AC1, AC3 | | a | 정상 | | | | | 수동 |', '| TC-AC2-001 | | AC2 | | b | 정상 | | | | | 수동 |'], results: [] }), 'x.md');
+  assert.deepEqual(aggregate([d], { features: ['AC3'] }).cases.map((c) => c['시험ID']), ['TC-AC1-001']);
+});
+
+test('B-13 summaryFeature: 빈 칸은 공통, 여럿이면 시험ID 의 기능ID(칸에 있으면), 아니면 칸의 첫 값', () => {
+  assert.equal(summaryFeature({ 시험ID: 'TC-AC3-001', 기능ID: 'AC1, AC3' }), 'AC3');
+  assert.equal(summaryFeature({ 시험ID: 'TC-AC9-001', 기능ID: 'AC1, AC3' }), 'AC1');
+  assert.equal(summaryFeature({ 시험ID: 'TC-AC1-001', 기능ID: '' }), '공통');
+  assert.equal(summaryFeature({ 시험ID: 'TC-AC1-001', 기능ID: 'AC1' }), 'AC1');
+});
+
+test('B-13 aggregate: 기능별 집계는 케이스를 한 기능ID 에만 세서 합계가 전체와 같고, 묶음 줄·이름 없는 줄이 없다(빈 칸은 공통)', () => {
+  const d = parseQaDoc(doc({ cases: ['| TC-AC1-001 | | AC1, AC3 | | a | 정상 | | | | | 수동 |', '| TC-AC1-002 | | | | b | 정상 | | | | | 수동 |', '| TC-AC3-001 | | AC3 | | c | 정상 | | | | | 수동 |'], results: [] }), 'x.md');
+  const a = aggregate([d]);
+  assert.deepEqual(a.byFeature.map((f) => [f.feature, f.total]), [['AC1', 1], ['AC3', 1], ['공통', 1]]);
+  assert.equal(a.byFeature.reduce((n, f) => n + f.total, 0), a.summary.total);
+});
+
+const ISO_OK = ['$ node tools/tdd/check-test-isolation.cjs origin/main --green', 'OK: [backend] Red 확인 (abc1234, 대상 2개, 실패 2 / 통과 0)', 'OK: 테스트 격리 검사 통과 (HEAD 1a2b3c4d, 기준 origin/main 5e6f7a8b)'];
+
+test('B-14 parseIsolation: 명령($ 줄)·판정·HEAD·기준·원문', () => {
+  assert.deepEqual(parseIsolation(ISO_OK), { command: 'node tools/tdd/check-test-isolation.cjs origin/main --green', verdict: 'PASS', head: '1a2b3c4d', base: 'origin/main 5e6f7a8b', raw: ISO_OK.join('\n') });
+  assert.equal(parseIsolation(['$ node x', 'FAIL: [web] HEAD 에서 테스트가 실패합니다 (npm test)']).verdict, 'FAIL');
+  assert.equal(parseIsolation(['$ node x', 'ERROR: 기준 없음']).verdict, 'ERROR');
+  const none = parseIsolation(['$ node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> --green']);
+  assert.equal(none.verdict, '');
+  assert.equal(none.head, '');
+  assert.equal(none.base, '');
+  assert.equal(parseIsolation([]).command, '');
+});
+
+test('B-14 qa-doc: "## 격리 검사" 절의 코드 블록을 읽어 isolation 에 두고, 결과 줄이 없거나 절이 없으면 경고(오류 아님)', () => {
+  const withIso = doc().replace('```text\n| 이것은 | 표가 아니다 |\n```', '```text\n' + ISO_OK.join('\n') + '\n```');
+  const d = parseQaDoc(withIso, 'x.md');
+  assert.deepEqual(d.errors, []);
+  assert.equal(d.isolation.verdict, 'PASS');
+  assert.equal(d.isolation.head, '1a2b3c4d');
+  assert.ok(!d.warnings.some((w) => /격리 검사/.test(w.message)), msgs(d.warnings));
+
+  const noResult = parseQaDoc(doc(), 'x.md');
+  assert.deepEqual(noResult.errors, []);
+  assert.ok(noResult.warnings.some((w) => /격리 검사/.test(w.message) && /결과 줄/.test(w.message)), msgs(noResult.warnings));
+
+  const noSection = parseQaDoc(doc().replace(/## 격리 검사[\s\S]*?```\n\n/, ''), 'x.md');
+  assert.deepEqual(noSection.errors, []);
+  assert.ok(noSection.warnings.some((w) => /격리 검사/.test(w.message) && /절이 없/.test(w.message)), msgs(noSection.warnings));
+});
