@@ -777,7 +777,12 @@ test('QA M2·S1·S3·M3: 시작 안내 3절은 원격 만들기 → remote add �
   assert.match(start, /필수 체크.*정하기 전/);
   assert.match(start, /npm install/);
   assert.match(start, /package-lock\.json/);
-  assert.match(start, /만든 뒤 테스트를 돌려 본다/);
+  // 0.9.2 부터 lock 은 "만든 뒤 테스트" 옵션과 상관없이 항상 만든다. 실패 경고가 나면 npm install 로 만들어 커밋
+  const step3 = start.slice(start.indexOf('프로필 폴더마다 의존성')).split('\n4. ')[0];
+  assert.doesNotMatch(step3, /만든 뒤 테스트를 돌려 본다/, '0.9.2 이전 lock 동작(옵션을 켰을 때만)을 적지 않는다');
+  assert.match(step3, /항상/);
+  assert.match(step3, /경고/);
+  assert.match(step3, /git add <폴더>\/package-lock\.json/);
   assert.match(start, /프로필 폴더마다 의존성/);
   assert.match(start, /cd <폴더>/);
   assert.match(start, /project-docs\/specs\//);
