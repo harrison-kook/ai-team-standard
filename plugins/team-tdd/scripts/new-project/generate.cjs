@@ -220,6 +220,14 @@ function profileFrom(presetName, name, dir, overrides) {
   return out;
 }
 
+/**
+ * .claude/rules/_example.md 의 paths: 를 프로필 폴더 기준으로 만든다(예: backend/src/main/**/order/**).
+ * @returns 예시 파일 내용
+ */
+function rulesExample(template, profiles) {
+  throw new Error('구현 전');
+}
+
 function stackLines(o) {
   const lines = [];
   const b = o.backend;
@@ -433,4 +441,4 @@ ${profileTable}
   return { files, config, postSteps, notes, options: o };
 }
 
-module.exports = { catalog, validate, generate, normalize };
+module.exports = { catalog, validate, generate, normalize, rulesExample };

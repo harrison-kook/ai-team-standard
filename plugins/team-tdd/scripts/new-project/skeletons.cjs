@@ -7,6 +7,14 @@ const pascal = (s) => s.split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].t
 const snake = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 const json = (o) => JSON.stringify(o, null, 2) + '\n';
 
+/**
+ * Gradle group·Maven groupId. 기본 패키지의 마지막 칸이 프로젝트 이름에서 만든 칸이면 뺀 값(package = group + artifact),
+ * 아니면 기본 패키지 전체(예: kr.co.acme 를 직접 주면 kr.co 가 아니라 kr.co.acme).
+ */
+function groupOf(basePackage, projectName) {
+  throw new Error('구현 전');
+}
+
 // ---------- Java · Spring Boot ----------
 
 // Spring Boot 4 는 MockMvc 자동 설정이 webmvc 테스트 모듈로 옮겨졌다(3.x 와 패키지가 다르다).
@@ -870,4 +878,5 @@ module.exports = {
   frontend: { react, vue, angular, flutter },
   pascal,
   apiProxyTarget,
+  groupOf,
 };
