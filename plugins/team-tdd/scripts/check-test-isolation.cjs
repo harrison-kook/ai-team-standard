@@ -72,14 +72,58 @@ let verbose = false;
 const TAIL_LINES = 40;
 
 /** 명령을 돌린다. 기본은 출력을 모아 두었다가 실패를 알릴 때만 끝부분을 보여 주고, --verbose 면 그대로 흘려보낸다. */
-function run(command, cwd) {
+function run(command, cwd, env) {
   const sh = shell();
   if (verbose) console.log(`$ ${command}`);
   // --verbose 여도 출력을 모은다(Red 판정에 러너의 테스트 실패 요약이 필요하다). 모은 뒤 그대로 보여 준다.
-  const r = spawnSync(sh.file, [...sh.args, command], { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const opts = { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 };
+  if (env) opts.env = { ...process.env, ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, String(v)])) };
+  const r = spawnSync(sh.file, [...sh.args, command], opts);
   const output = `${r.stdout || ''}${r.stderr || ''}${r.error ? String(r.error) : ''}`;
   if (verbose) process.stdout.write(output);
   return { status: r.status === null ? 1 : r.status, output, command };
+}
+
+/** 셸이 명령(실행기)을 찾지 못한 실패인지: sh 127, cmd 9009, 또는 그 문구 */
+const notFound = (r) => r.status === 127 || r.status === 9009 || /command not found|not recognized as an internal or external command/i.test(r.output);
+const launcherOf = (command) => String(command).trim().split(/\s+/)[0];
+
+/**
+ * clean(산출물 정리)을 돌린다. 실패면 ERROR 를 찍고 false. 실행기를 못 찾으면 그 이름을 보인다
+ * (예: wrapper 없는 저장소인데 ./mvnw — 프로필 명령을 설치된 mvn 으로 바꾼다).
+ */
+function runClean(profile, command, cwd, env) {
+  const c = run(command, cwd, env);
+  if (c.status === 0) return true;
+  if (notFound(c)) {
+    console.log(`ERROR: [${profile.name}] clean 실행기 ${launcherOf(command)}을 찾을 수 없습니다 (${command}). 프로필의 testCommand 와 같은 실행기로 clean 을 바꾸세요(예: wrapper 가 없으면 mvn -q clean)`);
+  } else {
+    console.log(`ERROR: [${profile.name}] clean 실패 (${command}) - 산출물 정리가 끝나지 않아 검사를 멈춥니다`);
+  }
+  showTail(c);
+  return false;
+}
+
+/** 시작 점검: requirePaths(있어야 하는 경로)와 preflight(점검 명령). 실패면 ERROR 를 찍고 false. */
+function preflight(profile, root) {
+  const iso = profile.isolation || {};
+  const dir = path.join(root, profile.dir || '.');
+  for (const p of iso.requirePaths || []) {
+    if (!fs.existsSync(path.join(dir, p))) {
+      const shown = path.posix.join(String(profile.dir || '.').replace(/\\/g, '/'), p);
+      console.log(`ERROR: [${profile.name}] 시작 점검: ${shown} 가 없습니다. 의존성 설치(예: npm ci) 뒤 다시 돌리세요`);
+      return false;
+    }
+  }
+  for (const command of iso.preflight || []) {
+    const r = run(command, dir);
+    if (r.status !== 0) {
+      console.log(`ERROR: [${profile.name}] 시작 점검 실패 (${command}, 종료 ${r.status})`);
+      showTail(r);
+      return false;
+    }
+  }
+  return true;
 }
 
 /** 실패를 알릴 때 붙이는 명령 출력의 끝부분(--verbose 면 이미 보였으므로 생략) */
@@ -242,7 +286,18 @@ function main() {
       return { ...c, targets: redTargets(existing, config).filter(forProfile) };
     })
     .filter((c) => c.targets.length);
+  const greenProfiles = green ? config.profiles.filter((p) => !onlyProfile || p.name === onlyProfile) : [];
   if (work.length || green) {
+    // 시작 점검: checkout 전에 Red·Green 대상 프로필마다(의존성 폴더 없음 등을 Red 를 돌리기 전에 알린다)
+    const checked = new Set();
+    for (const profile of [...work.flatMap((w) => w.targets.map((t) => t.profile)), ...greenProfiles]) {
+      if (checked.has(profile)) continue;
+      checked.add(profile);
+      if (!preflight(profile, root)) return 2;
+      const env = (profile.isolation || {}).env;
+      if (env && Object.keys(env).length && work.some((w) => w.targets.some((t) => t.profile === profile)))
+        console.log(`INFO: [${profile.name}] 격리 검사 환경변수 ${Object.keys(env).length}개를 Red 단계에 적용합니다: ${Object.keys(env).join(', ')}`);
+    }
     let original;
     try {
       original = git('symbolic-ref', '-q', '--short', 'HEAD');
@@ -256,15 +311,17 @@ function main() {
         for (const { profile, items } of targets) {
           const cwd = path.join(root, profile.dir || '.');
           const cmd = isolationCommands(profile);
+          const env = (profile.isolation || {}).env; // Red 단계 명령(clean·compile·red)에만 넘긴다
+          if (cmd.clean && !runClean(profile, cmd.clean, cwd, env)) return 2;
           if (cmd.compile) {
-            const c = run(cmd.compile, cwd);
+            const c = run(cmd.compile, cwd, env);
             if (c.status !== 0) {
               console.log(`FAIL: [${profile.name}] 테스트 커밋이 컴파일되지 않습니다 (${short}, 스텁 누락?)`);
               showTail(c);
               return 1;
             }
           }
-          const r = run(expandTemplate(cmd.red, items), cwd);
+          const r = run(expandTemplate(cmd.red, items), cwd, env);
           if (r.status === 0) {
             // 외부 의존(DB 등)이 없는 환경에서 조건·프로필로 건너뛴 테스트는 Red 도 "구현 전 통과"도 아니다.
             // 건너뛰게 만들어 Red 확인을 피할 수 있으므로 WARN 에 건너뛴 테스트 이름(못 찾으면 파일)을 보인다.
@@ -318,13 +375,15 @@ function main() {
       // 3. HEAD Green 확인(선택)
       if (green) {
         checkout(original);
-        for (const profile of config.profiles.filter((p) => !onlyProfile || p.name === onlyProfile)) {
-          const { testCommand } = isolationCommands(profile);
+        for (const profile of greenProfiles) {
+          const { testCommand, clean } = isolationCommands(profile);
           if (!testCommand) {
             console.log(`WARN: [${profile.name}] testCommand 가 없어 Green 확인을 건너뜁니다`);
             continue;
           }
-          const r = run(testCommand, path.join(root, profile.dir || '.'));
+          const cwd = path.join(root, profile.dir || '.');
+          if (clean && !runClean(profile, clean, cwd)) return 2;
+          const r = run(testCommand, cwd);
           if (r.status !== 0) {
             console.log(`FAIL: [${profile.name}] HEAD 에서 테스트가 실패합니다 (${testCommand})`);
             showTail(r);

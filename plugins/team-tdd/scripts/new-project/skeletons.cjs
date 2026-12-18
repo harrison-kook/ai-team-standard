@@ -232,6 +232,7 @@ function egovMaven(o) {
       testCommand: 'mvn -q test',
       buildCommand: 'mvn -q verify',
       compile: 'mvn -q test-compile',
+      clean: 'mvn -q clean',
       red: 'mvn -q test -Dsurefire.failIfNoSpecifiedTests=false -Dtest={join:,:{name}}',
       run: 'mvn spring-boot:run',
     },

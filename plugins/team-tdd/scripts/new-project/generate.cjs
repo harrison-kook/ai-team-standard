@@ -192,7 +192,7 @@ function profileFrom(presetName, name, dir, overrides) {
   const pre = (g) => `${dir}/${g}`;
   const out = { name, preset: presetName, dir };
   for (const k of GLOB_KEYS) if (p[k]) out[k] = p[k].map(pre);
-  for (const k of ['testCommand', 'buildCommand', 'compile', 'red', 'run']) if (p[k]) out[k] = p[k];
+  for (const k of ['testCommand', 'buildCommand', 'compile', 'clean', 'red', 'run', 'isolation']) if (p[k]) out[k] = p[k];
   for (const [k, v] of Object.entries(overrides || {})) out[k] = GLOB_KEYS.includes(k) ? v.map(pre) : v;
   return out;
 }
