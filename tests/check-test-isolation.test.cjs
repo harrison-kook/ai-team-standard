@@ -939,3 +939,83 @@ test('가드 표시여도 기존 테스트의 줄을 지우거나 고치면 WARN
   const r = run(dir);
   assert.match(r.out, /WARN: 기존 테스트 변경 .*tests\/a\.txt/);
 });
+
+// ---------- v0.9.0 QA: 파일 이동(M1), 기준 없음(M2), 루트 빌드 파일(S6), 주석 판정(S8), --green·--green-all(N5) ----------
+
+test('--green: 프로필 밖으로 옮긴 파일(rename)도 옛 경로의 프로필을 바뀐 것으로 본다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+  git(dir, 'mv', 'web/README.md', 'docs/README.md');
+  git(dir, 'commit', '-q', '-m', 'chore: 문서 옮김');
+  const r = run(dir, '--green');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL: \[b\]/);
+  assert.doesNotMatch(r.out, /INFO: \[b\] .*건너뜁니다/);
+});
+
+test('기준 브랜치가 없으면 스택 트레이스 없이 원격·첫 push 를 확인하라는 ERROR 와 종료 2', () => {
+  const dir = makeRepo();
+  oneCycle(dir);
+  const r = spawnSync(process.execPath, [SCRIPT, 'origin/main'], { cwd: dir, encoding: 'utf8' });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 2, out);
+  assert.match(out, /ERROR: 기준 origin\/main 가 없습니다/);
+  assert.match(out, /첫 push/);
+  assert.match(out, /git fetch/);
+  assert.doesNotMatch(out, /\n\s+at /, '스택 트레이스');
+});
+
+test('--green: 어느 프로필 glob·다른 프로필 폴더에도 없는 파일(루트 빌드 파일)은 루트 프로필 변경으로 본다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  commit(dir, 'chore: 루트 빌드 설정', { 'pom.xml': '<project/>' });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[a\] Green 확인/);
+  assert.match(r.out, /INFO: \[b\] .*건너뜁니다/);
+});
+
+test('--green: 다른 프로필 폴더 아래 파일은 루트 프로필 변경이 아니다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  commit(dir, 'chore: web 빌드 설정', { 'web/vite.config.js': 'x' });
+  const r = run(dir, '--green');
+  assert.match(r.out, /INFO: \[a\] .*건너뜁니다/);
+});
+
+test('--green 과 --green-all 을 함께 쓰면 사용법 오류(종료 2), 사용법에 함께 쓸 수 없다고 적는다', () => {
+  const dir = makeRepo();
+  oneCycle(dir);
+  const r = run(dir, '--green', '--green-all');
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /사용법/);
+  assert.match(r.out, /--green.*--green-all.*함께 쓸 수 없/);
+});
+
+test('주석 판정 기본값: "--" 로 시작하는 줄 변경은 주석으로 보지 않는다(WARN, SQL 은 commentPrefixes 로)', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello\n--count\n' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: 줄 고침', { 'tests/a.txt': 'expect:hello\n--count=2\n' });
+  const r = run(dir);
+  assert.match(r.out, /WARN: 기존 테스트 변경 .*tests\/a\.txt/);
+  assert.doesNotMatch(r.out, /주석·공백만/);
+});
+
+test('주석 판정: "*" 로 시작하는 줄은 /* 블록 안일 때만 주석(블록 밖 "* 항목" 변경은 WARN)', () => {
+  const inside = makeRepo();
+  commit(inside, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(inside, 'test: a 테스트', { 'tests/a.txt': 'expect:hello\n/*\n * 메모 하나\n */\n' });
+  commit(inside, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(inside, 'test: 주석 고침', { 'tests/a.txt': 'expect:hello\n/*\n * 메모 둘\n */\n' });
+  const ri = run(inside);
+  assert.match(ri.out, /INFO: 기존 테스트 주석·공백만 변경/, ri.out);
+  assert.doesNotMatch(ri.out, /WARN: 기존 테스트 변경/);
+
+  const outside = makeRepo();
+  commit(outside, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(outside, 'test: a 테스트', { 'tests/a.txt': 'expect:hello\n* 항목 하나\n' });
+  commit(outside, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(outside, 'test: 항목 고침', { 'tests/a.txt': 'expect:hello\n* 항목 둘\n' });
+  const ro = run(outside);
+  assert.match(ro.out, /WARN: 기존 테스트 변경 .*tests\/a\.txt/);
+});
