@@ -272,7 +272,7 @@ test('비밀값 경고: 변수 값 안의 사용자정보(://…:…@)를 이름
       {
         name: 'backend',
         ci: {
-          variables: { REPO_URL: 'https://hong:tok9@git.example.invalid/a.git', REF_URL: 'postgres://app:$CI_DB_PASSWORD@db/order' },
+          variables: { REPO_URL: 'https://acct:tok9@git.example.invalid/a.git', REF_URL: 'postgres://app:$CI_DB_PASSWORD@db/order' },
           services: ['postgres:16', { name: 'postgres:16', alias: 'db', variables: { POSTGRES_PASSWORD: 'pw1', SVC_URL: 'redis://u:pw2@cache:6379', POSTGRES_DB: 'order' } }],
         },
       },
@@ -282,7 +282,7 @@ test('비밀값 경고: 변수 값 안의 사용자정보(://…:…@)를 이름
   for (const k of ['DATABASE_URL', 'REPO_URL', 'POSTGRES_PASSWORD', 'SVC_URL']) assert.match(w, new RegExp(`\\b${k}\\b`), k);
   for (const k of ['PLAIN_URL', 'REF_URL', 'POSTGRES_DB']) assert.doesNotMatch(w, new RegExp(`\\b${k}\\b`), k);
   assert.match(w, /services/, 'services 위치를 알려 준다');
-  assert.doesNotMatch(w, /s3cr3t|tok9|pw1|pw2|hong|app:/, '경고에 값을 넣지 않는다');
+  assert.doesNotMatch(w, /s3cr3t|tok9|pw1|pw2|acct|app:/, '경고에 값을 넣지 않는다');
 });
 
 test('services 객체의 GitHub 전용 options 는 GitLab CI 에 넣지 않고 경고한다', () => {

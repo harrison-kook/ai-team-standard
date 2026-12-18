@@ -21,7 +21,7 @@ function doc({ feature = 'OR1', date = '2026-12-10', cases, results, defects = [
     `date: ${date}`,
     `features: [${feature}]`,
     'screens: [UP-OR-001]',
-    `branch: feature/${feature}-hong-261210`,
+    `branch: feature/${feature}-dev-261210`,
     'mr: "!3"',
     'testers: [작업자, QA]',
     'reviewer: PM',

@@ -125,13 +125,16 @@ test('브랜치 규칙: 기능ID 기준, 2레벨만 / 2레벨-3레벨 선택', (
 
   const two = file(generate({ ...base, branchLevel: '2', frontends: fe }), 'CLAUDE.md');
   assert.match(two, /feature\/<기능ID>-<계정>-<YYMMDD>/);
-  assert.match(two, /feature\/AN1-hong-261208/);
+  assert.match(two, /feature\/AN1-<계정>-261208/);
+  assert.doesNotMatch(two, /-[a-z]+-\d{6}`/, '예시 계정은 사람 이름처럼 보이는 값 대신 <계정> 자리표시자');
+  assert.ok(catalog.branchLevels.every((x) => /-<계정>-\d{6}/.test(x.label)), '선택지 예시도 <계정>');
   assert.match(two, /기능구성도 v0\.7/);
   assert.doesNotMatch(two, /3레벨/);
 
   const three = generate({ ...base, branchLevel: '2-3', frontends: fe });
   const claude = file(three, 'CLAUDE.md');
-  assert.match(claude, /feature\/AN1-1-hong-261208/);
+  assert.match(claude, /feature\/AN1-1-<계정>-261208/);
+  assert.doesNotMatch(claude, /-[a-z]+-\d{6}`/);
   assert.match(claude, /fix\//);
   // 기능ID 의 출처 문서를 밝힌다
   assert.match(claude, /기능ID[^\n]*기능구성도 v0\.7/);
@@ -407,9 +410,9 @@ test('team-setup.md: 어느 세션에서나 되는 명령으로 설치하고 확
 test('보안: 화면에서 넣은 마켓플레이스 주소의 계정·토큰은 생성 파일 어디에도 남지 않는다', () => {
   const secrets = ['s3cr3t-tok', 'p@ss', 'qtok-999'];
   for (const marketplaceUrl of [
-    'https://hong:s3cr3t-tok@git.example.com/std/ai-team-standard.git',
-    'https://hong:p@ss@git.example.com/std/ai-team-standard.git',
-    'ssh://hong:s3cr3t-tok@git.example.com/std/ai-team-standard.git',
+    'https://acct:s3cr3t-tok@git.example.com/std/ai-team-standard.git',
+    'https://acct:p@ss@git.example.com/std/ai-team-standard.git',
+    'ssh://acct:s3cr3t-tok@git.example.com/std/ai-team-standard.git',
     'https://git.example.com/std/ai-team-standard.git?private_token=qtok-999',
   ]) {
     const input = { ...base, marketplaceUrl, frontends: [{ stack: 'react', name: 'web' }] };
@@ -545,11 +548,11 @@ test('브랜치 규칙: 2레벨-3레벨이면 여러 3레벨을 덮는 2레벨 I
   const fe = [{ stack: 'react', name: 'web' }];
   const r = generate({ ...base, branchLevel: '2-3', frontends: fe });
   const rule = file(r, 'CLAUDE.md').split('\n').filter((l) => /브랜치 이름|^  /.test(l)).join('\n');
-  assert.match(rule, /feature\/AN1-hong-261208/, '2레벨 ID 브랜치 예');
+  assert.match(rule, /feature\/AN1-<계정>-261208/, '2레벨 ID 브랜치 예');
   assert.match(rule, /3레벨 여러 개/);
   assert.match(rule, /점\(\.\)/);
   assert.match(rule, /하이픈\(-\)/);
-  assert.match(rule, /`AN1\.1` → `feature\/AN1-1-hong-261208`/);
+  assert.match(rule, /`AN1\.1` → `feature\/AN1-1-<계정>-261208`/);
   const decision = r.files.find((f) => /dev-process-team-tdd\.md$/.test(f.path)).content;
   assert.match(decision, /3레벨 여러 개/);
 });
@@ -559,7 +562,7 @@ test('브랜치 규칙: 기능ID 없는 공통 작업은 feature/common-<영문>
     const md = file(generate({ ...base, branchLevel, frontends: [{ stack: 'react', name: 'web' }] }), 'CLAUDE.md');
     assert.match(md, /기능ID 가 없는 공통 작업/, branchLevel);
     assert.match(md, /feature\/common-<짧은 영문>-<계정>-<YYMMDD>/, branchLevel);
-    assert.match(md, /feature\/common-layout-hong-261208/, branchLevel);
+    assert.match(md, /feature\/common-layout-<계정>-261208/, branchLevel);
   }
 });
 

@@ -182,7 +182,7 @@ function tempRepo(origin) {
 
 test('마켓플레이스 주소 기본값: 표준 저장소의 origin 주소, 계정·토큰은 지운다', () => {
   assert.equal(marketplaceUrlFrom(tempRepo('https://git.example.com/std/ai-team-standard.git')), 'https://git.example.com/std/ai-team-standard.git');
-  assert.equal(marketplaceUrlFrom(tempRepo('https://hong:secret-token@git.example.com/std/ai-team-standard.git')), 'https://git.example.com/std/ai-team-standard.git');
+  assert.equal(marketplaceUrlFrom(tempRepo('https://acct:secret-token@git.example.com/std/ai-team-standard.git')), 'https://git.example.com/std/ai-team-standard.git');
   assert.equal(marketplaceUrlFrom(tempRepo('git@git.example.com:std/ai-team-standard.git')), 'git@git.example.com:std/ai-team-standard.git');
 });
 
@@ -268,11 +268,11 @@ test('첫 커밋: git 작성자가 없으면 커밋하지 않고 설정 방법�
 
 const { leftoverCredentials } = require('../plugins/team-tdd/scripts/new-project/url.cjs');
 const LEFTOVER = [
-  ['인코딩 안 한 / 가 든 비밀번호', 'https://hong:pa/ss99@git.example.com/std/a.git', 'pa/ss99'],
-  ['# 가 든 비밀번호', 'https://hong:pa#ss99@git.example.com/std/a.git', 'pa#ss99'],
-  ['scp 형식 user:토큰@', 'hong:tok99x@git.example.com:std/a.git', 'tok99x'],
-  ['? 가 든 비밀번호(정화하면 https://hong:pa 가 남는다)', 'https://hong:pa?ss99@git.example.com/std/a.git', 'pa?ss99'],
-  ['숫자 비밀번호 뒤 ?(정화하면 포트처럼 보인다)', 'https://hong:1234?x9@git.example.com/std/a.git', '1234?x9'],
+  ['인코딩 안 한 / 가 든 비밀번호', 'https://acct:pa/ss99@git.example.com/std/a.git', 'pa/ss99'],
+  ['# 가 든 비밀번호', 'https://acct:pa#ss99@git.example.com/std/a.git', 'pa#ss99'],
+  ['scp 형식 user:토큰@', 'acct:tok99x@git.example.com:std/a.git', 'tok99x'],
+  ['? 가 든 비밀번호(정화하면 https://acct:pa 가 남는다)', 'https://acct:pa?ss99@git.example.com/std/a.git', 'pa?ss99'],
+  ['숫자 비밀번호 뒤 ?(정화하면 포트처럼 보인다)', 'https://acct:1234?x9@git.example.com/std/a.git', '1234?x9'],
 ];
 
 test('leftoverCredentials: 스킴 뒤에 :…@ 가 남은 주소를 찾는다(포트·scp git@·로컬 경로는 아님)', () => {
@@ -311,8 +311,8 @@ test('마켓플레이스 주소 기본값: origin 주소를 정화할 수 없으
 });
 
 test('leftoverCredentials: 정화 결과 호스트에 숫자가 아닌 포트(:비밀번호)가 남으면 찾는다(숫자 포트·IPv6 는 아님)', () => {
-  assert.equal(leftoverCredentials('https://hong:pa'), true);
-  assert.equal(leftoverCredentials('https://hong:pa/std/a.git'), true);
+  assert.equal(leftoverCredentials('https://acct:pa'), true);
+  assert.equal(leftoverCredentials('https://acct:pa/std/a.git'), true);
   for (const u of ['https://git.example.com:8443', 'https://git.example.com:8443/std/a.git', 'https://[::1]:8443/std/a.git', 'https://[::1]/std/a.git', 'ssh://git@git.example.com:2222/std/a.git']) {
     assert.equal(leftoverCredentials(u), false, u);
   }

@@ -19,8 +19,8 @@ function write(root, p, content) {
   fs.writeFileSync(path.join(root, p), content);
 }
 
-/** main: 기존 테스트 하나. feature/OR1-hong-261218: 테스트 추가·새 파일·도우미 */
-function repo({ template = true, branch = 'feature/OR1-hong-261218' } = {}) {
+/** main: 기존 테스트 하나. feature/OR1-dev-261218: 테스트 추가·새 파일·도우미 */
+function repo({ template = true, branch = 'feature/OR1-dev-261218' } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-draft-'));
   git(root, 'init', '-q', '-b', 'main');
   git(root, 'config', 'user.email', 'dev@example.com');
@@ -72,7 +72,7 @@ test('qa-draft: 초안은 형식 검사를 통과하고, 구분은 이름으로 
   assert.deepEqual(d.errors, []);
   assert.equal(d.meta.date, '2026-12-18');
   assert.deepEqual(d.meta.features, ['OR1']);
-  assert.equal(d.meta.branch, 'feature/OR1-hong-261218');
+  assert.equal(d.meta.branch, 'feature/OR1-dev-261218');
   assert.equal(d.meta.status, '작성중');
   assert.equal(d.meta.title, 'OR1 시험');
   const byTest = (n) => d.cases.find((c) => c['자동화 테스트'].endsWith(n));

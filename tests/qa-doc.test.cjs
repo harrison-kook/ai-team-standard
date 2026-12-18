@@ -26,7 +26,7 @@ function doc({ date = '2026-12-10', feature = 'OR1', cases, results, defects = [
     `date: ${date}`,
     `features: [${feature}]`,
     'screens: [UP-OR-001]',
-    `branch: feature/${feature}-hong-261210`,
+    `branch: feature/${feature}-dev-261210`,
     'mr: "!12"',
     'testers: [작업자, QA]',
     'reviewer: PM',
@@ -285,10 +285,10 @@ test('escapeCell: 줄바꿈은 <br>, | 는 \\| 로', () => {
 });
 
 test('featureOfBranch: feature/<기능ID>-<계정>-<YYMMDD> 에서 기능ID, 공통 작업·규칙 밖은 null', () => {
-  assert.equal(featureOfBranch('feature/OR1-hong-261208'), 'OR1');
-  assert.equal(featureOfBranch('feature/AN1-1-hong-261208'), 'AN1-1');
-  assert.equal(featureOfBranch('fix/OR2-kim-261209'), 'OR2');
-  assert.equal(featureOfBranch('feature/common-layout-hong-261208'), null);
+  assert.equal(featureOfBranch('feature/OR1-dev-261208'), 'OR1');
+  assert.equal(featureOfBranch('feature/AN1-1-dev-261208'), 'AN1-1');
+  assert.equal(featureOfBranch('fix/OR2-dev2-261209'), 'OR2');
+  assert.equal(featureOfBranch('feature/common-layout-dev-261208'), null);
   assert.equal(featureOfBranch('main'), null);
   assert.equal(featureOfBranch('<이름>/v0.9.1-qa-docs'), null);
 });
