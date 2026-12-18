@@ -344,6 +344,27 @@ function aggregate(docs, opts = {}) {
   return { cases: caseList, results, defects: defectList, summary: count(results), byFeature, errors: [] };
 }
 
+/** 기능ID 칸 값("AC1, AC3")을 나눈 목록(앞뒤 공백·빈 값 제외) */
+function splitIds(v) {
+  throw new Error('구현 전');
+}
+
+/**
+ * 결과 요약에서 이 케이스를 셀 기능ID 하나. 기능ID 칸이 비면 "공통",
+ * 여럿이면 시험ID 의 기능ID 부분(칸에 있으면), 아니면 칸의 첫 값.
+ */
+function summaryFeature(c) {
+  throw new Error('구현 전');
+}
+
+/**
+ * "## 격리 검사" 절의 코드 블록 줄들에서 명령·판정·해시를 뽑는다.
+ * @returns { command, verdict: 'PASS'|'FAIL'|'ERROR'|'', head, base, raw }
+ */
+function parseIsolation(lines) {
+  throw new Error('구현 전');
+}
+
 /** 브랜치 이름(<접두어>/<기능ID>-<계정>-<YYMMDD>)에서 기능ID. 공통 작업(common-…)·규칙 밖은 null */
 function featureOfBranch(branch) {
   const m = /^(?:feature|fix)\/(.+)-[^-/]+-\d{6}$/.exec(String(branch || ''));
@@ -351,4 +372,4 @@ function featureOfBranch(branch) {
   return m[1];
 }
 
-module.exports = { TEMPLATE_VERSION, SECTIONS, parseQaDoc, loadQaDocs, aggregate, escapeCell, featureOfBranch, parseFrontMatter, isDate, isSafeName, stripBom };
+module.exports = { TEMPLATE_VERSION, SECTIONS, parseQaDoc, loadQaDocs, aggregate, escapeCell, featureOfBranch, parseFrontMatter, isDate, isSafeName, stripBom, splitIds, summaryFeature, parseIsolation };

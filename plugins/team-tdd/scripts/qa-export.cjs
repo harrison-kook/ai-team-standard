@@ -144,6 +144,11 @@ function mergedEnv(docs) {
   return [...map].filter(([, v]) => v.length).map(([k, v]) => `${k}: ${v.join(', ')}`).join('\n');
 }
 
+/** 시험 결과서 "격리 검사" 시트: 문서당 한 행(문서·기능ID·명령·판정·HEAD·기준·원문) */
+function isolationSheet(docs) {
+  throw new Error('구현 전');
+}
+
 /** 집계 결과와 표지 정보로 두 통합 문서 정의를 만든다 */
 function buildWorkbooks(agg, cover, docs = []) {
   const features = [...new Set(agg.cases.map((c) => c['기능ID']))];
@@ -332,7 +337,7 @@ function writeTogether(list) {
   for (const f of moved) rm(bak(f));
 }
 
-module.exports = { buildWorkbooks, exportQa, loadCover };
+module.exports = { buildWorkbooks, exportQa, loadCover, isolationSheet };
 
 function usage() {
   console.error('사용법: node tools/tdd/qa-export.cjs [--version <버전>] [--out <폴더>] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--features OR1,OR2]');
