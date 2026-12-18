@@ -40,6 +40,7 @@ git remote add origin https://github.com/<owner>/<repo>.git
 ```
 git push -u origin {{DEFAULT_BRANCH}}
 ```
+- https 로 처음 push 할 때 git 이 자격 증명을 물을 수 있다. `gh auth setup-git`(gh 를 git 자격 증명 도우미로 등록, `gh auth login` 뒤)을 해 두면 묻지 않는다. Git Credential Manager 가 이미 로그인돼 있으면 그대로 된다. 토큰 값은 명령·파일에 쓰지 않는다.
 - 확인: `git branch -vv`에서 `{{DEFAULT_BRANCH}}`가 `[origin/{{DEFAULT_BRANCH}}]`를 가리킨다. `gh repo view <owner>/<repo> --web`으로 파일이 올라갔는지 본다.
 - 거부되면: 원격이 비어 있지 않은 것이다(위 "먼저 알아 둘 것"). 워크플로 파일 때문이면 `gh auth refresh -s workflow` 뒤 다시.
 - 이후 작업은 모두 브랜치에서 한다: `git switch --no-track -c <브랜치> origin/{{DEFAULT_BRANCH}}` → 커밋 → `git push -u origin <브랜치>` → `gh pr create --base {{DEFAULT_BRANCH}} --body-file <파일>`(Claude 에게 "PR 만들어줘").
@@ -105,13 +106,14 @@ git remote add origin https://<gitlab-host>/<group>/<repo>.git
 ```
 git push -u origin {{DEFAULT_BRANCH}}
 ```
+- https 로 처음 push 할 때 사용자 이름·비밀번호를 물으면: 사용자 이름은 GitLab 계정, 비밀번호 칸에는 비밀번호 대신 **개인 액세스 토큰**(`write_repository` 범위, 짧은 만료일)을 넣는다. 또는 `glab auth login --hostname <gitlab-host> --setup-git-credential-helper`로 glab 을 git 자격 증명 도우미로 등록해 두면 묻지 않는다. 토큰 값은 명령·파일·대화창에 쓰지 않는다(터미널 입력 칸에만).
 - 빈 프로젝트에 처음 올린 브랜치가 기본 브랜치가 되고, GitLab 이 기본으로 보호 브랜치로 만든다(Maintainer 는 push 가능). 권한이 Developer 면 첫 push 가 거부될 수 있다 → 프로젝트 Maintainer 가 한다.
 - 이후 작업은 브랜치 + MR: `git switch --no-track -c <브랜치> origin/{{DEFAULT_BRANCH}}` → 커밋 → `git push -u origin <브랜치>` → `glab mr create`(Claude 에게 "푸시하고 MR 만들어줘").
 
 ### 4. 프로젝트 설정: 파이프라인이 성공해야만 머지, 머지 뒤 소스 브랜치 삭제
 명령으로(프로젝트 폴더에서, `:id`는 glab 이 지금 저장소의 프로젝트로 채운다):
 ```
-glab api -X PUT projects/:id -f only_allow_merge_if_pipeline_succeeds=true -f remove_source_branch_after_merge=true
+glab api -X PUT projects/:id -F only_allow_merge_if_pipeline_succeeds=true -F remove_source_branch_after_merge=true
 glab api projects/:id
 ```
 두 번째 응답에서 `"only_allow_merge_if_pipeline_succeeds": true`, `"remove_source_branch_after_merge": true`를 확인한다.
@@ -122,9 +124,10 @@ glab api projects/:id
 명령으로: 기존 보호(첫 push 때 자동으로 생긴 것)를 지우고 다시 만든다.
 ```
 glab api -X DELETE projects/:id/protected_branches/{{DEFAULT_BRANCH}}
-glab api -X POST projects/:id/protected_branches -f name={{DEFAULT_BRANCH}} -f push_access_level=0 -f merge_access_level=40
+glab api -X POST projects/:id/protected_branches -f name={{DEFAULT_BRANCH}} -F push_access_level=0 -F merge_access_level=40
 glab api projects/:id/protected_branches
 ```
+- 숫자·불리언 값은 `-F`(값의 형을 추론), 문자열은 `-f`로 보낸다(glab `api --help`).
 - `push_access_level=0`은 아무도 직접 push 못 함, `merge_access_level=40`은 Maintainer 만 머지(Developer 도 머지하게 하려면 `30`).
 
 화면으로: **Settings > Repository > Protected branches** → `{{DEFAULT_BRANCH}}` 행의 **Allowed to push and merge**(또는 Allowed to push) **No one**, **Allowed to merge** **Maintainers**.
