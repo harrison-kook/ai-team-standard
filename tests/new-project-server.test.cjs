@@ -468,3 +468,50 @@ test('A-3 ensurePackageLock: lock 이 이미 있거나 JS 가 아니면 건너�
   const py = writeProject(generate({ ...options, backend: { stack: 'fastapi' }, frontends: [] }), { parentDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-')), git: false, verify: false });
   assert.ok(!py.steps.some((s) => s.name.startsWith('package-lock')));
 });
+
+// ---------- v0.9.2 A-1: 설치본에서 띄웠을 때 마켓플레이스 주소 기본값 ----------
+
+const { marketplaceFromInstall } = require('../plugins/team-tdd/scripts/new-project/write.cjs');
+
+/** 임시 plugins 폴더: cache/<마켓플레이스>/team-tdd/0.9.2 와 known_marketplaces.json */
+function tempInstall(known, mkt = 'ai-team-standard') {
+  const plugins = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-cfg-')), 'plugins');
+  const root = path.join(plugins, 'cache', mkt, 'team-tdd', '0.9.2');
+  fs.mkdirSync(root, { recursive: true });
+  if (known !== undefined) fs.writeFileSync(path.join(plugins, 'known_marketplaces.json'), typeof known === 'string' ? known : JSON.stringify(known));
+  return root;
+}
+
+test('A-1 marketplaceFromInstall: 설치본이면 같은 plugins 폴더의 known_marketplaces.json 에서 그 마켓플레이스 주소(계정·토큰 지움)', () => {
+  const git = { 'ai-team-standard': { source: { source: 'git', url: 'https://acct:s3cr3t@git.example.com/std/ai-team-standard.git' }, installLocation: 'x' }, other: { source: { source: 'git', url: 'https://git.example.com/o/other.git' } } };
+  assert.equal(marketplaceFromInstall(tempInstall(git)), 'https://git.example.com/std/ai-team-standard.git');
+  assert.equal(marketplaceFromInstall(tempInstall(git, 'other')), 'https://git.example.com/o/other.git', '설치 경로의 마켓플레이스 이름으로 찾는다');
+  assert.equal(marketplaceFromInstall(tempInstall({ 'ai-team-standard': { source: { source: 'github', repo: 'acme/std' } } })), 'https://github.com/acme/std.git');
+});
+
+test('A-1 marketplaceFromInstall: 설치본이 아니거나, 파일 없음·깨진 JSON·이름 없음·git/github 가 아닌 source·정화 불가면 빈 값', () => {
+  assert.equal(marketplaceFromInstall(fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-nocache-'))), '');
+  assert.equal(marketplaceFromInstall(path.resolve(__dirname, '../plugins/team-tdd')), '', '표준 저장소 체크아웃은 설치본이 아니다');
+  assert.equal(marketplaceFromInstall(tempInstall(undefined)), '');
+  assert.equal(marketplaceFromInstall(tempInstall('{ 깨짐')), '');
+  assert.equal(marketplaceFromInstall(tempInstall({ other: { source: { source: 'git', url: 'https://git.example.com/o/other.git' } } })), '');
+  assert.equal(marketplaceFromInstall(tempInstall({ 'ai-team-standard': { source: { source: 'directory', path: 'C:\\std' } } })), '');
+  assert.equal(marketplaceFromInstall(tempInstall({ 'ai-team-standard': { source: { source: 'git', url: 'https://tok99q?x@git.example.com/std/a.git' } } })), '');
+});
+
+test('A-1 카탈로그 기본값: 화면 입력 > 표준 저장소 체크아웃 origin > 설치본 known_marketplaces.json', async () => {
+  const known = { 'ai-team-standard': { source: { source: 'git', url: 'https://git.example.com/installed/ai-team-standard.git' } } };
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-new-'));
+  const both = await start({ port: 0, defaultParent: parent, openBrowser: false, standardDir: tempRepo('https://git.example.com/std/ai-team-standard.git'), pluginRoot: tempInstall(known) });
+  try {
+    assert.equal((await (await call(both, '/api/catalog')).json()).defaultMarketplaceUrl, 'https://git.example.com/std/ai-team-standard.git');
+  } finally {
+    await both.close();
+  }
+  const installed = await start({ port: 0, defaultParent: parent, openBrowser: false, standardDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-nogit-')), pluginRoot: tempInstall(known) });
+  try {
+    assert.equal((await (await call(installed, '/api/catalog')).json()).defaultMarketplaceUrl, 'https://git.example.com/installed/ai-team-standard.git');
+  } finally {
+    await installed.close();
+  }
+});

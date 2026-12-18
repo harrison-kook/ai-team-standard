@@ -702,3 +702,57 @@ test('QA N4: 생성 화면 칸 설명 — 첫 커밋 작성자, 만든 뒤 테�
   assert.doesNotMatch(near('verify'), /끄면 첫 push 전에 npm install/, 'A-3: lock 은 이 칸과 상관없이 만든다');
   assert.match(near('marketplaceUrl'), /\.claude\/settings\.json/);
 });
+
+// ---------- v0.9.2 A-1: 마켓플레이스 주소는 표준(플러그인) 저장소, ref 는 쓰지 않는다 ----------
+
+test('A-1 검증: 마켓플레이스 주소의 마지막 경로가 프로젝트 이름이면 오류(만들 프로젝트 주소를 넣은 경우)', () => {
+  const input = (marketplaceUrl) => ({ ...base, projectName: 'order-portal', marketplaceUrl, frontends: [{ stack: 'react', name: 'web' }] });
+  for (const url of [
+    'https://git.example.com/team/order-portal.git',
+    'https://git.example.com/team/order-portal',
+    'https://git.example.com/team/order-portal/',
+    'git@git.example.com:team/order-portal.git',
+    'ssh://git@git.example.com/team/Order-Portal.git',
+  ]) {
+    const errors = validate(input(url));
+    assert.ok(errors.some((e) => /마켓플레이스 주소/.test(e) && /표준/.test(e) && /프로젝트/.test(e)), `${url}: ${errors.join(' / ')}`);
+    assert.throws(() => generate(input(url)));
+  }
+  for (const url of ['https://git.example.com/std/ai-team-standard.git', 'https://git.example.com/order-portal/ai-team-standard.git', 'git@git.example.com:team/order-portal-std.git', '']) {
+    assert.deepEqual(validate(input(url)), [], url);
+  }
+});
+
+test('A-1 .claude/settings.json: 마켓플레이스 source 에 ref 를 쓰지 않는다(표준 저장소 기본 브랜치를 따른다), 템플릿도 같다', () => {
+  for (const defaultBranch of ['main', 'master']) {
+    const r = generate({ ...base, defaultBranch, marketplaceUrl: 'https://git.example.com/std/ai-team-standard.git', frontends: [{ stack: 'react', name: 'web' }] });
+    const settings = JSON.parse(file(r, '.claude/settings.json'));
+    assert.deepEqual(settings.extraKnownMarketplaces['ai-team-standard'].source, { source: 'git', url: 'https://git.example.com/std/ai-team-standard.git' });
+    assert.equal(settings.enabledPlugins['team-tdd@ai-team-standard'], true);
+  }
+  assert.doesNotMatch(fs.readFileSync(path.join(PLUGIN, 'templates/claude/settings.json'), 'utf8'), /"ref"/);
+});
+
+test('A-1 team-setup.md: 표준 저장소 접근 권한, GitHub 프로젝트가 표준 저장소에 접근하지 못하면 미러 주소를 쓰는 경우도 적는다', () => {
+  const md = file(generate({ ...base, marketplaceUrl: 'https://git.example.com/std/ai-team-standard.git', frontends: [{ stack: 'react', name: 'web' }] }), 'project-docs/guide/team-setup.md');
+  const sec2 = md.split('## 2. team-tdd 플러그인 설치')[1].split('\n## ')[0];
+  assert.match(sec2, /표준 저장소/);
+  assert.match(sec2, /이 프로젝트의 저장소가 아니다/);
+  assert.match(sec2, /접근 권한/);
+  assert.match(sec2, /미러/);
+  assert.match(sec2, /GitHub/);
+  assert.doesNotMatch(sec2, /사내 Git 저장소다/, '플랫폼과 상관없이 표준 저장소');
+});
+
+test('A-1 생성 화면: 마켓플레이스 주소 칸은 표준(플러그인) 저장소 주소이고 만들 프로젝트 주소가 아니라고 적는다', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../plugins/team-tdd/scripts/new-project/ui.html'), 'utf8');
+  const label = html.slice(html.indexOf('<label for="marketplaceUrl"'), html.indexOf('id="marketplaceUrl"'));
+  assert.match(label, /표준/);
+  assert.match(label, /만들 프로젝트의? (저장소 )?주소가? 아니/);
+});
+
+test('A-1 init-project: 마켓플레이스 주소는 표준 저장소 주소(프로젝트 자신의 저장소가 아님)라고 묻는다', () => {
+  const skill = fs.readFileSync(path.join(PLUGIN, 'skills/init-project/SKILL.md'), 'utf8');
+  const step7 = skill.split('\n').find((l) => l.startsWith('7. 마켓플레이스 주소'));
+  assert.match(step7, /이 프로젝트의 저장소 주소가 아니다/);
+});
