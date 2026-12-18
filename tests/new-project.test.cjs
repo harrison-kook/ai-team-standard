@@ -1075,3 +1075,68 @@ test('A-4 .NET 10 + MySQL 미결(db-ef-provider): 선택지 두 가지(Pomelo .N
     assert.match(issue, /최신 9\.0\.0/);
   }
 });
+
+// ---------- v0.9.3 QA 1차 ----------
+
+const egovMysql = () => generate({ ...base, db: 'mysql', backend: { stack: 'egov-maven', egov: '5.0.0', java: '17' } });
+
+test('QA1 Must: eGovFrame + DB 는 연결 풀(spring-boot-starter-jdbc, 버전 없이)을 넣어 DataSource 를 자동 구성한다, Spring 은 data-jpa(연결 풀 포함)', () => {
+  const r = egovMysql();
+  assert.match(file(r, 'backend/pom.xml'), /<groupId>org\.springframework\.boot<\/groupId>\s*<artifactId>spring-boot-starter-jdbc<\/artifactId>\s*<\/dependency>/);
+  assert.match(file(r, 'CLAUDE.md'), /^- 데이터 접근: .*spring-boot-starter-jdbc/m);
+  assert.doesNotMatch(file(generate({ ...base, db: 'none', backend: { stack: 'egov-maven' } }), 'backend/pom.xml'), /starter-jdbc/);
+  assert.equal(be('spring-gradle').dataAccess.dep, 'org.springframework.boot:spring-boot-starter-data-jpa');
+});
+
+test('QA1 Must: eGovFrame env.md 는 실제 동작대로 — DB 변수가 없으면 DataSource 구성 실패로 뜨지 않고, 접속은 DB 를 처음 쓸 때 한다', () => {
+  const env = file(egovMysql(), 'project-docs/guide/env.md');
+  assert.match(env, /'url' attribute is not specified/);
+  assert.match(env, /처음 쓸 때 접속/);
+});
+
+test('QA1 Must(PM): eGovFrame + DB 는 MyBatis 설정을 넣지 않고 CLAUDE.md "MyBatis 설정: 확인 필요"와 미결(매퍼 위치·설정 방식 선택지, 최소 MyBatisConfig 예시)', () => {
+  const r = egovMysql();
+  assert.match(file(r, 'CLAUDE.md'), /^- MyBatis 설정: 확인 필요/m);
+  assert.ok(!r.files.some((f) => /MyBatisConfig\.java$/.test(f.path)), '골격에 설정 코드를 넣지 않는다');
+  const issue = r.files.find((f) => /^project-docs\/open-issues\/\d{8}-mybatis-config\.md$/.test(f.path));
+  assert.ok(issue, '미결 파일');
+  const s = issue.content;
+  assert.match(s, /status: 미결/);
+  assert.match(s, /## 선택지/);
+  for (const x of ['SqlSessionFactoryBean', 'DataSource dataSource', 'setMapperLocations', 'org.mybatis.spring.SqlSessionFactoryBean']) assert.ok(s.includes(x), x);
+  assert.match(s, /classpath\*?:mapper\/\*\*\/\*\.xml/);
+  assert.match(s, /package egovframework\.orderportal\.config;/, '프로젝트 기본 패키지로 채운다');
+  for (const other of [generate({ ...base, db: 'none', backend: { stack: 'egov-maven' } }), generate({ ...base, db: 'mysql', backend: springBe('4.2.0') })]) {
+    assert.ok(!other.files.some((f) => /mybatis-config/.test(f.path)));
+    assert.doesNotMatch(file(other, 'CLAUDE.md'), /MyBatis 설정/);
+  }
+});
+
+test('QA1 Nit1: Pomelo 는 서버 버전을 고정(AutoDetect 는 옵션을 만들 때 서버에 접속), MySQL 은 MySqlServerVersion·MariaDB 는 MariaDbServerVersion, 실제 서버 버전에 맞춰 고치라는 주석', () => {
+  const p = (db) => file(generate({ ...base, db, backend: { stack: 'aspnet', dotnet: '9' } }), 'backend/src/OrderPortal.Api/Program.cs');
+  const my = p('mysql');
+  assert.doesNotMatch(my, /AutoDetect/);
+  assert.match(my, /new MySqlServerVersion\(new Version\(8, 0/);
+  assert.match(my, /실제 서버 버전에 맞춰 고친다/);
+  const maria = p('mariadb');
+  assert.doesNotMatch(maria, /AutoDetect/);
+  assert.match(maria, /new MariaDbServerVersion\(new Version\(/);
+});
+
+test('QA1 Nit4: SQL Server 예시의 trustServerCertificate 는 로컬 개발용, 운영은 인증서 검증이라고 적는다', () => {
+  for (const backend of [springBe('4.2.0'), { stack: 'egov-maven' }, { stack: 'aspnet', dotnet: '9' }, { stack: 'fastapi' }]) {
+    const env = file(generate({ ...base, db: 'sqlserver', backend }), 'project-docs/guide/env.md');
+    assert.match(env, /로컬 개발용/, backend.stack);
+    assert.match(env, /운영은 인증서/, backend.stack);
+  }
+});
+
+test('QA1 Nit2·3: remote-setup GitLab api 의 숫자·불리언은 -F, https 첫 push 자격 증명(write_repository 토큰 또는 glab 자격 증명 도우미), GitHub gh auth setup-git', () => {
+  const s = read('templates/project-docs/guide/remote-setup.md');
+  for (const x of ['-F only_allow_merge_if_pipeline_succeeds=true', '-F remove_source_branch_after_merge=true', '-F push_access_level=0', '-F merge_access_level=40']) assert.ok(s.includes(x), x);
+  assert.doesNotMatch(s, /-f [a-z_]+=(true|false|\d+)\b/, '숫자·불리언을 -f(문자열)로 보내지 않는다');
+  const gitlab = s.split('## GitLab')[1];
+  assert.match(gitlab, /write_repository/);
+  assert.match(gitlab, /--setup-git-credential-helper/);
+  assert.match(s.split('## GitLab')[0], /gh auth setup-git/);
+});
