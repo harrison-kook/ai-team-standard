@@ -897,3 +897,30 @@ test('B-7 init-project: 영역 규칙 예시의 paths 를 tdd.config.json 프로
   assert.match(row, /paths/);
   assert.match(row, /프로필 폴더/);
 });
+
+// ---------- v0.9.3: 외부 연동 실제 키 확인 ----------
+
+test('new-feature 점검: 외부 연동 기능은 머지 전 실제 키(개발용 앱)로 정상 흐름을 한 번 확인, 키는 사람이 환경변수로(AI 는 받거나 출력하지 않는다), QA 결과에 남긴다', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const step = section(s, '7. **점검**').split('\n## ')[0];
+  assert.match(step, /실제 키/);
+  assert.match(step, /환경변수/);
+  assert.match(step, /키 값을 받거나 출력하지 않는다/);
+  assert.match(step, /guide\/env\.md/);
+  assert.match(step, /실제 키 확인/);
+});
+
+test('env.md 템플릿: 외부 공급자 콘솔 설정 절(콜백 주소·동의항목, 메뉴 경로, 키는 환경변수 이름만)', () => {
+  const s = read('templates/project-docs/guide/env.md');
+  assert.match(s, /^## 외부 공급자 콘솔 설정/m);
+  assert.match(s, /콜백/);
+  assert.match(s, /메뉴 경로/);
+  assert.match(s, /키 값/);
+});
+
+test('guide/qa.md: 외부 연동 실제 키 확인을 결과 표에 남기는 법(날짜·확인자 역할·결과, 못 했으면 이유)', () => {
+  const s = section(read('templates/project-docs/guide/qa.md'), '### 외부 연동 실제 키 확인').split('\n## ')[0];
+  assert.match(s, /확인자/);
+  assert.match(s, /이유/);
+  assert.match(s, /수동/);
+});

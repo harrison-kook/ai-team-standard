@@ -409,3 +409,25 @@ test('B-14 qa-doc: "## 격리 검사" 절의 코드 블록을 읽어 isolation �
   assert.deepEqual(noSection.errors, []);
   assert.ok(noSection.warnings.some((w) => /격리 검사/.test(w.message) && /절이 없/.test(w.message)), msgs(noSection.warnings));
 });
+
+// ---------- v0.9.3: 외부 연동 실제 키 확인(수동 케이스 한 행) ----------
+
+test('외부 연동 실제 키 확인: guide/qa.md 의 예시 행(확인·미확인)을 시험 문서에 넣어도 형식 오류·경고가 없다', () => {
+  const qa = fs.readFileSync(path.resolve(__dirname, '../plugins/team-tdd/templates/project-docs/guide/qa.md'), 'utf8');
+  const i = qa.indexOf('### 외부 연동 실제 키 확인');
+  assert.ok(i >= 0, 'qa.md 에 "외부 연동 실제 키 확인" 절');
+  const part = qa.slice(i).split('\n## ')[0];
+  const rows = part.split('\n').filter((l) => l.startsWith('| TC-OR1-'));
+  const cases = rows.filter((l) => l.split('|').length - 2 === 11);
+  const results = rows.filter((l) => l.split('|').length - 2 === 8);
+  assert.ok(cases.length >= 1, '시험 케이스 예시 행');
+  assert.ok(results.some((l) => /실제 키 확인: /.test(l)) && results.some((l) => /실제 키 미확인: /.test(l)), '결과 예시: 확인·미확인');
+  const baseCases = [`| TC-OR1-001 | RQ-01 | OR1 | UP-OR-001 | 주문 등록 | 정상 | 로그인 | 저장 | 수량 1 | 저장된다 | src/order.test.ts::주문::등록 |`];
+  for (const r of results) {
+    const d = parseQaDoc(doc({ cases: [...baseCases, ...cases], results: [`| TC-OR1-001 | 저장됨 | Pass | 2026-12-10 | | | | CI:job-1 |`, r] }), '20261210-OR1.md');
+    assert.deepEqual(d.errors, [], r);
+    const lineOf = (l) => d.cases.concat(d.results).map((x) => x.line);
+    const mine = d.warnings.filter((w) => lineOf().includes(w.line));
+    assert.deepEqual(mine, [], r);
+  }
+});
