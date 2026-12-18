@@ -114,6 +114,12 @@ const NAME_RE = /^[a-z][a-z0-9-]{1,48}[a-z0-9]$/;
 const APP_RE = /^[a-z][a-z0-9-]{0,30}$/;
 const PKG_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
+/** Git 주소의 마지막 경로 이름(.git·끝 / 제외, 소문자). scp 형식(host:group/repo)도 된다 */
+function repoName(url) {
+  const last = String(url).replace(/[?#].*$/, '').replace(/[\\/]+$/, '').split(/[\\/:]/).pop() || '';
+  return last.replace(/\.git$/i, '').toLowerCase();
+}
+
 /** 기본값을 채운 입력 */
 function normalize(input) {
   const o = { defaultBranch: 'main', docs: [], db: 'none', node: catalog.node[0], branchLevel: catalog.branchLevels[0].id, autoMerge: catalog.autoMerge[0].id, platform: catalog.platforms[0].id, ...input };
@@ -155,6 +161,9 @@ function validate(input) {
   const o = normalize(input);
   const errors = [];
   if (o.marketplaceUrlError) errors.push(o.marketplaceUrlError);
+  else if (o.marketplaceUrl && repoName(o.marketplaceUrl) === String(o.projectName || '').toLowerCase()) {
+    errors.push(`마켓플레이스 주소는 team-tdd 플러그인을 받는 표준 저장소 주소입니다. 만들 프로젝트(${o.projectName})의 저장소 주소를 넣지 마세요(모르면 비워 둡니다).`);
+  }
   if (!NAME_RE.test(o.projectName || '')) errors.push('프로젝트 이름은 영문 소문자로 시작하는 3~50자 소문자·숫자·하이픈이어야 합니다(예: order-portal).');
   if (!/^[A-Za-z0-9._/-]+$/.test(o.defaultBranch)) errors.push('기본 브랜치 이름이 올바르지 않습니다.');
   if (!byId(catalog.backends, o.backend.stack)) errors.push(`알 수 없는 백엔드: ${o.backend.stack}`);

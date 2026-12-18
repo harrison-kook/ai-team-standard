@@ -238,7 +238,19 @@ function marketplaceUrlFrom(dir) {
  * 계정·토큰은 지운다. 설치본이 아니거나 읽을 수 없으면 ''.
  */
 function marketplaceFromInstall(pluginRoot) {
-  throw new Error('구현 전');
+  const root = path.resolve(pluginRoot);
+  const mkt = path.basename(path.dirname(path.dirname(root)));
+  const cache = path.dirname(path.dirname(path.dirname(root)));
+  if (path.basename(cache) !== 'cache') return '';
+  try {
+    const known = JSON.parse(fs.readFileSync(path.join(path.dirname(cache), 'known_marketplaces.json'), 'utf8'));
+    const src = known && known[mkt] && known[mkt].source;
+    if (!src) return '';
+    const url = src.source === 'git' ? src.url : src.source === 'github' && src.repo ? `https://github.com/${src.repo}.git` : '';
+    return url ? stripUrlCredentials(String(url)) : '';
+  } catch (e) {
+    return ''; // 파일 없음·깨진 JSON·정화 불가(비밀값을 기본값으로 쓰지 않는다)
+  }
 }
 
 module.exports = { writeProject, ProjectError, findGradle, gitAuthor, marketplaceUrlFrom, marketplaceFromInstall, markExecutable, ensurePackageLock };

@@ -1,7 +1,7 @@
 {
   "extraKnownMarketplaces": {
     "ai-team-standard": {
-      "source": { "source": "git", "url": "{{MARKETPLACE_URL}}", "ref": "main" }
+      "source": { "source": "git", "url": "{{MARKETPLACE_URL}}" }
     }
   },
   "enabledPlugins": {
