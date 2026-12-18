@@ -1,6 +1,6 @@
 ---
 name: sync-with-main
-description: 작업 브랜치가 기본 브랜치보다 뒤처졌을 때(GitLab "N commits behind", 충돌) 기본 브랜치를 합쳐 최신으로 맞춘다. "main 최신 반영해줘", "충돌 해결해줘", "commits behind" 같은 요청에 호출한다.
+description: 작업 브랜치가 기본 브랜치보다 뒤처졌을 때(GitLab "N commits behind", GitHub "This branch is out-of-date", 충돌) 기본 브랜치를 합쳐 최신으로 맞춘다. "main 최신 반영해줘", "충돌 해결해줘", "commits behind" 같은 요청에 호출한다.
 ---
 
 # 기본 브랜치 최신 반영

@@ -4,6 +4,7 @@
 
 - 자리표시자: `<gitlab-host>`(GitLab 호스트), `<group>/<repo>`(저장소 경로), `<기본 브랜치>`(보통 `main`, 프로젝트 CLAUDE.md 에 있다), `OR1`(기능ID 예시).
 - 표준 버전: team-tdd 0.9.0.
+- 저장소 두 가지를 나눠 본다. **표준(플러그인) 저장소**는 플러그인을 받는 곳(2절, 보통 사내 GitLab)이고, **프로젝트 저장소**는 우리가 개발하는 저장소로 GitLab 또는 GitHub 다(프로젝트 CLAUDE.md 의 "저장소 플랫폼" 칸). 플러그인 설치는 프로젝트 플랫폼과 상관없다. 아래에서 GitLab·GitHub 가 갈리는 곳은 두 갈래로 적었다. GitHub 는 GitHub.com 만 다룬다.
 
 ---
 
@@ -14,11 +15,13 @@
 | Claude Code | AI 작업 세션 | `claude --version` |
 | Git | 저장소·커밋 | `git --version` |
 | Node.js 18 이상 | 플러그인 hook·격리 검사·생성 화면 | `node --version` (v18 이상) |
-| glab (GitLab CLI) | MR 만들기·자동 머지 예약 | `glab --version` |
+| glab (GitLab CLI) | 프로젝트가 GitLab 일 때: MR 만들기·자동 머지 예약 | `glab --version` |
+| gh (GitHub CLI) | 프로젝트가 GitHub 일 때: PR 만들기·자동 머지 예약 | `gh --version` |
 | 언어별 도구 | 프로젝트의 빌드·테스트 | Java `java -version`·Maven `mvn -v`(또는 저장소의 `./mvnw -v`)·Gradle `./gradlew -v`, .NET `dotnet --version`, Python `python --version`, Flutter `flutter --version`, 프런트 `npm --version` |
 
 - Claude Code 는 공식 안내대로 설치한다. 설치 뒤 **새 터미널**을 연다.
 - glab: Windows `winget install --id GLab.GLab`, macOS `brew install glab`.
+- gh: Windows `winget install --id GitHub.cli`, macOS `brew install gh`.
 
 ### git 작성자
 커밋에 들어갈 이름·메일이 없으면 커밋이 막힌다.
@@ -35,6 +38,14 @@ GitLab 에서 개인 액세스 토큰을 `api` 권한·짧은 만료일로 만�
 glab auth login --hostname <gitlab-host>
 glab auth status --hostname <gitlab-host>
 ```
+### GitHub 로그인(gh) — 프로젝트가 GitHub 일 때
+```
+gh auth login --hostname github.com
+gh auth status --hostname github.com
+gh auth refresh -s workflow
+```
+마지막 줄은 워크플로 파일(`.github/workflows/`)을 push 할 수 있게 토큰에 `workflow` 권한을 더한다(없으면 그 파일이 든 push 가 거부된다).
+
 토큰은 **터미널에만** 입력한다. 저장소·커밋·대화창에 넣지 않는다. 노출되면 바로 폐기한다.
 
 ---
@@ -65,24 +76,25 @@ Claude Code 에서 `/team-tdd:new-project`. 또는 표준 저장소를 받아 �
 npm run new-project                          # 표준 저장소의 상위 폴더에 만든다
 npm run new-project -- --parent D:/work      # 만들 위치 지정
 ```
-브라우저에 `http://127.0.0.1:<포트>/?token=...` 화면이 열린다(127.0.0.1 에서만, 콘솔에 찍힌 토큰 주소로). 이름·개요, 백엔드(Spring Boot Gradle, eGovFrame Maven, ASP.NET Core, FastAPI), 프런트(React, Vue, Angular, Flutter)·버전, DB, 기준 문서, 브랜치·식별자 규칙을 고르고 "프로젝트 만들기". 표준 파일 + 언어별 최소 골격 + git 첫 커밋이 만들어진다. 끝나면 콘솔에서 Ctrl+C.
+브라우저에 `http://127.0.0.1:<포트>/?token=...` 화면이 열린다(127.0.0.1 에서만, 콘솔에 찍힌 토큰 주소로). 이름·개요, 백엔드(Spring Boot Gradle, eGovFrame Maven, ASP.NET Core, FastAPI), 프런트(React, Vue, Angular, Flutter)·버전, DB, 기준 문서, 브랜치·식별자 규칙, 저장소 플랫폼(GitLab·GitHub)을 고르고 "프로젝트 만들기". 표준 파일 + 언어별 최소 골격 + git 첫 커밋이 만들어진다. 끝나면 콘솔에서 Ctrl+C.
 
-GitLab 원격 저장소는 직접 만들고 `git remote add origin https://<gitlab-host>/<group>/<repo>.git`. 첫 push 는 직접 하거나 Claude 에게 허락해서 시킨다.
+원격 저장소는 직접 만든다. GitLab 은 `git remote add origin https://<gitlab-host>/<group>/<repo>.git`, GitHub 는 `git remote add origin https://<github-host>/<owner>/<repo>.git`(`<github-host>`는 github.com). 첫 push 는 직접 하거나 Claude 에게 허락해서 시킨다. GitHub 는 저장소 설정에서 기본 브랜치 보호(또는 규칙 세트)의 필수 체크로 `team-tdd` 하나를 지정하고, 자동 머지를 쓰려면 "Allow auto-merge"도 켠다.
 
 ### 이미 있는 저장소: init-project
-저장소를 Claude Code 로 열고 `/team-tdd:init-project`. 언어·폴더를 감지하고 질문한 뒤 아래 파일을 만든다. 이미 `tdd.config.json`이 있으면 갱신 모드(`tools/tdd` 다시 복사, 프리셋과 다른 값은 물어보고 바꾼다).
+저장소를 Claude Code 로 열고 `/team-tdd:init-project`. 언어·폴더와 저장소 플랫폼(origin 주소의 호스트, 모르면 묻는다)을 감지하고 질문한 뒤 아래 파일을 만든다. 이미 `tdd.config.json`이 있으면 갱신 모드(`tools/tdd` 다시 복사, 프리셋과 다른 값은 물어보고 바꾼다).
 
 ### 만들어지는 파일
 | 파일 | 역할 |
 |---|---|
 | `tdd.config.json` | 프로필(언어·폴더)마다 테스트·구현 경로, 테스트·빌드·Red 확인·실행 명령. 역할 hook·격리 검사·CI 가 모두 읽는다 |
-| `tools/tdd/` | 격리 검사(`check-test-isolation.cjs`)·결정 목록(`list-docs.cjs`) 복사본. 플러그인 없는 PC·CI 도 쓴다. 직접 고치지 않는다 |
-| `CLAUDE.md` | 이 프로젝트만의 규칙: 기본 브랜치, 브랜치 이름, 식별자, 기준 문서 우선순위, 기술 스택, 자동 머지 예약 허용 여부 |
+| `tools/tdd/` | 격리 검사(`check-test-isolation.cjs`)·결정 목록(`list-docs.cjs`)·바뀐 프로필 판정(`changed-profiles.cjs`, GitHub Actions) 복사본. 플러그인 없는 PC·CI 도 쓴다. 직접 고치지 않는다 |
+| `CLAUDE.md` | 이 프로젝트만의 규칙: 기본 브랜치, 브랜치 이름, 식별자, 기준 문서 우선순위, 기술 스택, 저장소 플랫폼, 자동 머지 예약 허용 여부 |
 | `project-docs/guide/` | `tdd.md`(TDD·격리 검사·병렬 라인 DB 규칙), `dev-workflow.md`(역할과 요청 예시), `team-setup.md`(개인 설정) |
 | `project-docs/decisions/`, `open-issues/` | 확정된 결정·미결 사항을 파일 하나씩 |
 | `project-docs/specs/` | 기준 문서(기능 정의·화면설계서 등) 원본 |
-| `.gitlab/merge_request_templates/Default.md` | MR 설명 템플릿 |
-| `.gitlab-ci.yml` | 프로필별 빌드·테스트 작업과 격리 검사 작업(MR 파이프라인) |
+| GitLab: `.gitlab/merge_request_templates/Default.md` / GitHub: `.github/pull_request_template.md` | MR(PR) 설명 템플릿(같은 원본) |
+| GitLab: `.gitlab-ci.yml` | 프로필별 빌드·테스트 작업과 격리 검사 작업(MR 파이프라인) |
+| GitHub: `.github/workflows/team-tdd.yml` | 같은 일을 하는 GitHub Actions 워크플로(PR). 필수 체크는 결과 모음 job `team-tdd` 하나. 실제 GitHub 실행 확인: [Q13-자리] |
 | `.claude/settings.json` | 마켓플레이스 안내(설치는 2절대로 직접 한다) |
 
 ---
@@ -103,8 +115,8 @@ Claude Code 에서 "OR1 작업 시작"처럼 기능ID 와 함께 요청한다. �
 | 8. 점검 | 결과를 본다 | `node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> --green`(바뀐 프로필만, 모두는 `--green-all`) |
 | 9. 화면 대조 | 차이 중 결정이 없는 것을 정한다 | `/team-tdd:compare-screens`: 실제로 띄워 화면마다 스크린샷(`local/screens/`), 화면설계서와 차이 목록 |
 | 10. 규칙 점검 | "확인 필요" 항목을 본다 | `/team-tdd:review-mr`(판정 없이 확인 필요 목록) |
-| 11. push·MR | "푸시하고 MR 만들어줘"(이 말이 push 허락이다) | `/team-tdd:write-mr-description`으로 템플릿을 채우고 push·`glab mr create`. 스크린샷은 curl 멀티파트로 올려 붙인다 |
-| 12. 자동 머지 예약 | CLAUDE.md 의 "자동 머지 예약" 칸이 허용일 때만 | 파이프라인이 생긴 뒤 `glab mr merge <번호> --auto-merge --sha <HEAD 해시>`. 허용이 없으면 예약하지 않는다 |
+| 11. push·MR | "푸시하고 MR 만들어줘"(이 말이 push 허락이다, GitHub 는 "PR 만들어줘"도 된다) | `/team-tdd:write-mr-description`으로 템플릿을 채우고 push·`glab mr create`(GitHub 는 `gh pr create --body-file`). 스크린샷은 GitLab 은 curl 멀티파트로 올려 붙이고, GitHub 는 업로드 API 가 없어 "확인 필요"와 파일 목록을 주면 사람이 웹에서 끌어다 놓는다 |
+| 12. 자동 머지 예약 | CLAUDE.md 의 "자동 머지 예약" 칸이 허용일 때만 | GitLab: 파이프라인이 생긴 뒤 `glab mr merge <번호> --auto-merge --sha <HEAD 해시>`. GitHub: 저장소 자동 머지 허용·필수 체크 `team-tdd`·체크 시작을 확인한 뒤 `gh pr merge <번호> --auto --merge --match-head-commit <HEAD 해시>`, 확인 결과를 한 줄로 남긴다. 하나라도 안 맞거나 허용이 없으면 예약하지 않는다 |
 | 13. 머지 | **머지는 사람이 한다** | — |
 | 14. 정리 | "머지했어" | `/team-tdd:after-merge`: 기본 브랜치 최신화, 머지된 브랜치 정리 |
 
@@ -120,7 +132,7 @@ Claude Code 에서 "OR1 작업 시작"처럼 기능ID 와 함께 요청한다. �
 - **커밋 순서**: 스텁 `chore:` → 테스트 `test:` → 구현 `feat:`/`fix:`. 구현 커밋은 테스트 파일을 바꾸지 않는다. ([guide/tdd.md](../plugins/team-tdd/templates/project-docs/guide/tdd.md))
 - **미결은 가정하지 않는다**: 명세에 없거나 문서끼리 다르면 멈추고 묻는다. 결정은 `project-docs/decisions/`, 미결은 `project-docs/open-issues/`.
 - **push 는 허락 후, 머지는 사람**: Claude 는 브랜치·커밋까지. 기본 브랜치 대상 push 는 hook 이 막는다.
-- **비밀값 금지**: 비밀번호·토큰·운영 주소·개인 연락처를 코드·주석·커밋·MR 에 넣지 않는다. `tdd.config.json`의 비밀값은 `$CI_DB_PASSWORD`처럼 GitLab CI 변수 참조로.
+- **비밀값 금지**: 비밀번호·토큰·운영 주소·개인 연락처를 코드·주석·커밋·MR 에 넣지 않는다. `tdd.config.json`의 비밀값은 `$CI_DB_PASSWORD`처럼 GitLab CI 변수 참조로(GitHub 는 Actions secrets 에 두고 `$DB_PASSWORD`처럼 `CI_`로 시작하지 않는 이름으로 참조).
 - **의존성은 승인 후**: 라이브러리 추가·버전 변경은 무엇·왜·버전을 보여 주고 승인받는다.
 - 개인 메모·스크린샷은 `local/`(커밋되지 않는다).
 - 전체 규칙: [plugins/team-tdd/rules/core.md](../plugins/team-tdd/rules/core.md).
@@ -154,7 +166,9 @@ Claude Code 에서 "OR1 작업 시작"처럼 기능ID 와 함께 요청한다. �
 | `ERROR: [...] clean 실행기 ./mvnw을 찾을 수 없습니다` | 저장소에 wrapper 가 없다. 프로필의 Maven 명령을 모두 `mvn`으로(`"clean": "mvn -q clean"` 등) |
 | `--green`이 DB 없는 프로필 때문에 실패 | `--green`은 바뀐 프로필만 돈다(0.9.0). 바뀐 프로필이면 DB 가 있는 환경에서 돌리거나 프로필 `isolation`으로 DB 없는 명령을 준다 |
 | 화면 확인 때 포트가 이미 쓰이고 있다 | 그 프로세스를 끄지 않는다. 다른 포트로 띄운다(Spring `--server.port=<포트>`, Vite `npm run dev -- --port <포트>`). 백엔드 포트를 바꾸면 PowerShell `$env:BACKEND_URL='http://localhost:<포트>'; npm run dev -- --port <프런트 포트>`, Git Bash `BACKEND_URL=http://localhost:<포트> npm run dev -- --port <프런트 포트>`. 끌 때는 직접 띄운 PID 만 |
-| MR 에 스크린샷 첨부가 400 | `glab api -F file=@...`는 멀티파트가 아니다. curl 멀티파트로 올린다. 토큰은 환경변수 `GITLAB_TOKEN` 또는 `glab config get token`으로 셸 변수에 읽어 쓰고 출력하지 않는다:<br>PowerShell `curl.exe --silent --fail --header "PRIVATE-TOKEN: $token" --form "file=@local/screens/OR1/화면.png" "https://<gitlab-host>/api/v4/projects/<프로젝트 ID>/uploads"`<br>Git Bash 는 `curl`(같은 인자) |
+| GitLab: MR 에 스크린샷 첨부가 400 | `glab api -F file=@...`는 멀티파트가 아니다. curl 멀티파트로 올린다. 토큰은 환경변수 `GITLAB_TOKEN` 또는 `glab config get token`으로 셸 변수에 읽어 쓰고 출력하지 않는다:<br>PowerShell `curl.exe --silent --fail --header "PRIVATE-TOKEN: $token" --form "file=@local/screens/OR1/화면.png" "https://<gitlab-host>/api/v4/projects/<프로젝트 ID>/uploads"`<br>Git Bash 는 `curl`(같은 인자) |
+| GitHub: 워크플로 파일이 든 push 가 거부된다(`workflow` scope) | `gh auth refresh -s workflow`로 토큰에 권한을 더하고 다시 push 한다 |
+| GitHub: 자동 머지를 예약하지 않았다고 한다 | 보고의 "자동 머지 확인:" 줄에서 안 맞은 항목을 본다. 저장소 Settings > General "Allow auto-merge", 기본 브랜치 필수 체크 `team-tdd`(비공개 저장소는 요금제에 따라 못 쓴다) |
 | 역할 세션에서 환경변수가 안 먹는다(VS Code) | 터미널에서 띄운다. PowerShell `$env:AI_ROLE="test-writer"; claude`, Git Bash `AI_ROLE=test-writer claude` |
 
 ---
