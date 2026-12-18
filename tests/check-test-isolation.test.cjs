@@ -860,3 +860,82 @@ test('통과 줄에 확인한 HEAD 와 기준의 짧은 해시를 적는다', ()
   const ro = run(dir, '--red-only');
   assert.match(ro.out, new RegExp(`HEAD ${git(dir, 'rev-parse', 'HEAD').slice(0, 8)}`));
 });
+
+// ---------- v0.9.0 A-4: 주석·공백만 바뀐 기존 테스트, 회귀 가드 test(guard) ----------
+
+function cycleWithNote(dir) {
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello\n# 메모 하나\n' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+}
+
+test('구현 이후 test: 가 기존 테스트의 주석·공백만 고치면 WARN 이 아니라 INFO', () => {
+  const dir = makeRepo();
+  cycleWithNote(dir);
+  commit(dir, 'test: 주석 고침', { 'tests/a.txt': 'expect:hello\n#   메모 둘\n\n' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /WARN: 기존 테스트 변경/);
+  assert.match(r.out, /INFO: 기존 테스트 주석·공백만 변경 .*tests\/a\.txt/);
+});
+
+test('주석이 아닌 줄을 고치면 여전히 WARN', () => {
+  const dir = makeRepo();
+  cycleWithNote(dir);
+  commit(dir, 'test: 기대값 고침', { 'tests/a.txt': 'expect:bye\n# 메모 하나\n' });
+  const r = run(dir);
+  assert.match(r.out, /WARN: 기존 테스트 변경 .*tests\/a\.txt/);
+  assert.doesNotMatch(r.out, /주석·공백만/);
+});
+
+test('isolation.commentPrefixes 로 주석 접두어를 바꾼다', () => {
+  const dir = makeRepo({ isolation: { commentPrefixes: [';'] } });
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello\n; 메모\n' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: 주석 고침', { 'tests/a.txt': 'expect:hello\n; 메모 둘\n' });
+  const r = run(dir);
+  assert.match(r.out, /INFO: 기존 테스트 주석·공백만 변경/);
+  assert.doesNotMatch(r.out, /WARN: 기존 테스트 변경/);
+});
+
+test('회귀 가드 test(guard): 는 Red 대상이 아니다 — 뒤에 구현이 없으면 WARN 없이 INFO', () => {
+  const dir = makeRepo();
+  oneCycle(dir);
+  commit(dir, 'test(guard): a 회귀 가드', { 'tests/g.txt': 'expect:hello' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /INFO: 회귀 가드 test .*tests\/g\.txt/);
+  assert.doesNotMatch(r.out, /WARN/);
+});
+
+test('회귀 가드 test(OR1,guard): 뒤에 구현 커밋이 오면 FAIL 이 아니라 Red 확인할 test 가 없다는 WARN', () => {
+  const dir = makeRepo();
+  oneCycle(dir);
+  commit(dir, 'test(OR1,guard): a 회귀 가드', { 'tests/g.txt': 'expect:hello' });
+  commit(dir, 'feat: b 구현', { 'src/b.txt': 'b' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /FAIL/);
+  assert.match(r.out, /INFO: 회귀 가드 test/);
+  assert.match(r.out, /WARN: 회귀 가드 test 뒤 구현 커밋 .*Red 를 확인할 test 가 없습니다/);
+});
+
+test('구현 전 순환의 가드 test 는 Red 대상에서 빠진다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub', 'src/k.txt': 'keep' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'test(guard): k 가드', { 'tests/k.txt': 'expect:keep' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인 \([0-9a-f]{8}, 대상 1개, 실패 1 \/ 통과 0\)/);
+});
+
+test('가드 표시여도 기존 테스트의 줄을 지우거나 고치면 WARN 은 그대로', () => {
+  const dir = makeRepo();
+  cycleWithNote(dir);
+  commit(dir, 'test(guard): 가드인 척', { 'tests/a.txt': 'expect:anything\n' });
+  const r = run(dir);
+  assert.match(r.out, /WARN: 기존 테스트 변경 .*tests\/a\.txt/);
+});
