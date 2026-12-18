@@ -2,14 +2,18 @@
 // 테스트 격리 검사: 구현 커밋이 테스트를 바꾸지 않았는지, 구현 전 테스트가 Red(실패)였는지 확인한다.
 // 언어와 무관하다. 무엇이 테스트·구현인지, Red 를 어떻게 확인하는지는 프로젝트 루트의 tdd.config.json 이 정한다.
 //
-// 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>] [--green | --red-only] [--verbose]
+// 사용법: node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> [--profile <이름>] [--green | --green-all | --red-only] [--verbose]
 //   - 작업 변경은 먼저 커밋한다(Red 확인 때 커밋을 checkout 한다).
 //   - test→feat 순환을 여러 번 해도 순환마다 그 test: 커밋에서 새·바뀐 테스트의 Red 를 확인한다.
 //   - 구현 이후 순환의 test: 커밋이 이미 있던 테스트를 바꾸면 막지 않고 파일별 +추가/-삭제 줄 수와 함께 남긴다:
 //     줄을 지운 수정(M)·삭제(D)·바이너리는 WARN(리뷰어 확인), 줄 추가만 한 수정은 INFO.
 //   - --red-only: 사람 리뷰 게이트(test: 커밋 직후, 구현 전)용. HEAD 가 test: 커밋이어야 하고, 마지막 구현 커밋 이후
 //     test: 커밋들(사이의 chore: 스텁 포함)이 더하거나 바꾼 테스트의 Red 만 확인한다. 커밋 규칙 검사는 그대로 한다.
-//   - --green: 마지막에 HEAD 에서 testCommand 가 통과하는지도 본다. --verbose: 명령 출력을 모두 보여 준다(기본은 요약).
+//   - --green: 마지막에 HEAD 에서 testCommand 가 통과하는지도 본다. 기준...HEAD 에서 바뀐 파일이 있는 프로필만(그 프로필 main·test glob,
+//     루트가 아닌 프로필은 dir 아래 파일, tdd.config.json 이 바뀌면 모두). --green-all 은 모든 프로필. --profile 이 있으면 그 프로필만.
+//   - --verbose: 명령 출력을 모두 보여 준다(기본은 요약).
+//   - 프로필 clean 은 Red checkout 마다·Green 전에, isolation.env 는 Red 단계 명령에, isolation.requirePaths·preflight 는 checkout 전 시작 점검에 쓴다.
+//   - 범위에 guard 가 있는 test 커밋(test(guard):, test(OR1,guard):)은 회귀 가드: Red 대상이 아니다(INFO).
 //   - Red 는 러너의 테스트 단위 실패 요약(실패 1개 이상)으로 판정한다. 요약이 없거나 실패 0개면 실행 실패로 보고 종료 코드 2.
 //   - 새 테스트가 모두 건너뛰어졌으면(외부 의존이 없어 조건·프로필로 건너뜀) FAIL 이 아니라 WARN(건너뛴 테스트 이름, 못 찾으면 파일).
 //   - 프로필의 isolation.red·testCommand·compile 이 있으면 격리 검사는 그 명령을 쓴다(예: DB 없는 환경용 프로필).
@@ -146,8 +150,9 @@ function listShort(names, max = 10) {
 const partial = (sum) => (sum.skippedNames.length < sum.skipped ? ' (이름 일부만)' : '');
 
 function usage() {
-  console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>] [--green | --red-only] [--verbose]  (예: origin/<기본 브랜치>, CLAUDE.md 참고)');
-  console.error('  --green    마지막에 HEAD 에서 프로필의 testCommand 가 통과하는지도 본다');
+  console.error('사용법: node check-test-isolation.cjs <기준 브랜치> [--profile <프로필 이름>] [--green | --green-all | --red-only] [--verbose]  (예: origin/<기본 브랜치>, CLAUDE.md 참고)');
+  console.error('  --green    마지막에 HEAD 에서 바뀐 파일이 있는 프로필의 testCommand 가 통과하는지도 본다');
+  console.error('  --green-all  --green 과 같되 모든 프로필');
   console.error('  --red-only HEAD 가 test: 커밋일 때(구현 전, 사람 리뷰 게이트) 마지막 구현 이후 새 테스트의 Red 만 확인한다');
   console.error('  --verbose  명령 출력을 모두 보여 준다(기본은 요약, 실패 때만 끝부분)');
   return 2;
@@ -161,7 +166,8 @@ function main() {
     return i >= 0;
   };
   verbose = take('--verbose');
-  const green = take('--green');
+  const greenAll = take('--green-all');
+  const green = take('--green') || greenAll;
   const redOnly = take('--red-only');
   if (redOnly && green) return usage();
   const pi = args.indexOf('--profile');
@@ -286,7 +292,24 @@ function main() {
       return { ...c, targets: redTargets(existing, config).filter(forProfile) };
     })
     .filter((c) => c.targets.length);
-  const greenProfiles = green ? config.profiles.filter((p) => !onlyProfile || p.name === onlyProfile) : [];
+  // --green: 바뀐 프로필만(--green-all 이면 모두, --profile 이면 그 프로필). 건너뛴 프로필은 INFO.
+  let greenProfiles = [];
+  if (green) {
+    if (onlyProfile) greenProfiles = config.profiles.filter((p) => p.name === onlyProfile);
+    else if (greenAll) greenProfiles = config.profiles;
+    else {
+      const changed = lines(git('-c', 'core.quotepath=false', 'diff', '--name-only', `${base}...HEAD`));
+      const all = changed.includes(CONFIG_FILE);
+      const touches = (p) => {
+        const d = String(p.dir || '.').replace(/\\/g, '/').replace(/^\.\/|\/$/g, '');
+        return changed.some((f) => classify(f, config).profile === p || (d && d !== '.' && f.startsWith(d + '/')));
+      };
+      for (const p of config.profiles) {
+        if (all || touches(p)) greenProfiles.push(p);
+        else console.log(`INFO: [${p.name}] 바뀐 파일이 없어 Green 확인을 건너뜁니다(모든 프로필은 --green-all)`);
+      }
+    }
+  }
   if (work.length || green) {
     // 시작 점검: checkout 전에 Red·Green 대상 프로필마다(의존성 폴더 없음 등을 Red 를 돌리기 전에 알린다)
     const checked = new Set();
@@ -397,7 +420,8 @@ function main() {
       cleanupHooksDir();
     }
   }
-  console.log(redOnly ? 'OK: 테스트 격리 검사 통과 (--red-only: 구현 전 Red 만 확인)' : 'OK: 테스트 격리 검사 통과');
+  const at = `HEAD ${git('rev-parse', 'HEAD').slice(0, 8)}, 기준 ${base} ${git('rev-parse', base).slice(0, 8)}`;
+  console.log(redOnly ? `OK: 테스트 격리 검사 통과 (--red-only: 구현 전 Red 만 확인, ${at})` : `OK: 테스트 격리 검사 통과 (${at})`);
   return 0;
 }
 
