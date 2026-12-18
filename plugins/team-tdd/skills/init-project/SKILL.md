@@ -69,7 +69,7 @@ cp "${CLAUDE_PLUGIN_ROOT}/scripts/lib/tdd-config.cjs" "${CLAUDE_PLUGIN_ROOT}/scr
 | `project-docs/qa/_template.md`, `README.md`, `qa-docs.json` | `project-docs/qa/` | 시험 문서 템플릿과 엑셀 표지 설정(자리표시자). 이미 있으면 덮어쓰지 않는다. 초안은 `tools/tdd/qa-draft.cjs`, 엑셀은 `tools/tdd/qa-export.cjs` |
 | `project-docs/specs/README.md` | `project-docs/specs/README.md` | 기준 문서 원본을 커밋하는 자리. 3단계에서 이름을 받은 문서의 원본을 여기에 커밋하라고 안내한다 |
 | GitLab: `.gitlab/merge_request_templates/Default.md` / GitHub: `.github/pull_request_template.md` | `gitlab/merge_request_templates/Default.md` | 두 플랫폼이 같은 원본을 쓴다 |
-| `.claude/rules/_example.md` | `claude/rules-example.md` | 영역 규칙 예시 |
+| `.claude/rules/_example.md` | `claude/rules-example.md` | 영역 규칙 예시. 머리말 `paths`는 `tdd.config.json` 프로필 폴더 기준으로 고친다(예: `backend/src/main/**/order/**`, 단일 폴더 저장소면 그대로) |
 | `.claude/settings.json` | `claude/settings.json` | 마켓플레이스 주소가 있을 때만. 기존 파일이면 키를 합친다 |
 | GitHub: `.github/workflows/team-tdd.yml` | `node "${CLAUDE_PLUGIN_ROOT}/scripts/gen-github-actions.cjs" --default-branch <기본 브랜치> > .github/workflows/team-tdd.yml` | GitHub 일 때만(`.gitlab-ci.yml`은 만들지 않는다). 기본 브랜치는 `gen-github-actions.cjs --default-branch <기본 브랜치>`로 넘긴다(1단계에서 확인한 이름, 없으면 main). 기존 파일이 있으면 차이를 보여 주고 묻는다. 손으로 더할 작업은 다른 워크플로 파일에 둔다. 브랜치 보호(또는 규칙 세트)에서 필수 체크 `team-tdd` 하나를 지정하라고 안내하고, 워크플로 파일 push 에는 `gh auth refresh -s workflow`가 필요하다고 알린다 |
 | GitLab: `.gitlab-ci.yml` | `node "${CLAUDE_PLUGIN_ROOT}/scripts/gen-gitlab-ci.cjs" > .gitlab-ci.yml` | GitLab 일 때만. 기존 파일이 있으면 `.gitlab-ci.team-tdd.yml`로 만들고 차이를 보여 준 뒤 묻는다. 최상위 `variables`에 `GIT_LFS_SKIP_SMUDGE: "1"`이 들어간다(바꾸려면 `tdd.config.json`의 `ci.variables`) |
