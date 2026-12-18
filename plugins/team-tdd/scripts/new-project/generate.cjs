@@ -263,6 +263,14 @@ function stackLines(o) {
   return lines;
 }
 
+/**
+ * DB 를 고른 백엔드 골격에 넣을 것(드라이버·데이터 접근). 백엔드나 DB 가 없으면 null.
+ * 스텁: v0.9.3 에서 구현한다.
+ */
+function dbPlan(o) { // eslint-disable-line no-unused-vars
+  return null;
+}
+
 function today() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
@@ -453,4 +461,4 @@ ${profileTable}
   return { files, config, postSteps, notes, options: o };
 }
 
-module.exports = { catalog, validate, generate, normalize, rulesExample };
+module.exports = { catalog, validate, generate, normalize, rulesExample, dbPlan };
