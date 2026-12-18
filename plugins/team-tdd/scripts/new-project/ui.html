@@ -114,11 +114,11 @@
     <input type="text" id="parentDir">
     <label class="check"><input type="checkbox" id="git" checked> git 저장소를 만들고 첫 커밋까지 한다(push 하지 않음)</label>
     <div class="row">
-      <div><label for="authorName">첫 커밋 작성자 이름</label><input type="text" id="authorName"></div>
+      <div><label for="authorName">첫 커밋 작성자 이름 <span class="hint">(전역 git user.name·email 이 없을 때만 채운다. 이 첫 커밋에만 쓰고 설정은 바꾸지 않는다)</span></label><input type="text" id="authorName"></div>
       <div><label for="authorEmail">작성자 이메일</label><input type="text" id="authorEmail"></div>
     </div>
     <p class="hint">기본값은 이 화면을 띄운 폴더의 git 설정입니다. 첫 커밋에만 쓰고 git 설정은 바꾸지 않습니다.</p>
-    <label class="check"><input type="checkbox" id="verify"> 만든 뒤 테스트를 돌려 본다(npm install·gradle 다운로드로 몇 분 걸릴 수 있음)</label>
+    <label class="check"><input type="checkbox" id="verify"> 만든 뒤 테스트를 돌려 본다(npm install·gradle 다운로드로 몇 분 걸릴 수 있음) <span class="hint">— 첫 커밋 전에 돌아서 JS 프런트의 package-lock.json 이 첫 커밋에 들어간다(CI 의 npm ci 에 필요). 끄면 첫 push 전에 npm install 하고 lock 파일을 커밋한다</span></label>
     <p><button type="button" class="primary" id="generate" aria-describedby="generateBlocked">프로젝트 만들기</button></p>
     <p class="blocked" id="generateBlocked" role="status" hidden></p>
   </fieldset>
