@@ -5,6 +5,9 @@
 const path = require('path');
 
 const ID = '[A-Za-z_$][\\w$]*';
+/** Java·Kotlin·C# 메서드 이름(한글 등 유니코드 식별자 포함, u 플래그로 쓴다) */
+const UID = '[\\p{L}_$][\\p{L}\\p{N}_$]*';
+const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
 
 /** 주석은 공백으로, 문자열 내용은 공백으로 바꾼 같은 길이의 사본(구조 찾기용). 글자는 원문에서 같은 위치로 읽는다. */
 function mask(src, quotes) {
@@ -155,6 +158,9 @@ function callStyle(src, { suites, tests, quotes, dart }) {
 
 // ---------- Java·Kotlin: JUnit ----------
 
+/** 테스트 표시는 찾았는데 이름을 못 뽑은 곳 */
+const noName = (src, idx, mark) => ({ line: lineOf(src, idx), message: `테스트 표시 ${mark} 는 있는데 테스트 이름을 뽑지 못했습니다. 시험 문서에 직접 넣으세요` });
+
 /** m(마스크)에서 [from,to) 안의 @이름("…") 문자열 값을 원문에서 읽는다 */
 function annotationValue(m, src, from, to, names) {
   const re = new RegExp(`@(?:[\\w.]+\\.)?(?:${names})\\s*\\(\\s*(?:value\\s*=\\s*)?"`, 'g');
@@ -188,7 +194,7 @@ function classRanges(m, src, annotationRe) {
 
 const enclosing = (classes, pos) => classes.filter((c) => c.start < pos && pos < c.end).sort((a, b) => a.start - b.start);
 
-function junit(src, kotlin) {
+function junit(src, kotlin, warnings) {
   const m = mask(src, ['"', "'"]);
   const dn = (from, to) => annotationValue(m, src, from, to, 'DisplayName');
   const classes = classRanges(m, src, dn);
@@ -214,13 +220,19 @@ function junit(src, kotlin) {
     let name;
     let namePos;
     if (kotlin) {
-      const k = /^\s*(?:(?:public|private|internal|protected|override|open|suspend)\s+)*fun\s+(?:`([^`]+)`|([A-Za-z_]\w*))\s*\(/.exec(rest);
-      if (!k) continue;
+      const k = new RegExp(`^\\s*(?:(?:public|private|internal|protected|override|open|suspend)\\s+)*fun\\s+(?:\`([^\`]+)\`|(${UID}))\\s*\\(`, 'u').exec(rest);
+      if (!k) {
+        warnings.push(noName(src, h.index, `@${h[1]}`));
+        continue;
+      }
       name = k[1] || k[2];
       namePos = pos + k[0].indexOf(name);
     } else {
-      const j = /^\s*(?:(?:public|protected|private|static|final|synchronized|abstract)\s+)*(?:<[^>]*>\s*)?[\w.<>[\],?\s]+?\s+([A-Za-z_]\w*)\s*\(/.exec(rest);
-      if (!j) continue;
+      const j = new RegExp(`^\\s*(?:(?:public|protected|private|static|final|synchronized|abstract)\\s+)*(?:<[^>]*>\\s*)?[\\w.<>\\[\\],?\\s]+?\\s+(${UID})\\s*\\(`, 'u').exec(rest);
+      if (!j) {
+        warnings.push(noName(src, h.index, `@${h[1]}`));
+        continue;
+      }
       name = j[1];
       namePos = pos + j[0].lastIndexOf(name);
     }
@@ -237,7 +249,7 @@ function junit(src, kotlin) {
 
 // ---------- C#: xUnit·NUnit·MSTest ----------
 
-function dotnet(src) {
+function dotnet(src, warnings) {
   const m = mask(src, ['"', "'"]);
   const classes = classRanges(m, src, null);
   const re = /\[\s*(?:[\w.]+\.)?(Fact|Theory|Test|TestCase|TestCaseSource|TestMethod|DataTestMethod)\b/g;
@@ -265,8 +277,11 @@ function dotnet(src) {
       if (m[pos] !== '[') break;
       pos = matchClose(m, pos) + 1;
     }
-    const j = /^\s*(?:(?:public|private|protected|internal|static|async|virtual|override|sealed|unsafe)\s+)*[\w.<>[\],?\s]+?\s+([A-Za-z_]\w*)\s*\(/.exec(m.slice(pos));
-    if (!j) continue;
+    const j = new RegExp(`^\\s*(?:(?:public|private|protected|internal|static|async|virtual|override|sealed|unsafe)\\s+)*[\\w.<>\\[\\],?\\s]+?\\s+(${UID})\\s*\\(`, 'u').exec(m.slice(pos));
+    if (!j) {
+      warnings.push(noName(src, h.index, `[${h[1]}]`));
+      continue;
+    }
     const namePos = pos + j[0].lastIndexOf(j[1]);
     if (seen.has(namePos)) continue;
     seen.add(namePos);
@@ -344,27 +359,42 @@ const BY_EXT = {
   java: 'java', kt: 'kotlin', kts: 'kotlin', py: 'python', cs: 'csharp', dart: 'dart',
 };
 
-/** 파일 확장자로 언어를 골라 테스트 목록: [{ name(경로를 :: 로), path, title, dynamic, note, doc }] */
-function extractTests(source, file) {
+/**
+ * 파일 확장자로 언어를 골라 테스트 목록과 경고: { tests: [{ name(경로를 :: 로), path, title, dynamic, note, doc }], warnings: [{ line, message }] }
+ * 경고: 테스트 표시(@Test·[Fact] 등)는 찾았는데 이름을 뽑지 못한 곳(조용히 빠지지 않게).
+ */
+function extractTestsWithWarnings(source, file) {
   const lang = BY_EXT[path.extname(String(file)).slice(1).toLowerCase()];
   const src = String(source);
+  const warnings = [];
+  let tests;
   switch (lang) {
     case 'js':
-      return callStyle(src, { suites: JS_SUITES, tests: JS_TESTS, quotes: ["'", '"', '`'] });
+      tests = callStyle(src, { suites: JS_SUITES, tests: JS_TESTS, quotes: ["'", '"', '`'] });
+      break;
     case 'dart':
-      return callStyle(src, { suites: DART_SUITES, tests: DART_TESTS, quotes: ["'", '"'], dart: true });
+      tests = callStyle(src, { suites: DART_SUITES, tests: DART_TESTS, quotes: ["'", '"'], dart: true });
+      break;
     case 'java':
-      return junit(src, false);
+      tests = junit(src, false, warnings);
+      break;
     case 'kotlin':
-      return junit(src, true);
+      tests = junit(src, true, warnings);
+      break;
     case 'csharp':
-      return dotnet(src);
+      tests = dotnet(src, warnings);
+      break;
     case 'python':
-      return pytest(src);
+      tests = pytest(src);
+      break;
     default:
-      return [];
+      tests = [];
   }
+  return { tests, warnings };
 }
+
+/** 테스트 목록만(경고는 extractTestsWithWarnings) */
+const extractTests = (source, file) => extractTestsWithWarnings(source, file).tests;
 
 /** 테스트 이름의 낱말로 구분(정상·오류·경계·권한)을 추정한다. 사람이 확인한다. */
 function guessKind(name) {
@@ -375,4 +405,4 @@ function guessKind(name) {
   return '정상';
 }
 
-module.exports = { extractTests, guessKind };
+module.exports = { extractTests, extractTestsWithWarnings, guessKind };

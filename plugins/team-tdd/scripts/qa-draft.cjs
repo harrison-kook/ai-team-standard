@@ -10,7 +10,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { loadConfig, classify, matchAny } = require('./lib/tdd-config.cjs');
 const { parseQaDoc, escapeCell, featureOfBranch } = require('./lib/qa-doc.cjs');
-const { extractTests, guessKind } = require('./lib/test-names.cjs');
+const { extractTests, extractTestsWithWarnings, guessKind } = require('./lib/test-names.cjs');
 
 const QA_DIR = 'project-docs/qa';
 
@@ -46,20 +46,23 @@ function changedTestFiles(root, base, config) {
     .sort();
 }
 
-/** 새로 더한 테스트: [{ file, t }], 기존 테스트 수 */
+/** 새로 더한 테스트: [{ file, t }], 기존 테스트 수, 이름을 못 뽑은 곳 [{ file, line, message }] */
 function newTests(root, base, config) {
   const found = [];
+  const warnings = [];
   let skipped = 0;
   for (const f of changedTestFiles(root, base, config)) {
     const head = tryGit(root, 'show', `HEAD:${f}`) || '';
     const before = tryGit(root, 'show', `${base}:${f}`) || '';
     const old = new Set(extractTests(before, f).map((t) => t.name));
-    for (const t of extractTests(head, f)) {
+    const cur = extractTestsWithWarnings(head, f);
+    for (const w of cur.warnings) warnings.push({ file: f, ...w });
+    for (const t of cur.tests) {
       if (old.has(t.name)) skipped++;
       else found.push({ file: f, t });
     }
   }
-  return { found, skipped };
+  return { found, skipped, warnings };
 }
 
 const row = (cells) => `| ${cells.map(escapeCell).join(' | ')} |`;
@@ -90,7 +93,7 @@ function draft(opts) {
   const feature = opts.feature || featureOfBranch(branch);
   if (!feature) throw new Error(`브랜치 이름(${branch})에서 기능ID 를 찾지 못했습니다(<접두어>/<기능ID>-<계정>-<YYMMDD>). --feature <기능ID> 로 주세요`);
   const date = opts.date || today();
-  const { found, skipped } = newTests(root, base, config);
+  const { found, skipped, warnings } = newTests(root, base, config);
 
   if (opts.append) {
     const dir = path.join(root, QA_DIR);
@@ -105,7 +108,7 @@ function draft(opts) {
     const appendRows = add.length
       ? ['## 시험 케이스 에 붙일 행:', ...add.map((x, i) => caseRow(ids[i], feature, x)), '', '## 시험 결과 에 붙일 행:', ...ids.map(resultRow)].join('\n')
       : '';
-    return { file: `${QA_DIR}/${name}`, feature, content: null, added: add.map((x, i) => ({ id: ids[i], file: x.file, name: x.t.name })), skipped: skipped + (found.length - add.length), appendRows };
+    return { file: `${QA_DIR}/${name}`, feature, content: null, added: add.map((x, i) => ({ id: ids[i], file: x.file, name: x.t.name })), skipped: skipped + (found.length - add.length), appendRows, warnings };
   }
 
   const ids = found.map((_, i) => caseId(feature, i + 1));
@@ -150,6 +153,7 @@ function draft(opts) {
     added: found.map((x, i) => ({ id: ids[i], file: x.file, name: x.t.name })),
     skipped,
     appendRows: '',
+    warnings,
   };
 }
 
@@ -182,6 +186,7 @@ if (require.main === module) {
     console.error('ERROR: ' + e.message);
     process.exit(1);
   }
+  for (const w of r.warnings) console.error(`WARN: ${w.file}:${w.line}: ${w.message}`);
   if (opts.append) {
     if (!r.appendRows) console.log(`붙일 테스트가 없습니다(${r.file} 에 모두 있음).`);
     else console.log(`${r.file} 에 아래 행을 붙이세요(새 테스트 ${r.added.length}개). 파일은 바꾸지 않았습니다.\n\n${r.appendRows}`);
