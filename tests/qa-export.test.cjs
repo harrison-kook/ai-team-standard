@@ -23,8 +23,8 @@ function doc({ feature = 'OR1', date = '2026-12-10', cases, results, defects = [
     'screens: [UP-OR-001]',
     `branch: feature/${feature}-hong-261210`,
     'mr: "!3"',
-    'testers: [hong, QA]',
-    'reviewer: kim',
+    'testers: [작업자, QA]',
+    'reviewer: PM',
     'status: 완료',
     '---',
     '## 시험 환경',
@@ -172,6 +172,15 @@ test('결과 요약: 전체·Pass·Fail·N/A·미시험(숫자)·통과율(백�
   assert.deepEqual(d.data, [['상', 1, 0, 0, 1], ['중', 0, 0, 0, 0], ['하', 0, 0, 0, 0]]);
 });
 
+test('결과 요약: 통과율 바로 아래 줄에 정의(Pass ÷ (전체 − N/A), 미시험은 분모에 포함)', () => {
+  const rows = sheet(books().result, '결과 요약').rows;
+  const i = rows.findIndex((r) => r && val(r[0]) === '통과율');
+  const note = String(val(rows[i + 1][0]));
+  assert.match(note, /통과율/);
+  assert.ok(note.includes('Pass ÷ (전체 − N/A)'), note);
+  assert.match(note, /미시험은 분모에 포함/);
+});
+
 test('결과 요약: 통과율을 낼 수 없으면(모두 N/A) "해당 없음"', () => {
   const only = parseQaDoc(doc({ cases: ['| TC-OR1-001 | | OR1 | | a | 정상 | | | | | 수동 |'], results: ['| TC-OR1-001 | - | N/A | 2026-12-10 | | | | |'] }), 'a.md');
   const b = buildWorkbooks(aggregate([only]), COVER, [only]);
@@ -184,8 +193,8 @@ test('시험 결과 시트: 열 구성, 판정 Pass·Fail 은 채우기 스타�
   const t = table(s, '시험ID');
   assert.deepEqual(t.header, ['시험ID', '기능ID', '화면ID', '시험 항목', '구분', '예상 결과', '실제 결과', '판정', '시험일', '시험자', '확인자', '결함ID', '조치', '재시험', '증빙', '출처']);
   assert.deepEqual(t.data[1].slice(0, 9), ['TC-OR1-002', 'OR1', 'UP-OR-001', '미로그인', '권한', '401', '500', 'Fail', '2026-12-10']);
-  assert.equal(t.data[1][9], 'hong, QA');
-  assert.equal(t.data[1][10], 'kim');
+  assert.equal(t.data[1][9], '작업자, QA');
+  assert.equal(t.data[1][10], 'PM');
   assert.equal(t.data[1][11], 'DF-OR1-01');
   assert.equal(s.rows[t.index + 1][7].s, 'pass');
   assert.equal(s.rows[t.index + 2][7].s, 'fail');

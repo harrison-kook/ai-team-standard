@@ -229,3 +229,29 @@ test('buildXlsx: 시트 이름이 31자를 넘거나 []:*?/\\ 가 있거나 겹�
   assert.throws(() => buildXlsx({ sheets: [{ name: 'a', rows: [] }, { name: 'A', rows: [] }] }), /겹/);
   assert.throws(() => buildXlsx({ sheets: [] }), /시트/);
 });
+
+/** 시트 XML 의 열 너비: { 1: 14, 2: 40, … } */
+const colWidths = (xml) => Object.fromEntries([...xml.matchAll(/<col min="(\d+)" max="\d+" width="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]));
+
+test('buildXlsx: 자동 필터 머리글 열은 머리글 글자(한글 2, 그 밖 1) + 필터 단추 자리(4 이상)보다 좁지 않다, 넓은 열은 그대로', () => {
+  const rows = [[{ v: '시험 케이스', s: 'title' }], [], ['요구사항ID', '시험 항목', '구분', '시험자'].map((v) => ({ v, s: 'header' })), ['RQ-01', 'a', '정상', '작업자'].map((v) => ({ v, s: 'body' }))];
+  const book = { sheets: [{ name: 'a', columns: [5, 50, 4, 6], rows, autoFilter: 'A3:D4' }, { name: 'b', columns: [5, 50, 4, 6], rows }] };
+  const out = unzip(buildXlsx(book).buffer);
+  const w = colWidths(out.get('xl/worksheets/sheet1.xml').toString());
+  assert.ok(w[1] >= 10 + 4, `요구사항ID 열 ${w[1]}`);
+  assert.equal(w[2], 50, '넓은 열은 그대로');
+  assert.ok(w[3] >= 4 + 4, `구분 열 ${w[3]}`);
+  assert.ok(w[4] >= 6 + 4, `시험자 열 ${w[4]}`);
+  assert.deepEqual(colWidths(out.get('xl/worksheets/sheet2.xml').toString()), { 1: 5, 2: 50, 3: 4, 4: 6 }, '필터가 없으면 준 너비 그대로');
+});
+
+test('buildXlsx: 모든 시트가 "텍스트로 저장된 숫자" 경고를 끈다(ignoredErrors numberStoredAsText, 시트 범위, pageSetup 뒤)', () => {
+  const out = unzip(buildXlsx(BOOK).buffer);
+  for (const name of ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml']) {
+    const xml = out.get(name).toString();
+    const dim = /<dimension ref="([^"]+)"\/>/.exec(xml)[1];
+    assert.match(xml, new RegExp(`<ignoredErrors><ignoredError sqref="${dim}" numberStoredAsText="1"/></ignoredErrors></worksheet>$`), name);
+    assert.ok(xml.indexOf('<pageSetup') < xml.indexOf('<ignoredErrors'), `${name}: pageSetup 뒤`);
+    assertWellFormed(xml, name);
+  }
+});

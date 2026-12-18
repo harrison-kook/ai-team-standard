@@ -38,6 +38,7 @@ test('QA 템플릿: 머리말에 template qa-v1 과 머리 항목(기능ID·화�
   assert.match(fm[1], /^template: qa-v1$/m);
   assert.match(fm[1], /^date: YYYY-MM-DD$/m);
   assert.match(fm[1], /^status: 작성중$/m);
+  assert.match(fm[1], /^testers: \[<작업자 역할명>, <QA 역할명>\]$/m, '시험자는 사람 이름·계정이 아닌 역할명');
 });
 
 test('QA 템플릿: 절이 정해진 순서로 있다', () => {

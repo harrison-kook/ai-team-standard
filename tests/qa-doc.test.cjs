@@ -28,8 +28,8 @@ function doc({ date = '2026-12-10', feature = 'OR1', cases, results, defects = [
     'screens: [UP-OR-001]',
     `branch: feature/${feature}-hong-261210`,
     'mr: "!12"',
-    'testers: [hong, QA]',
-    'reviewer: kim',
+    'testers: [작업자, QA]',
+    'reviewer: PM',
     'status: 완료',
     extraFront,
     '---',
@@ -91,7 +91,7 @@ test('qa-doc: 머리말·환경·케이스·결과를 읽고 셀의 <br> 은 줄
   assert.deepEqual(d.errors, []);
   assert.equal(d.meta.template, 'qa-v1');
   assert.deepEqual(d.meta.features, ['OR1']);
-  assert.deepEqual(d.meta.testers, ['hong', 'QA']);
+  assert.deepEqual(d.meta.testers, ['작업자', 'QA']);
   assert.equal(d.meta.mr, '!12');
   assert.deepEqual(d.env.map((r) => [r['항목'], r['값']]), [['OS', 'Linux'], ['런타임', 'Node 22']]);
   assert.equal(d.cases.length, 2);
@@ -256,8 +256,8 @@ test('aggregate: 같은 시험ID 는 최신 날짜 결과를 쓰고 이전 결�
   assert.equal(r1['판정'], 'Pass');
   assert.equal(r1['시험 항목'], '주문 등록(수정)');
   assert.equal(r1['재시험'], '2026-12-01 Fail → 2026-12-10 Pass; 재확인');
-  assert.deepEqual(r1.testers, ['hong', 'QA']);
-  assert.equal(r1.reviewer, 'kim');
+  assert.deepEqual(r1.testers, ['작업자', 'QA']);
+  assert.equal(r1.reviewer, 'PM');
   const r3 = a.results.find((r) => r['시험ID'] === 'TC-OR2-003');
   assert.equal(r3['판정'], '', '결과 행이 없으면 미시험');
   assert.deepEqual(a.summary, { total: 5, pass: 2, fail: 1, na: 1, untested: 1, rate: 2 / 4 });
