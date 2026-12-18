@@ -851,3 +851,49 @@ test('QA PM1·S5·N1·S4·N2: GitHub 결정 — Node 20 경고와 다음 주 버
   const tdd = read('templates/project-docs/guide/tdd.md');
   assert.match(tdd, /최상위 `ci\.variables`/);
 });
+
+// ---------- v0.9.2 B-9: 미결에 추천(이유) ----------
+
+test('B-9 미결 템플릿: 선택지 다음에 "추천" 절(추천과 이유, 근거가 없으면 없음과 이유)', () => {
+  const t = read('templates/project-docs/open-issues/_template.md');
+  assert.match(t, /^## 추천$/m);
+  assert.ok(t.indexOf('## 선택지') < t.indexOf('## 추천'), '선택지 뒤');
+  const body = t.split('## 추천')[1].split('\n## ')[0];
+  assert.match(body, /이유/);
+});
+
+test('B-9 write-spec-tests·record-decision: 미결 초안에 선택지와 추천(이유)을 적는다', () => {
+  const w = read('skills/write-spec-tests/SKILL.md').split('\n').find((l) => l.includes('미결 초안을'));
+  assert.match(w, /추천/);
+  assert.match(w, /이유/);
+  assert.match(read('skills/record-decision/SKILL.md'), /추천.*이유|이유.*추천/);
+});
+
+// ---------- v0.9.2 B-10: new-feature 안내 ----------
+
+test('B-10 new-feature 1단계: 기준 문서(기능구성도 등)가 없거나 기능ID 를 찾지 못하면 멈추고 묻는다(명세 없이 스텁·테스트를 만들지 않는다)', () => {
+  const step = section(read('skills/new-feature/SKILL.md'), '1. **식별자·명세 확인**').split('\n2. ')[0];
+  assert.match(step, /기준 문서/);
+  assert.match(step, /project-docs\/specs\//);
+  assert.match(step, /멈추/);
+  assert.match(step, /명세 없이/);
+});
+
+test('B-10 new-feature: 결정이 스텁 계약을 바꾸면 docs:(결정) → chore:(스텁) → test: 순서', () => {
+  const s = section(read('skills/new-feature/SKILL.md'), '## 진행 중 스텁 수정').split('\n## ')[0];
+  assert.match(s, /결정이 스텁 계약/);
+  assert.match(s, /`docs:`.*`chore:`.*`test:`/);
+});
+
+test('B-10 new-feature: 역할 에이전트가 일하는 동안 메인 세션은 커밋하지 않는다', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  assert.match(s, /역할 에이전트가 (일하는|작업하는) 동안.*메인 세션은 커밋하지 않는다/);
+});
+
+// ---------- v0.9.2 B-7: init-project 영역 규칙 예시 ----------
+
+test('B-7 init-project: 영역 규칙 예시의 paths 를 tdd.config.json 프로필 폴더 기준으로 고친다', () => {
+  const row = read('skills/init-project/SKILL.md').split('\n').find((l) => l.startsWith('| `.claude/rules/_example.md`'));
+  assert.match(row, /paths/);
+  assert.match(row, /프로필 폴더/);
+});
