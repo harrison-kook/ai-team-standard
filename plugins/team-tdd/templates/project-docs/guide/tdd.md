@@ -29,7 +29,12 @@ QA 가 따로 없다고 보고 테스트를 유일한 안전장치로 다룬다.
 | `compile` | (선택) Red 확인 전 테스트 컴파일. 실패하면 "스텁 누락"으로 본다 |
 | `red` | 새 테스트만 실행하는 명령. `{each:--tests {class}}`, `{join:,:{name}}`, `{each:{file}}` |
 | `redInclude` / `redExclude` | Red 확인 대상 테스트 거르기(예: DB 가 필요한 테스트 제외) |
-| `isolation` | (선택) 격리 검사만 쓰는 명령 덮어쓰기 `{ "red", "testCommand", "compile" }`. 없는 항목은 프로필 값. 예: DB 없는 Maven 프로필 `"isolation": { "red": "./mvnw -B test -Pno-db -Dtest={join:,:{name}}", "testCommand": "./mvnw -B test -Pno-db" }` |
+| `clean` | (선택) 산출물 정리 명령. 격리 검사가 Red 확인에서 checkout 할 때마다(`compile` 앞)와 `--green`의 `testCommand` 앞에 돌린다(이전 커밋의 산출물·지운 매퍼·옛 마이그레이션 잔재 제거). java-maven 프리셋은 `./mvnw -q clean`(wrapper 가 없으면 `mvn -q clean`, `testCommand`와 같은 실행기). 실패하면 ERROR(종료 2), 실행기를 못 찾으면 그 이름을 보인다 |
+| `isolation` | (선택) 격리 검사만 쓰는 값. 명령 덮어쓰기 `{ "red", "testCommand", "compile", "clean" }`(없는 항목은 프로필 값. 예: DB 없는 Maven 프로필 `"isolation": { "red": "./mvnw -B test -Pno-db -Dtest={join:,:{name}}", "testCommand": "./mvnw -B test -Pno-db" }`)와 아래 항목 |
+| `isolation.env` | (선택) Red 확인 단계 명령(`clean`·`compile`·`red`)에 넘기는 환경변수 객체. `--green`에는 넣지 않는다. 출력에는 이름만 보인다. 비밀값은 직접 적지 않는다(WARN) |
+| `isolation.requirePaths` | (선택) 시작 점검: 프로필 폴더 기준으로 있어야 하는 경로. 없으면 checkout·Red 전에 ERROR(종료 2). JS 프리셋은 `["node_modules"]` |
+| `isolation.preflight` | (선택) 시작 점검 명령 배열. checkout 전에 차례로 돌려 0 이 아니면 ERROR(종료 2). 예: DB 접속 수 여유를 보는 프로젝트 스크립트 |
+| `isolation.commentPrefixes` | (선택) 주석 판정 접두어(기본 `//` `/*` `*` `*/` `#` `--` `<!--` `-->`). 아래 "주석·공백만" 판정에 쓴다 |
 
 ## 생성 CI 확장 지점
 `.gitlab-ci.yml`은 `tdd.config.json`으로 다시 만든다(init-project). 생성본을 손으로 고치면 재생성 때 사라지므로 아래 두 곳에 둔다.
@@ -61,17 +66,33 @@ node tools/tdd/check-test-isolation.cjs origin/{{DEFAULT_BRANCH}}     # 작업 �
 - `test:`가 아닌 커밋(`chore:` 스텁·`feat:`·`fix:`·`style:` 모두)이 테스트 파일을 바꾸면 **FAIL**. 구현으로 세는 것은 `chore:`가 아닌 커밋의 구현 파일 변경이다(Red 확인 순환을 나누는 기준).
 - 구현 전 마지막 `test:` 커밋에서 새 테스트가 **실패해야**(Red) 통과. 처음부터 통과하면 FAIL.
 - 구현 커밋이 없는 MR(테스트 정리·기존 기능 테스트 보강)은 Red 확인을 생략한다.
-- 구현 이후의 `test:` 커밋은 WARN(리뷰어 확인).
+- 구현 이후의 `test:` 커밋은 WARN(리뷰어 확인). 기존 테스트에서 줄을 지우거나 고치면 WARN, 줄 추가만이면 INFO, 바뀐 줄이 모두 빈 줄·주석이면(공백 차이 무시, 접두어는 `isolation.commentPrefixes`) INFO "주석·공백만"이다.
+- **회귀 가드 test**: 구현 전부터 통과하는 것이 정상인 회귀 방지 테스트는 범위에 `guard`를 넣어 커밋한다: `test(guard):`, 기능ID 와 함께 `test(OR1,guard):`. 그 커밋의 테스트는 Red 대상이 아니고 INFO 로 남는다(리뷰어가 가드 이유를 본다). 새 동작의 테스트를 가드로 커밋하지 않는다. 가드라도 기존 테스트의 줄을 지우거나 고치면 WARN 이고, 가드 바로 뒤의 구현 커밋은 Red 를 확인할 test 가 없어 WARN 이다.
 - **사람 리뷰 게이트**: `test:` 커밋 직후(구현 전)에는 `--red-only`로 새 테스트가 Red 인지 먼저 본다(HEAD 가 `test:` 커밋이어야 한다. 마지막 구현 이후의 `test:` 커밋들만 본다). 구현 뒤에는 옵션 없이(또는 `--green`) 돌린다.
+- `--green`은 HEAD 의 `testCommand`도 돌린다. **바뀐 프로필만** 돈다: `origin/<기본 브랜치>...HEAD`에서 바뀐 파일이 그 프로필의 `main`·`test`에 들거나, 루트가 아닌 프로필이면 `dir` 아래에 있을 때(빌드 파일 포함). `tdd.config.json`이 바뀌면 모든 프로필. 건너뛴 프로필은 INFO 로 알린다. 모든 프로필은 `--green-all`, 한 프로필은 `--profile <이름>`.
+- 시작 점검: checkout 전에 Red·Green 대상 프로필의 `isolation.requirePaths`(예: `node_modules`)와 `isolation.preflight`를 본다. 실패하면 Red 를 돌리지 않고 ERROR(종료 2).
+- 통과 줄에 확인한 HEAD 와 기준의 짧은 해시가 나온다(`OK: 테스트 격리 검사 통과 (HEAD 1a2b3c4d, 기준 origin/main 5e6f7a8b)`). MR HEAD 가 이와 다르면 `review-mr`의 규칙을 따른다.
+- 격리 검사의 checkout 은 저장소 훅을 돌리지 않고, `git lfs`가 없으면 LFS filter 도 끈다(git-lfs 없는 CI 이미지의 LFS 훅 실패 방지).
 
 ### 외부 의존(DB 등) 테스트
 - 러너 요약의 건너뜀(skipped)은 실패·통과와 따로 센다. 새 테스트가 **모두 건너뛰어졌으면**(DB 없는 CI 프로필·조건부 실행) Red 도 "구현 전에도 통과"도 아니라 **WARN**(건너뛴 테스트 이름, 못 찾으면 파일)이다. 이때는 DB 가 있는 환경에서 로컬로 Red 를 확인해 그 결과를 MR 설명에 붙인다. 실패와 건너뜀이 섞이면 Red 로 보고 건너뜀 수를 INFO 로 알린다.
 - 늘 빼야 하는 테스트(파일 단위)는 `redExclude`에 넣는다.
 - DB 없이 돌 수 있는 별도 프로필·옵션이 있으면 `isolation`으로 격리 검사의 Red·`--green` 명령을 바꾼다(예: Maven `-P<프로필>`). 그 프로필에서 건너뛴 새 테스트는 위의 WARN 이 된다.
 - 권장 순서: 1) CI 용 격리 검사 명령(`isolation`)과 건너뛰기로 외부 의존 테스트를 빼고, 건너뛴 새 테스트는 위의 WARN 대로 로컬 Red 결과를 붙인다. 2) 그래도 CI 격리 검사가 환경 오류(ERROR, 종료 2)로 멈추면 **최후 수단**으로 그 프로필에 `"ci": { "isolationAllowEnvError": true }`를 준다. 생성 CI 의 `test-isolation-<프로필>` 작업에 `allow_failure: { exit_codes: [2] }`가 들어가 종료 2 만 경고로 넘어간다(FAIL, 종료 1 은 그대로 막는다). 이때 CI 는 Red 를 확인하지 못하므로 DB 가 있는 환경에서 돌린 로컬 Red 결과를 MR 설명에 붙인다.
+- 다른 라인이 이미 공유 테스트 DB 에 적용한 마이그레이션 때문에 옛 `test:` 커밋에서 마이그레이션 검증이 실패하면, Red 단계에만 검증 완화를 준다. 예(Spring·Flyway): `"isolation": { "env": { "SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS": "*:missing,*:future" } }`. `--green`(HEAD)에는 들어가지 않아 정상 검증은 그대로 돈다. 러너 인자 형식과 무관하게 환경변수로 넘기므로 다른 언어·도구도 같은 방식으로 쓴다.
 - MR 파이프라인의 `test-isolation-<프로필>` 작업에서 자동으로 돈다.
 
 한계: 기존 테스트 파일에 테스트를 추가했다면 그 파일에서 하나라도 실패하면 Red 로 본다.
+
+## 병렬 라인 DB 규칙
+여러 라인(병렬 작업)이 같은 DB·같은 마이그레이션 순서를 쓸 때 서로의 테스트를 깨뜨리지 않게 한다. 예시는 Spring·Flyway·Maven 이지만 규칙은 도구와 무관하다.
+
+1. **마이그레이션 버전은 파일을 만드는 순간의 실제 시각**(분 단위, 예 `V202612181437__order_table.sql`)으로 쓴다. 정각·반올림 금지. 사례: 같은 날 두 라인이 모두 정각 `1100`을 골라 버전이 겹쳤다.
+2. **머지 직전에** main 최신을 반영한 뒤, 내 마이그레이션 버전이 main 의 최신 버전보다 큰지 확인한다. 작으면 새 시각으로 이름을 바꾼다(`sync-with-main` 스킬).
+3. 마이그레이션·매퍼 파일 이름을 바꾸거나 지우면 빌드 산출물을 정리한다(`mvn clean` 등). 격리 검사는 프로필 `clean`으로 자동으로 한다.
+4. **스텁 시그니처 확인 전**에는 새 마이그레이션을 공유 테스트 DB 에 적용하지 않는다. 버리는 DB(로컬 컨테이너·라인 전용 스키마)에서만 돌린다.
+5. 라인마다 테스트 DB(또는 스키마)를 나눈다. 테스트 데이터는 라인·기능별 고정 ID 로 넣고 다른 데이터를 지우지 않는다(전체 삭제·TRUNCATE 금지). 겹치는 ID·전체 삭제는 다른 라인의 테스트를 실패시킨다.
+6. 테스트 프로필의 커넥션 풀을 작게 한다(예 Spring `spring.datasource.hikari.maximum-pool-size=2`). 그래도 DB 접속 수가 모자라면 같은 DB 를 쓰는 테스트를 동시에 돌리지 않게 조율한다. 격리 검사 전에 접속 수를 보려면 `isolation.preflight`에 프로젝트 점검 명령을 둔다.
 
 ## 완료 기준
 기능 완료 = 명세의 기능이 모두 동작 + 권한 규칙 확인 + 테스트 통과 + (화면이면) 화면 설계와 문구 일치.
