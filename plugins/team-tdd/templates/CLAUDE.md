@@ -40,5 +40,6 @@
 | 시험 문서(시험 케이스·결과, 제출용 시험 절차서·결과서 엑셀) | [project-docs/guide/qa.md](project-docs/guide/qa.md) |
 | 팀원 개인 설정(플러그인·MR(PR) 도구·역할 세션·JDK 등 개발 도구) | [project-docs/guide/team-setup.md](project-docs/guide/team-setup.md) |
 | 환경변수·로컬 실행 설정(DB 접속 등, 값은 저장소에 넣지 않는다) | [project-docs/guide/env.md](project-docs/guide/env.md) |
+| 원격 저장소 처음 연결(빈 저장소·첫 push 는 사람이·저장소 설정·기본 브랜치 보호·첫 CI) | [project-docs/guide/remote-setup.md](project-docs/guide/remote-setup.md) |
 | 기능을 만들거나 고치기 전(관련 결정 확인), 결정·미결 기록 | [project-docs/decisions/README.md](project-docs/decisions/README.md), `record-decision` 스킬 |
 | 반복 절차 | 스킬 `/team-tdd:<이름>`: `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `compare-screens`(화면 대조), `db-script`(DB 스크립트, 실행은 사람), `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |

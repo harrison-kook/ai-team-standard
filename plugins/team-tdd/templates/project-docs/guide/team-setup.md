@@ -63,7 +63,7 @@ Claude Code 세션 시작 안내가 "git 설정 확인 필요"를 띄우면 이 
 
 토큰은 **터미널에만** 입력한다. 저장소·커밋·대화창에 넣지 않는다. 노출되면 즉시 폐기한다.
 
-새로 만든(빈) 원격 저장소의 첫 push 는 사람이 직접 한다: `git push -u origin <기본 브랜치>`. hook 이 Claude 의 기본 브랜치 push 를 막는다. 기본 브랜치 보호의 필수 체크(GitHub `team-tdd`)는 첫 push 를 끝낸 뒤 정한다(필수 체크를 정하기 전에 첫 push 또는 첫 PR 머지를 끝낸다). GitLab 도 같다.
+원격 저장소를 처음 연결하는 순서(빈 저장소 만들기·첫 push·저장소 설정·기본 브랜치 보호·첫 CI 확인)는 [remote-setup.md](remote-setup.md)에 있다. 새로 만든(빈) 원격 저장소의 첫 push 는 사람이 직접 한다: `git push -u origin <기본 브랜치>`. hook 이 Claude 의 기본 브랜치 push 를 막는다. 기본 브랜치 보호의 필수 체크(GitHub `team-tdd`)는 첫 push 를 끝낸 뒤 정한다(필수 체크를 정하기 전에 첫 push 또는 첫 PR 머지를 끝낸다). GitLab 도 같다.
 
 그다음 Claude Code 에 "푸시하고 MR 만들어줘"(GitHub 는 "PR 만들어줘"도 된다)라고 하면 설명 작성 → push → `glab mr create`(GitHub 는 `gh pr create`)까지 한다. "MR 설명만 써줘"는 설명만 준다. 머지는 사람이 한다.
 

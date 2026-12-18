@@ -79,6 +79,8 @@ npm run new-project -- --parent D:/work      # 만들 위치 지정
 브라우저에 `http://127.0.0.1:<포트>/?token=...` 화면이 열린다(127.0.0.1 에서만, 콘솔에 찍힌 토큰 주소로). 이름·개요, 백엔드(Spring Boot Gradle, eGovFrame Maven, ASP.NET Core, FastAPI), 프런트(React, Vue, Angular, Flutter)·버전, DB, 기준 문서, 브랜치·식별자 규칙, 저장소 플랫폼(GitLab·GitHub)을 고르고 "프로젝트 만들기". 표준 파일 + 언어별 최소 골격 + git 첫 커밋이 만들어진다. 끝나면 콘솔에서 Ctrl+C.
 
 ### 만든 뒤 할 일 (순서대로)
+원격 연결(1·2·5·6번)의 자세한 순서 — GitHub·GitLab 별 명령과 화면 메뉴, 저장소 설정·기본 브랜치 보호, 첫 CI 에서 자주 나는 실패 — 는 생성된 프로젝트의 `project-docs/guide/remote-setup.md`(원본 [plugins/team-tdd/templates/project-docs/guide/remote-setup.md](../plugins/team-tdd/templates/project-docs/guide/remote-setup.md))를 따른다.
+
 1. **원격 저장소를 만든다.** GitLab 프로젝트 또는 GitHub 저장소를 README 없이 빈 저장소로 만든다.
 2. 만든 폴더에서 원격을 연결한다: GitLab `git remote add origin https://<gitlab-host>/<group>/<repo>.git`, GitHub `git remote add origin https://<github-host>/<owner>/<repo>.git`(`<github-host>`는 github.com).
 3. **프로필 폴더마다 의존성을 설치한다.** JS 프런트는 그 폴더에서 `npm install`. 첫 커밋 전에 npm install 로 lock 파일(`package-lock.json`)을 만들어 커밋한다: 생성 화면의 "만든 뒤 테스트를 돌려 본다"를 켰으면 첫 커밋에 이미 들어 있다. 껐으면 `npm install` 뒤 `git add <폴더>/package-lock.json`, `git commit -m "chore: package-lock.json"`(CI 는 `npm ci`라 lock 파일이 있어야 한다). Java·.NET·Python·Flutter 는 첫 빌드·테스트가 의존성을 받는다(`./gradlew test`, `mvn -q test`, `dotnet test`, `pip install -r requirements.txt`, `flutter pub get`).
