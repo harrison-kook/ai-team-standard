@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 const PLUGIN = path.resolve(__dirname, '../plugins/team-tdd');
 const flow = require('../plugins/team-tdd/scripts/lib/tdd-flow.cjs');
 
-function repo(branch = 'feature/OR1-1-hong-261209') {
+function repo(branch = 'feature/OR1-1-dev-261209') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-flow-'));
   const r = spawnSync('git', ['init', '-q', '-b', branch], { cwd: dir, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
@@ -23,9 +23,9 @@ const cli = (dir, ...args) =>
   });
 
 test('gitDir·currentBranch: .git 폴더와 브랜치, git 저장소가 아니면 null', () => {
-  const dir = repo('feature/OR1-1-hong-261209');
+  const dir = repo('feature/OR1-1-dev-261209');
   assert.equal(path.resolve(flow.gitDir(dir)), path.resolve(dir, '.git'));
-  assert.equal(flow.currentBranch(dir), 'feature/OR1-1-hong-261209');
+  assert.equal(flow.currentBranch(dir), 'feature/OR1-1-dev-261209');
   const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'no-git-'));
   assert.equal(flow.gitDir(plain), null);
   assert.equal(flow.currentBranch(plain), null);
@@ -35,11 +35,11 @@ test('gitDir: worktree 처럼 .git 이 파일이면 가리키는 곳을 쓴다',
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-'));
   const real = path.join(dir, 'real-gitdir');
   fs.mkdirSync(real);
-  fs.writeFileSync(path.join(real, 'HEAD'), 'ref: refs/heads/feature/OR2-1-kim-261209\n');
+  fs.writeFileSync(path.join(real, 'HEAD'), 'ref: refs/heads/feature/OR2-1-dev2-261209\n');
   fs.mkdirSync(path.join(dir, 'work'));
   fs.writeFileSync(path.join(dir, 'work', '.git'), `gitdir: ${real}\n`);
   assert.equal(path.resolve(flow.gitDir(path.join(dir, 'work'))), path.resolve(real));
-  assert.equal(flow.currentBranch(path.join(dir, 'work')), 'feature/OR2-1-kim-261209');
+  assert.equal(flow.currentBranch(path.join(dir, 'work')), 'feature/OR2-1-dev2-261209');
 });
 
 test('startFlow·readFlow·endFlow: 표시는 git 디렉터리 안에 두고 작업 트리에는 남기지 않는다', () => {
@@ -48,7 +48,7 @@ test('startFlow·readFlow·endFlow: 표시는 git 디렉터리 안에 두고 작
   flow.startFlow(dir, 'OR1-1');
   const f = flow.readFlow(dir);
   assert.equal(f.feature, 'OR1-1');
-  assert.equal(f.branch, 'feature/OR1-1-hong-261209');
+  assert.equal(f.branch, 'feature/OR1-1-dev-261209');
   assert.ok(f.startedAt);
   assert.ok(fs.existsSync(path.join(dir, '.git', 'team-tdd-flow.json')));
   assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' }).stdout, '', '커밋할 변경이 생기면 안 된다');
@@ -59,7 +59,7 @@ test('startFlow·readFlow·endFlow: 표시는 git 디렉터리 안에 두고 작
 });
 
 test('readFlow: 다른 브랜치에서 만든 표시는 무시한다', () => {
-  const dir = repo('feature/OR1-1-hong-261209');
+  const dir = repo('feature/OR1-1-dev-261209');
   flow.startFlow(dir, 'OR1-1');
   spawnSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/main'], { cwd: dir });
   assert.equal(flow.readFlow(dir), null);

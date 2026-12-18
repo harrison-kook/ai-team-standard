@@ -6,7 +6,7 @@
     {
       "name": "team-tdd",
       "source": "./plugins/team-tdd",
-      "description": "언어와 무관한 팀 TDD 개발 표준 (공통 규칙·역할 에이전트·격리 검사·결정 기록·MR 스킬)"
+      "description": "GitLab·GitHub 에서 함께 쓰는 AI 팀 TDD 개발 표준 (공통 규칙·역할 에이전트·격리 검사·결정 기록·시험 문서·MR(PR) 스킬)"
     }
   ]
 }

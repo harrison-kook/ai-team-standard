@@ -110,7 +110,7 @@ test('알 수 없는 역할 값은 오타로 보고 막는다', () => {
 const as = (agent, input) => (agent ? { ...input, agent_type: agent } : input);
 
 /** git 저장소인 프로젝트(브랜치만 정하고 커밋은 없다) */
-function gitProject(branch = 'feature/OR1-1-hong-261209') {
+function gitProject(branch = 'feature/OR1-1-dev-261209') {
   const dir = project();
   const r = spawnSync('git', ['init', '-q', '-b', branch], { cwd: dir, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
@@ -179,9 +179,9 @@ test('TDD 진행 중에는 메인 세션·다른 에이전트가 테스트·구�
 });
 
 test('진행 표시는 만든 브랜치에서만 효력이 있다', () => {
-  const dir = gitProject('feature/OR1-1-hong-261209');
+  const dir = gitProject('feature/OR1-1-dev-261209');
   assert.equal(flowCli(dir, 'start', 'OR1-1').status, 0);
-  assert.equal(spawnSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/feature/OR2-1-kim-261209'], { cwd: dir }).status, 0);
+  assert.equal(spawnSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/feature/OR2-1-dev2-261209'], { cwd: dir }).status, 0);
   assert.equal(guard(dir, undefined, edit(path.join(dir, 'src/test/ATest.java'))).code, 0);
 });
 

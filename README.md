@@ -1,8 +1,25 @@
-# ai-team-standard — AI 협업 TDD 개발 표준
+# GitLab과 GitHub에서 함께 쓸 수 있는 AI 팀 개발 표준(Claude Code 플러그인)
+
+언어와 프레임워크에 맞춰 프로젝트 골격과 CI를 자동으로 만들고, 테스트 먼저(TDD)·역할 분리·자동 품질 검사·안전한 자동 머지까지 같은 흐름으로 운영합니다. v0.9.1부터는 MR(PR)마다 남긴 시험 문서로 제출용 시험 절차서·결과서(엑셀)를 자동으로 만듭니다.
 
 > **처음이면 여기부터:** [docs/getting-started.md](docs/getting-started.md) — 설치부터 첫 기능 MR 까지.
 
 개발 언어와 무관하게(Java·Kotlin·.NET·Python·JavaScript/TypeScript·Flutter 등) 팀원이 Claude Code 와 **같은 규칙·같은 TDD 흐름**으로 일하게 하는 표준이다. Claude Code 플러그인 마켓플레이스이며, 플러그인 `team-tdd` 하나를 배포한다.
+
+## 지원 범위
+| 구분 | 내용 |
+|---|---|
+| 저장소 플랫폼 | GitLab(MR·`glab`·`.gitlab-ci.yml`), GitHub(github.com, PR·`gh`·GitHub Actions) |
+| 백엔드(생성 화면) | Java·Spring Boot(Gradle), Java·eGovFrame(Maven), C#·ASP.NET Core, Python·FastAPI |
+| 프런트(생성 화면) | React·Vue 3(Vite + Vitest), Angular(Vitest), Flutter |
+| 언어 프리셋(`profiles/`) | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`, `angular-vitest`, `flutter`. 그 밖의 언어는 `tdd.config.json`을 직접 채운다 |
+| 공통 흐름 | `new-feature` → `test-writer`(테스트) → `implementer`(구현) → `review-mr` → MR(PR)·자동 머지 예약, 테스트 격리 검사, 시험 문서 |
+
+한계:
+- GitHub 지원은 시험 저장소에서 확인했다. 실제 프로젝트에 적용한 사례는 아직 없다.
+- GitHub Enterprise Server 와 자체 러너(self-hosted runner)는 범위 밖이다.
+- Claude Code 가 있어야 한다(격리 검사·CI·시험 문서 스크립트는 Node 18+ 만으로도 돈다).
+- GitHub 비공개 저장소에서 자동 머지(브랜치 보호·필수 체크)를 쓰려면 유료 요금제가 필요하다.
 
 ## 무엇을 주나
 | 구성 | 내용 |
@@ -10,6 +27,7 @@
 | 공통 규칙 | 세션 시작 때 자동으로 들어간다(`rules/core.md`): TDD, 가정 금지, push 허락, MR, 보안 |
 | 역할 에이전트·hook | `team-tdd:test-writer`(구현 수정 차단)·`team-tdd:implementer`(테스트 수정 차단) 서브에이전트. TDD 진행 중엔 메인 세션의 테스트·구현 수정도 막는다. 엄격 모드는 역할 세션(`AI_ROLE`). 기본 브랜치 대상 push(`git push origin main`, `"main"`, `HEAD:main`, 기본 브랜치에서 대상 없는 push, 기본 브랜치가 로컬에 있을 때 `--all`·`--branches`, 늘 `--mirror`)와, upstream 이 다른 이름의 브랜치(예: `origin/main`)일 때 대상 없는 `git push`를 막는다. 세션 시작 때 git 작성자 누락·upstream 불일치를 알린다. 한계: `git -C <다른 폴더> push`는 그 폴더가 아니라 hook 입력의 cwd 저장소로 판단한다 |
 | 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지(test→feat 순환마다, 러너의 테스트 실패 요약으로 판정 — 모듈 없음 같은 실행 실패는 오류). `--green`이면 HEAD 테스트 통과도, `--red-only`면 test: 커밋 직후(구현 전, 사람 리뷰 게이트) 새 테스트 Red 만, 출력은 요약(`--verbose` 전체). 새 테스트가 모두 건너뛰어지면(외부 의존 테스트) WARN, 프로필 `isolation`으로 격리 검사 명령을 바꾼다. `--green`은 바뀐 프로필만(모두는 `--green-all`), 프로필 `clean`(Red checkout 마다·Green 전 산출물 정리), `isolation.env`(Red 단계 환경변수)·`requirePaths`·`preflight`(시작 점검), 회귀 가드 `test(guard):`, 주석·공백만 바뀐 기존 테스트는 INFO. 로컬과 CI 에서 |
+| 시험 문서 | MR 마다 `project-docs/qa/<YYYYMMDD>-<기능ID>.md`(시험 케이스·결과·결함·격리 검사·QA 리뷰·화면 대조, 고정 형식). 초안은 새로 더한 테스트 이름에서(`qa-draft`, JS·Java·Kotlin·pytest·.NET·Flutter), 제출용 시험 절차서·결과서 엑셀은 `qa-export`(표준 모듈만, `--check` 형식 검사). 단위시험만 |
 | 결정·미결 기록 | `project-docs/decisions/`·`open-issues/`에 파일 하나씩, 목록 도구 |
 | 새 프로젝트 생성 화면 | start.spring.io 처럼 백엔드·프런트·버전·DB·기준 문서·규칙을 고르면 표준 파일 + 언어별 최소 골격 + git 첫 커밋을 만든다(로컬 화면) |
 | 스킬 | `new-project`, `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `compare-screens`(실제 실행·화면설계서 대조), `db-script`(DDL·DML 작성, 실행은 사람), `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
@@ -48,7 +66,7 @@ plugins/team-tdd/
   agents/                     test-writer, implementer (역할 서브에이전트)
   hooks/hooks.json            PreToolUse(역할 차단, push 대상 확인), SessionStart(공통 규칙, git 설정 경고)
   rules/core.md               공통 규칙
-  scripts/                    guard-tests, guard-push, session-context, check-test-isolation, list-docs, gen-gitlab-ci, gen-github-actions, changed-profiles, tdd-flow(TDD 진행 표시), lib/tdd-config·tdd-flow·git-checks·ci-common
+  scripts/                    guard-tests, guard-push, session-context, check-test-isolation, list-docs, gen-gitlab-ci, gen-github-actions, changed-profiles, qa-draft, qa-export, tdd-flow(TDD 진행 표시), lib/tdd-config·tdd-flow·git-checks·ci-common·qa-doc·test-names·xlsx
   scripts/new-project/        생성 화면: generate(파일 목록), skeletons(언어별 골격), write(쓰기·git), server·ui.html·ui-logic(화면 표시 로직)
   profiles/*.json             언어 프리셋
   skills/*/SKILL.md
@@ -56,6 +74,10 @@ plugins/team-tdd/
 tests/                        node --test
 docs/decisions/               이 표준의 결정 기록
 ```
+
+## 변경 기록
+- 0.9.1: 시험 문서 — `project-docs/qa` 템플릿·`guide/qa.md`, 시험 문서 초안(`qa-draft`), 제출용 시험 절차서·결과서 엑셀(`qa-export`), new-feature·compare-screens·write-mr-description·review-mr·write-spec-tests·MR(PR) 템플릿 반영(결정 `docs/decisions/20261218-standard-qa-docs.md`)
+- 0.9.0: 격리 검사 새 설정(env·clean·시작 점검·guard·주석만)과 `--green` 바뀐 프로필만(`--green-all`), 병렬 라인 DB 규칙, 팀원 시작 안내(`docs/getting-started.md`), GitHub 지원(Actions 워크플로 생성·PR 템플릿·`gh` 자동 머지 예약)(결정 `docs/decisions/20261218-standard-isolation-v090.md`·`20261218-standard-parallel-db.md`·`20261218-standard-github-support.md`)
 
 ## 이 저장소 개발
 `npm test`(Node 18+, 외부 패키지 없음). 같은 TDD 규칙을 따른다: `chore:` 스텁 → `test:` → `feat:`. 플러그인 형식 확인: `claude plugin validate plugins/team-tdd`, `claude plugin validate .`.

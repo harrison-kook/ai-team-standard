@@ -54,7 +54,7 @@ test('barePush: 대상 브랜치가 없는 git push 를 찾는다', () => {
 
 test('barePush: 대상을 준 push·push 가 아닌 명령은 빈 값', () => {
   for (const c of [
-    'git push -u origin feature/OR1-1-hong-261209',
+    'git push -u origin feature/OR1-1-dev-261209',
     'git push origin HEAD',
     'git push origin main:main',
     'git push -o ci.skip origin feature/x',
@@ -83,12 +83,12 @@ test('barePush: PowerShell 문법(호출 연산자 &, ; 로 이은 명령)에서
 // ---------- upstreamMismatch ----------
 
 test('upstreamMismatch: origin/main 을 추적하는 기능 브랜치를 찾는다', () => {
-  const work = cloneWithBranch('feature/OR1-1-hong-261209', { track: true });
-  assert.deepEqual(upstreamMismatch(work), { branch: 'feature/OR1-1-hong-261209', upstream: 'origin/main' });
+  const work = cloneWithBranch('feature/OR1-1-dev-261209', { track: true });
+  assert.deepEqual(upstreamMismatch(work), { branch: 'feature/OR1-1-dev-261209', upstream: 'origin/main' });
 });
 
 test('upstreamMismatch: upstream 이 없거나 이름이 같으면 null', () => {
-  const work = cloneWithBranch('feature/OR1-1-hong-261209', { track: false });
+  const work = cloneWithBranch('feature/OR1-1-dev-261209', { track: false });
   assert.equal(upstreamMismatch(work), null, 'upstream 없음');
   git(work, 'checkout', '-q', 'main');
   assert.equal(upstreamMismatch(work), null, 'main → origin/main 은 같은 이름');
@@ -125,27 +125,27 @@ function guardPush(cwd, command, env = process.env, toolName = 'Bash') {
 }
 
 test('guard-push: upstream 이 다른 이름(origin/main)인데 대상 없이 push 하면 막고 올바른 명령을 알려 준다', () => {
-  const work = cloneWithBranch('feature/OR1-1-hong-261209', { track: true });
+  const work = cloneWithBranch('feature/OR1-1-dev-261209', { track: true });
   const r = guardPush(work, 'git push');
   assert.equal(r.code, 2, r.err);
   assert.match(r.err, /origin\/main/);
-  assert.match(r.err, /git push -u origin feature\/OR1-1-hong-261209/);
+  assert.match(r.err, /git push -u origin feature\/OR1-1-dev-261209/);
   assert.match(r.err, /--unset-upstream/);
   assert.equal(guardPush(work, 'git push origin').code, 2);
 });
 
 test('guard-push: PowerShell 도구로 실행한 대상 없는 push 도 막는다', () => {
-  const work = cloneWithBranch('feature/OR1-1-hong-261209', { track: true });
+  const work = cloneWithBranch('feature/OR1-1-dev-261209', { track: true });
   assert.equal(guardPush(work, '& git push', process.env, 'PowerShell').code, 2);
   assert.equal(guardPush(work, 'cd .; git push', process.env, 'PowerShell').code, 2);
-  assert.equal(guardPush(work, 'git push -u origin feature/OR1-1-hong-261209', process.env, 'PowerShell').code, 0);
+  assert.equal(guardPush(work, 'git push -u origin feature/OR1-1-dev-261209', process.env, 'PowerShell').code, 0);
 });
 
 test('guard-push: 대상을 주었거나 upstream 이 문제없으면 막지 않는다', () => {
-  const tracked = cloneWithBranch('feature/OR1-1-hong-261209', { track: true });
-  assert.equal(guardPush(tracked, 'git push -u origin feature/OR1-1-hong-261209').code, 0);
+  const tracked = cloneWithBranch('feature/OR1-1-dev-261209', { track: true });
+  assert.equal(guardPush(tracked, 'git push -u origin feature/OR1-1-dev-261209').code, 0);
   assert.equal(guardPush(tracked, 'git status').code, 0);
-  const fresh = cloneWithBranch('feature/OR1-1-hong-261209', { track: false });
+  const fresh = cloneWithBranch('feature/OR1-1-dev-261209', { track: false });
   assert.equal(guardPush(fresh, 'git push').code, 0, 'upstream 이 없으면 git 이 스스로 멈춘다');
 });
 
@@ -186,17 +186,17 @@ test('세션 시작 안내: git 작성자(user.email)가 없으면 설정 방법
 });
 
 test('세션 시작 안내: 현재 브랜치의 upstream 이 다른 이름이면 경고한다', () => {
-  const work = cloneWithBranch('feature/OR1-1-hong-261209', { track: true });
+  const work = cloneWithBranch('feature/OR1-1-dev-261209', { track: true });
   const r = sessionContext(work, isolatedEnv(IDENTITY));
   assert.match(r.stdout, /origin\/main/);
   assert.match(r.stdout, /--unset-upstream/);
-  const fresh = cloneWithBranch('feature/OR1-1-hong-261209', { track: false });
+  const fresh = cloneWithBranch('feature/OR1-1-dev-261209', { track: false });
   assert.doesNotMatch(sessionContext(fresh, isolatedEnv(IDENTITY)).stdout, /--unset-upstream/);
 });
 
 // ---------- v0.7.0 P1-2. 기본 브랜치 대상 push ----------
 
-const ON_FEATURE = { current: 'feature/OR1-1-hong-261209', defaults: ['main'] };
+const ON_FEATURE = { current: 'feature/OR1-1-dev-261209', defaults: ['main'] };
 const ON_MAIN = { current: 'main', defaults: ['main'] };
 
 test('defaultBranchPush: 대상이 기본 브랜치인 push 를 찾는다(Bash·PowerShell 문법)', () => {
@@ -236,7 +236,7 @@ test('defaultBranchPush: 기본 브랜치에서 대상 없는 push·HEAD push �
 
 test('defaultBranchPush: 다른 브랜치 대상·기본 브랜치에서 다른 대상·태그·push 아님은 null', () => {
   for (const c of [
-    'git push -u origin feature/OR1-1-hong-261209',
+    'git push -u origin feature/OR1-1-dev-261209',
     'git push origin main:feature/x',
     'git push origin mainline',
     'git push origin feature/main',
@@ -285,7 +285,7 @@ test('defaultBranches: tdd.config.json 의 defaultBranch → CLAUDE.md 의 기�
 });
 
 test('guard-push: 기본 브랜치 대상 push 를 막고(Bash·PowerShell) 브랜치·MR 로 안내한다', () => {
-  const work = cloneWithBranch('feature/OR1-1-hong-261209', { track: false });
+  const work = cloneWithBranch('feature/OR1-1-dev-261209', { track: false });
   for (const tool of ['Bash', 'PowerShell']) {
     for (const c of ['git push origin main', 'git push origin HEAD:main', 'git push origin HEAD:refs/heads/main']) {
       const r = guardPush(work, tool === 'PowerShell' ? `& ${c}` : c, process.env, tool);
@@ -295,7 +295,7 @@ test('guard-push: 기본 브랜치 대상 push 를 막고(Bash·PowerShell) 브�
       assert.match(r.err, /MR/);
     }
   }
-  assert.equal(guardPush(work, 'git push -u origin feature/OR1-1-hong-261209').code, 0);
+  assert.equal(guardPush(work, 'git push -u origin feature/OR1-1-dev-261209').code, 0);
 });
 
 test('guard-push: 기본 브랜치에서 대상 없는 push 를 막는다(upstream 이름이 같아도)', () => {

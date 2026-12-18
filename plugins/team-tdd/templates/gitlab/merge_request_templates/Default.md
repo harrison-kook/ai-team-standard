@@ -12,6 +12,7 @@
 - [ ] 바뀐 프로필의 빌드·테스트 통과 (`tdd.config.json`의 buildCommand)
 - [ ] 테스트 격리 검사 통과 (`node tools/tdd/check-test-isolation.cjs origin/{{DEFAULT_BRANCH}}`)
 - [ ] 격리 검사에 건너뜀 WARN 이 있거나 종료 2 허용(`isolationAllowEnvError`)으로 환경 오류가 넘어갔으면(외부 의존 테스트) 로컬 Red 결과를 이 설명에 붙였다(해당 없으면 지운다)
+- [ ] 시험 문서(`project-docs/qa/<날짜>-<기능ID>.md`)의 결과 표를 채웠다(해당 없으면 지운다)
 - [ ] 화면이 있는 기능: 백엔드·프런트를 실제로 띄워 주요 흐름을 확인했다(해당 없으면 지운다)
 - 추가·수정한 테스트:
 - 구현 뒤 test 커밋과 그 이유: <!-- 격리 검사의 "구현 이후 테스트" WARN·INFO 커밋. 없으면 "없음" -->
