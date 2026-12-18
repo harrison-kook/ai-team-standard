@@ -465,13 +465,12 @@ status: 미결
 
 ## 지금 상태
 
-생성기 기본 제공자 \`${ef.pkg}\`는 .NET ${ef.dotnet.join('·')} 판만 있다(.NET ${o.backend.dotnet} 판 없음, 2026-12 NuGet 확인). 그래서 골격에 EF Core·DbContext 를 넣지 않았다. 가정해서 다른 제공자를 넣지 않았다.
+생성기 기본 제공자 \`${ef.pkg}\`는 .NET ${ef.dotnet.join('·')} 판만 있다(.NET ${o.backend.dotnet} 판 없음, 2026-12-18 NuGet 확인, 최신 9.0.0). 그래서 골격에 EF Core·DbContext 를 넣지 않았다. 가정해서 다른 제공자를 넣지 않았다. .NET ${ef.dotnet[ef.dotnet.length - 1]} 로 만들면 기본 제공자를 그대로 쓴다.
 
 ## 선택지
 
-- \`MySql.EntityFrameworkCore\`(Oracle 공식, .NET ${o.backend.dotnet} 판 있음): MySQL 용이다. MariaDB 는 공식 지원 대상이 아니다. 이 표준에서 빌드 확인하지 않았다.
-- .NET ${ef.dotnet[ef.dotnet.length - 1]} 로 프로젝트를 만든다: 생성기 기본 제공자를 그대로 쓴다.
-- \`${ef.pkg}\`의 .NET ${o.backend.dotnet} 판을 기다린다: 그동안 DB 를 쓰는 기능을 만들 수 없다.
+1. \`${ef.pkg}\`의 .NET ${o.backend.dotnet} 판을 기다린다: MySQL·MariaDB 모두 지원한다. 그동안 DB 를 쓰는 기능을 만들 수 없다.
+2. Oracle 공식 \`MySql.EntityFrameworkCore\` 10.x 를 쓴다: MySQL 전용이고 MariaDB 미지원이다. 이 표준에서 빌드 확인하지 않았다.
 
 ## 추천
 
