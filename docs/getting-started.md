@@ -1,0 +1,164 @@
+# 처음 시작하기 (팀원용)
+
+이 문서 하나로 설치부터 첫 기능 MR 까지 혼자 갈 수 있게 썼다. 명령은 Windows(PowerShell·Git Bash) 기준이고, 다른 OS 와 다르면 함께 적었다. 표준의 자세한 규칙은 각 절의 링크를 본다.
+
+- 자리표시자: `<gitlab-host>`(GitLab 호스트), `<group>/<repo>`(저장소 경로), `<기본 브랜치>`(보통 `main`, 프로젝트 CLAUDE.md 에 있다), `OR1`(기능ID 예시).
+- 표준 버전: team-tdd 0.9.0.
+
+---
+
+## 1. 준비물
+
+| 도구 | 용도 | 설치 확인 |
+|---|---|---|
+| Claude Code | AI 작업 세션 | `claude --version` |
+| Git | 저장소·커밋 | `git --version` |
+| Node.js 18 이상 | 플러그인 hook·격리 검사·생성 화면 | `node --version` (v18 이상) |
+| glab (GitLab CLI) | MR 만들기·자동 머지 예약 | `glab --version` |
+| 언어별 도구 | 프로젝트의 빌드·테스트 | Java `java -version`·Maven `mvn -v`(또는 저장소의 `./mvnw -v`)·Gradle `./gradlew -v`, .NET `dotnet --version`, Python `python --version`, Flutter `flutter --version`, 프런트 `npm --version` |
+
+- Claude Code 는 공식 안내대로 설치한다. 설치 뒤 **새 터미널**을 연다.
+- glab: Windows `winget install --id GLab.GLab`, macOS `brew install glab`.
+
+### git 작성자
+커밋에 들어갈 이름·메일이 없으면 커밋이 막힌다.
+```
+git config user.name
+git config user.email
+git config --global user.name "이름"
+git config --global user.email "메일 주소"
+```
+
+### GitLab 로그인(glab)
+GitLab 에서 개인 액세스 토큰을 `api` 권한·짧은 만료일로 만든 뒤:
+```
+glab auth login --hostname <gitlab-host>
+glab auth status --hostname <gitlab-host>
+```
+토큰은 **터미널에만** 입력한다. 저장소·커밋·대화창에 넣지 않는다. 노출되면 바로 폐기한다.
+
+---
+
+## 2. 플러그인 설치 (PC 마다 한 번)
+
+1. Git 이 표준 저장소를 **비밀번호 입력 없이** 읽을 수 있어야 한다(Claude Code 는 git 을 비대화식으로 돌린다). HTTPS 면 한 번 `git clone https://<gitlab-host>/<group>/<repo>.git`을 해 Git Credential Manager 에 저장하고, SSH 면 키를 ssh-agent 에 올린다.
+2. 터미널에서:
+   ```
+   claude plugin marketplace add https://<gitlab-host>/<group>/<repo>.git
+   claude plugin install team-tdd@ai-team-standard
+   ```
+3. 확인:
+   ```
+   claude plugin list
+   ```
+   `team-tdd@ai-team-standard`가 enabled 로 보이면 된다. **새 세션**을 열면 첫머리에 "팀 공통 규칙 (team-tdd 플러그인)"이 들어가고 `/team-tdd:`로 시작하는 스킬이 보인다(설치 전에 열려 있던 세션에는 로드되지 않는다).
+4. 업데이트: `claude plugin marketplace update ai-team-standard`.
+5. 설치할 수 없을 때(임시): 표준 저장소를 받아 `claude --plugin-dir <표준 저장소>/plugins/team-tdd`로 띄우면 그 세션에만 로드된다.
+
+---
+
+## 3. 프로젝트 시작 (두 갈래)
+
+### 새 프로젝트: 생성 화면
+Claude Code 에서 `/team-tdd:new-project`. 또는 표준 저장소를 받아 둔 폴더에서:
+```
+npm run new-project                          # 표준 저장소의 상위 폴더에 만든다
+npm run new-project -- --parent D:/work      # 만들 위치 지정
+```
+브라우저에 `http://127.0.0.1:<포트>/?token=...` 화면이 열린다(127.0.0.1 에서만, 콘솔에 찍힌 토큰 주소로). 이름·개요, 백엔드(Spring Boot Gradle, eGovFrame Maven, ASP.NET Core, FastAPI), 프런트(React, Vue, Angular, Flutter)·버전, DB, 기준 문서, 브랜치·식별자 규칙을 고르고 "프로젝트 만들기". 표준 파일 + 언어별 최소 골격 + git 첫 커밋이 만들어진다. 끝나면 콘솔에서 Ctrl+C.
+
+GitLab 원격 저장소는 직접 만들고 `git remote add origin https://<gitlab-host>/<group>/<repo>.git`. 첫 push 는 직접 하거나 Claude 에게 허락해서 시킨다.
+
+### 이미 있는 저장소: init-project
+저장소를 Claude Code 로 열고 `/team-tdd:init-project`. 언어·폴더를 감지하고 질문한 뒤 아래 파일을 만든다. 이미 `tdd.config.json`이 있으면 갱신 모드(`tools/tdd` 다시 복사, 프리셋과 다른 값은 물어보고 바꾼다).
+
+### 만들어지는 파일
+| 파일 | 역할 |
+|---|---|
+| `tdd.config.json` | 프로필(언어·폴더)마다 테스트·구현 경로, 테스트·빌드·Red 확인·실행 명령. 역할 hook·격리 검사·CI 가 모두 읽는다 |
+| `tools/tdd/` | 격리 검사(`check-test-isolation.cjs`)·결정 목록(`list-docs.cjs`) 복사본. 플러그인 없는 PC·CI 도 쓴다. 직접 고치지 않는다 |
+| `CLAUDE.md` | 이 프로젝트만의 규칙: 기본 브랜치, 브랜치 이름, 식별자, 기준 문서 우선순위, 기술 스택, 자동 머지 예약 허용 여부 |
+| `project-docs/guide/` | `tdd.md`(TDD·격리 검사·병렬 라인 DB 규칙), `dev-workflow.md`(역할과 요청 예시), `team-setup.md`(개인 설정) |
+| `project-docs/decisions/`, `open-issues/` | 확정된 결정·미결 사항을 파일 하나씩 |
+| `project-docs/specs/` | 기준 문서(기능 정의·화면설계서 등) 원본 |
+| `.gitlab/merge_request_templates/Default.md` | MR 설명 템플릿 |
+| `.gitlab-ci.yml` | 프로필별 빌드·테스트 작업과 격리 검사 작업(MR 파이프라인) |
+| `.claude/settings.json` | 마켓플레이스 안내(설치는 2절대로 직접 한다) |
+
+---
+
+## 4. 첫 기능 따라 하기 (`/team-tdd:new-feature`)
+
+Claude Code 에서 "OR1 작업 시작"처럼 기능ID 와 함께 요청한다. 순서와 멈춤 지점은 스킬이 지킨다. 멈춤 지점에서는 Claude 가 질문하고 턴을 끝낸다 — 답하기 전에는 다음으로 가지 않는다.
+
+| 단계 | 사람이 할 일 | Claude 가 할 일 |
+|---|---|---|
+| 1. 착수·질문 | 기능ID·기준 문서를 알려 준다. 질문에 답한다(답은 결정으로 남는다) | 명세·관련 결정을 찾고, 저장소 전체에서 기존 테스트 충돌 후보를 표로 보고한다. 명세에 없는 것은 가정하지 않고 묻는다(`/team-tdd:record-decision`) |
+| 2. 브랜치 | — | `git switch --no-track -c <브랜치> origin/<기본 브랜치>` |
+| 3. 스텁 `chore:` | 시그니처(이름·입력·출력·오류 코드)가 명세와 맞는지 확인 | 본문이 "구현 전" 예외인 시그니처만 커밋하고 멈춘다 |
+| 4. 테스트 `test:` | — | `team-tdd:test-writer` 에이전트가 명세와 스텁만 보고 실패하는 테스트를 쓴다(`/team-tdd:write-spec-tests` 규칙) |
+| 5. Red 확인 | — | `node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> --red-only` |
+| 6. 테스트 리뷰 | 테스트를 리뷰한다. 정하지 않은 동작은 결정하거나 미결로 둔다. 오래 걸리면 새 세션에서 "OR1 리뷰 끝, 구현 진행해줘" | 테스트 목록·Red 결과·질문·정하지 않은 동작을 보여 주고 멈춘다 |
+| 7. 구현 `feat:` | — | `team-tdd:implementer` 에이전트가 테스트를 통과시키는 구현만 한다(`/team-tdd:implement-to-tests`). 테스트는 고치지 않는다 |
+| 8. 점검 | 결과를 본다 | `node tools/tdd/check-test-isolation.cjs origin/<기본 브랜치> --green`(바뀐 프로필만, 모두는 `--green-all`) |
+| 9. 화면 대조 | 차이 중 결정이 없는 것을 정한다 | `/team-tdd:compare-screens`: 실제로 띄워 화면마다 스크린샷(`local/screens/`), 화면설계서와 차이 목록 |
+| 10. 규칙 점검 | "확인 필요" 항목을 본다 | `/team-tdd:review-mr`(판정 없이 확인 필요 목록) |
+| 11. push·MR | "푸시하고 MR 만들어줘"(이 말이 push 허락이다) | `/team-tdd:write-mr-description`으로 템플릿을 채우고 push·`glab mr create`. 스크린샷은 curl 멀티파트로 올려 붙인다 |
+| 12. 자동 머지 예약 | CLAUDE.md 의 "자동 머지 예약" 칸이 허용일 때만 | 파이프라인이 생긴 뒤 `glab mr merge <번호> --auto-merge --sha <HEAD 해시>`. 허용이 없으면 예약하지 않는다 |
+| 13. 머지 | **머지는 사람이 한다** | — |
+| 14. 정리 | "머지했어" | `/team-tdd:after-merge`: 기본 브랜치 최신화, 머지된 브랜치 정리 |
+
+- 진행 중(4~7단계)에는 메인 세션도 테스트·구현 파일을 직접 고치지 못한다(hook). 고칠 점은 해당 역할 에이전트에게 다시 시킨다.
+- 이미 통과하는 것이 정상인 회귀 방지 테스트는 `test(guard):`(기능ID 와 함께 `test(OR1,guard):`)로 커밋한다. 새 동작의 테스트에는 쓰지 않는다.
+- 보기만 바꾸는 변경은 `feat:` 뒤 `style:` 커밋.
+- 기본 브랜치가 앞서 나가면 `/team-tdd:sync-with-main`.
+
+---
+
+## 5. 매일 쓰는 규칙 요약
+
+- **커밋 순서**: 스텁 `chore:` → 테스트 `test:` → 구현 `feat:`/`fix:`. 구현 커밋은 테스트 파일을 바꾸지 않는다. ([guide/tdd.md](../plugins/team-tdd/templates/project-docs/guide/tdd.md))
+- **미결은 가정하지 않는다**: 명세에 없거나 문서끼리 다르면 멈추고 묻는다. 결정은 `project-docs/decisions/`, 미결은 `project-docs/open-issues/`.
+- **push 는 허락 후, 머지는 사람**: Claude 는 브랜치·커밋까지. 기본 브랜치 대상 push 는 hook 이 막는다.
+- **비밀값 금지**: 비밀번호·토큰·운영 주소·개인 연락처를 코드·주석·커밋·MR 에 넣지 않는다. `tdd.config.json`의 비밀값은 `$CI_DB_PASSWORD`처럼 GitLab CI 변수 참조로.
+- **의존성은 승인 후**: 라이브러리 추가·버전 변경은 무엇·왜·버전을 보여 주고 승인받는다.
+- 개인 메모·스크린샷은 `local/`(커밋되지 않는다).
+- 전체 규칙: [plugins/team-tdd/rules/core.md](../plugins/team-tdd/rules/core.md).
+
+---
+
+## 6. 여러 사람·여러 라인이 함께 할 때
+
+자세한 것은 [guide/tdd.md "병렬 라인 DB 규칙"](../plugins/team-tdd/templates/project-docs/guide/tdd.md).
+
+- **마이그레이션 버전**은 파일을 만드는 순간의 실제 시각(분 단위, 예 `V202612181437__`)으로. 정각·반올림 금지(두 라인이 모두 정각 `1100`을 골라 겹친 사례가 있다).
+- **머지 직전**에 main 최신을 반영하고 내 버전이 main 의 최신 버전보다 큰지 확인한다.
+- 마이그레이션·매퍼 파일 이름을 바꾸면 산출물 정리(`mvn clean` 등). 격리 검사는 프로필 `clean`으로 자동.
+- 스텁 확인 전에는 새 마이그레이션을 공유 테스트 DB 에 적용하지 않는다(버리는 DB 에서만).
+- 라인마다 테스트 DB(스키마)를 나누고, 테스트 데이터는 고정 ID 로 넣고 남의 데이터를 지우지 않는다.
+- 테스트 프로필의 커넥션 풀은 작게(예 `spring.datasource.hikari.maximum-pool-size=2`).
+- 같은 PC 에서 여러 라인을 띄울 때 포트가 겹치면 다른 포트로 띄운다(아래 7절).
+
+---
+
+## 7. 자주 막히는 곳
+
+| 증상 | 해결 |
+|---|---|
+| 새 세션에 "팀 공통 규칙 (team-tdd 플러그인)"이 없다 | 2절대로 설치하고 **새 세션**을 연다. `claude plugin list`로 확인 |
+| 커밋이 막힌다, "git 설정 확인 필요" | 1절 git 작성자 설정 |
+| push 가 막힌다 | 기본 브랜치 대상 push 는 막힌다. 브랜치에서 `git push -u origin <브랜치>`. upstream 이 기본 브랜치로 잡혀 있으면 `git branch --unset-upstream` |
+| CI 격리 검사에서 LFS 오류(git-lfs 없는 이미지) | 생성 CI 는 최상위 `GIT_LFS_SKIP_SMUDGE: "1"`을 넣고, 격리 검사의 checkout 은 저장소 훅을 돌리지 않는다(0.9.0). 오래된 프로젝트는 `/team-tdd:init-project` 갱신 모드로 `tools/tdd`와 CI 를 다시 만든다. CI 에서 LFS 원본이 필요하면 `tdd.config.json`의 `ci.variables`에 `"GIT_LFS_SKIP_SMUDGE": "0"` |
+| 격리 검사 Red 단계에서 Flyway 검증 실패(다른 라인 마이그레이션) | 프로필에 `"isolation": { "env": { "SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS": "*:missing,*:future" } }`. Red 단계에만 들어간다. 버전 규칙은 6절 |
+| `ERROR: [...] 시작 점검: .../node_modules 가 없습니다` | 그 폴더에서 `npm ci` 뒤 다시 돌린다 |
+| `ERROR: [...] clean 실행기 ./mvnw을 찾을 수 없습니다` | 저장소에 wrapper 가 없다. 프로필의 Maven 명령을 모두 `mvn`으로(`"clean": "mvn -q clean"` 등) |
+| `--green`이 DB 없는 프로필 때문에 실패 | `--green`은 바뀐 프로필만 돈다(0.9.0). 바뀐 프로필이면 DB 가 있는 환경에서 돌리거나 프로필 `isolation`으로 DB 없는 명령을 준다 |
+| 화면 확인 때 포트가 이미 쓰이고 있다 | 그 프로세스를 끄지 않는다. 다른 포트로 띄운다(Spring `--server.port=<포트>`, Vite `npm run dev -- --port <포트>`). 백엔드 포트를 바꾸면 PowerShell `$env:BACKEND_URL='http://localhost:<포트>'; npm run dev -- --port <프런트 포트>`, Git Bash `BACKEND_URL=http://localhost:<포트> npm run dev -- --port <프런트 포트>`. 끌 때는 직접 띄운 PID 만 |
+| MR 에 스크린샷 첨부가 400 | `glab api -F file=@...`는 멀티파트가 아니다. curl 멀티파트로 올린다. 토큰은 환경변수 `GITLAB_TOKEN` 또는 `glab config get token`으로 셸 변수에 읽어 쓰고 출력하지 않는다:<br>PowerShell `curl.exe --silent --fail --header "PRIVATE-TOKEN: $token" --form "file=@local/screens/OR1/화면.png" "https://<gitlab-host>/api/v4/projects/<프로젝트 ID>/uploads"`<br>Git Bash 는 `curl`(같은 인자) |
+| 역할 세션에서 환경변수가 안 먹는다(VS Code) | 터미널에서 띄운다. PowerShell `$env:AI_ROLE="test-writer"; claude`, Git Bash `AI_ROLE=test-writer claude` |
+
+---
+
+## 8. Orca 로 봇 팀 운영 (선택)
+
+**필수가 아니다.** 표준은 Claude Code 세션 하나로 그대로 동작한다. Orca 같은 멀티 에이전트 도구로 PM·Dev·QA 역할 세션을 나눠 돌릴 수도 있다. 이때도 규칙은 같다: 역할 세션은 멈춤 지점에서 지휘 세션에 질문을 보내고 턴을 끝내며, push·머지는 사람의 허락이 있어야 한다.

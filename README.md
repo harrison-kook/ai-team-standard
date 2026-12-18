@@ -1,5 +1,7 @@
 # ai-team-standard — AI 협업 TDD 개발 표준
 
+> **처음이면 여기부터:** [docs/getting-started.md](docs/getting-started.md) — 설치부터 첫 기능 MR 까지.
+
 개발 언어와 무관하게(Java·Kotlin·.NET·Python·JavaScript/TypeScript·Flutter 등) 팀원이 Claude Code 와 **같은 규칙·같은 TDD 흐름**으로 일하게 하는 표준이다. Claude Code 플러그인 마켓플레이스이며, 플러그인 `team-tdd` 하나를 배포한다.
 
 ## 무엇을 주나
