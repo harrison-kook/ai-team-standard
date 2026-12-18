@@ -1022,3 +1022,36 @@ test('A-4 CLAUDE.md 데이터 접근 줄: 생성기 기본값이라고 적는다
   const r = generate({ ...base, db: 'postgresql', backend: springBe('4.2.0') });
   assert.match(file(r, 'CLAUDE.md'), /^- 데이터 접근: Spring Data JPA.*생성기 기본값/m);
 });
+
+// ---------- v0.9.3 추가: 원격 저장소 수동 연결 안내(remote-setup.md) ----------
+
+test('원격 연결 안내: 템플릿 guide/remote-setup.md 를 생성 결과에 넣고 기본 브랜치를 채운다, team-setup·README 에서 링크', () => {
+  const r = generate({ ...base, defaultBranch: 'master', frontends: [{ stack: 'react', name: 'web' }] });
+  const doc = file(r, 'project-docs/guide/remote-setup.md');
+  assert.doesNotMatch(doc, /\{\{/);
+  assert.match(doc, /git push -u origin master/);
+  assert.match(file(r, 'project-docs/guide/team-setup.md'), /remote-setup\.md/);
+  assert.match(file(r, 'README.md'), /project-docs\/guide\/remote-setup\.md/);
+  assert.match(file(r, 'CLAUDE.md'), /\[project-docs\/guide\/remote-setup\.md\]/);
+});
+
+test('원격 연결 안내 내용: GitHub·GitLab 절, 빈 저장소, 사람이 하는 첫 push(hook), 저장소 설정·보호, 필수 체크 team-tdd, 첫 CI 실패, 체크리스트', () => {
+  const s = read('templates/project-docs/guide/remote-setup.md');
+  assert.match(s, /^## GitHub/m);
+  assert.match(s, /^## GitLab/m);
+  for (const x of ['gh auth status', 'glab auth status', 'gh repo create <owner>/<repo>', '--source . --remote origin', 'glab repo create', '--defaultBranch {{DEFAULT_BRANCH}}']) assert.ok(s.includes(x), x);
+  assert.match(s, /README/, '빈 저장소(README 없이)');
+  assert.match(s, /guard-push/, 'hook 이 막는 것');
+  assert.match(s, /git push -u origin \{\{DEFAULT_BRANCH\}\}/);
+  for (const x of ['allow_auto_merge=true', 'delete_branch_on_merge=true', 'branches/{{DEFAULT_BRANCH}}/protection', '"contexts":["team-tdd"]', 'only_allow_merge_if_pipeline_succeeds', 'protected_branches']) assert.ok(s.includes(x), x);
+  assert.match(s, /Permission denied/, 'gradlew 실행 권한 실패');
+  assert.match(s, /package-lock\.json/, 'lock 파일 없음 실패');
+  assert.match(s, /^## .*체크리스트/m);
+  assert.doesNotMatch(s, /https?:\/\/(?!github\.com|<)[a-z0-9.-]+\.[a-z]{2,}/i, '내부 호스트 주소를 넣지 않는다(<gitlab-host> 자리표시)');
+});
+
+test('원격 연결 안내: 표준 저장소 시작 안내(getting-started)와 init-project 템플릿 목록에서 가리킨다', () => {
+  const gs = fs.readFileSync(path.resolve(__dirname, '../docs/getting-started.md'), 'utf8');
+  assert.match(gs, /remote-setup\.md/);
+  assert.match(read('skills/init-project/SKILL.md'), /remote-setup\.md/);
+});
