@@ -57,3 +57,33 @@ test('명령줄: $GITHUB_OUTPUT 이 없으면 표준 출력에 쓴다, 규칙(TD
   assert.equal(spawnSync(process.execPath, [SCRIPT, 'main'], { cwd: dir, encoding: 'utf8', env: noPaths }).status, 2);
   assert.equal(spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: 'utf8', env }).status, 2);
 });
+
+// ---------- v0.9.0 QA: 파일 이동(M1), 루트 프로필(S6) ----------
+
+test('matchProfiles: 루트 프로필은 어느 프로필 glob 에도 안 드는 파일(루트 빌드 파일 등)이 바뀌면 true', () => {
+  const paths = { app: ['src/**/*', 'tdd.config.json'], web: ['web/**/*', 'tdd.config.json'] };
+  assert.deepEqual(matchProfiles(['pom.xml'], paths, ['app']), { app: true, web: false });
+  assert.deepEqual(matchProfiles(['web/vite.config.js'], paths, ['app']), { app: false, web: true });
+  assert.deepEqual(matchProfiles(['pom.xml'], paths), { app: false, web: false }, '루트 프로필이 없으면 그대로');
+});
+
+test('명령줄: 옮긴 파일(rename)은 옛 경로도 보고 옛 프로필을 바뀐 것으로 본다, TDD_ROOT_PROFILES 를 읽는다', () => {
+  const dir = repo();
+  const git = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' });
+  git('checkout', '-q', 'main');
+  fs.mkdirSync(path.join(dir, 'backend', 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'backend', 'src', 'A.java'), 'class A { /* 내용이 충분히 길어 rename 으로 잡힌다 */ }\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'backend');
+  git('checkout', '-q', '-b', 'move');
+  fs.mkdirSync(path.join(dir, 'docs'));
+  git('mv', 'backend/src/A.java', 'docs/A.java');
+  git('commit', '-q', '-m', 'move');
+  const env = { ...process.env, TDD_CHANGE_PATHS: JSON.stringify(PATHS) };
+  delete env.GITHUB_OUTPUT;
+  const r = spawnSync(process.execPath, [SCRIPT, 'main'], { cwd: dir, encoding: 'utf8', env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^backend=true$/m);
+  const root = spawnSync(process.execPath, [SCRIPT, 'main'], { cwd: dir, encoding: 'utf8', env: { ...env, TDD_CHANGE_PATHS: JSON.stringify({ app: ['src/**/*'], backend: ['backend/**/*'] }), TDD_ROOT_PROFILES: '["app"]' } });
+  assert.match(root.stdout, /^app=true$/m, 'docs/A.java 는 어느 프로필에도 안 든다');
+});

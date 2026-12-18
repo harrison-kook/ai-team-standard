@@ -152,7 +152,7 @@ test('changes job: PR 에서만, 바뀐 경로 규칙(GitLab rules:changes 와 �
 test('빌드 job: push 는 항상·PR 은 바뀐 경우만, 프로필 이미지 컨테이너, git 준비가 checkout 앞, head SHA·lfs false, 폴더에서 setup·앞뒤 스크립트·buildCommand', () => {
   const j = wf().jobs.backend;
   assert.deepEqual(j.needs, ['changes']);
-  assert.match(j.if, /always\(\)/);
+  assert.match(j.if, /!cancelled\(\)/, '취소되면 돌지 않는다(QA S4)');
   assert.match(j.if, /github\.event_name == 'push'/);
   assert.match(j.if, /needs\.changes\.outputs\.backend == 'true'/);
   assert.equal(j['runs-on'], 'ubuntu-latest');
@@ -311,4 +311,55 @@ test('명령줄: --config·--default-branch 로 워크플로를 출력한다', (
   const bad = spawnSync(process.execPath, [GEN, '--config', file], { encoding: 'utf8' });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /ERROR: .*CI_COMMIT_SHA/);
+});
+
+// ---------- v0.9.0 QA: 취소(S4), 최상위 변수의 서비스 전달(S5), 루트 프로필(S6), 캐시 키(N1), persist-credentials(N2) ----------
+
+test('빌드 job 조건은 !cancelled() — always() 를 쓰지 않아 취소된 실행에서 돌지 않는다, 결과 모음 team-tdd 만 always()', () => {
+  const w = wf();
+  for (const p of ['backend', 'web']) {
+    assert.match(w.jobs[p].if, /^\$\{\{ !cancelled\(\) && \(github\.event_name == 'push' \|\| needs\.changes\.outputs\.[a-z]+ == 'true'\) \}\}$/);
+    assert.doesNotMatch(w.jobs[p].if, /always\(\)/);
+  }
+  assert.equal(w.jobs['team-tdd'].if, '${{ always() }}');
+});
+
+test('services env: 최상위 ci.variables 도 넣고 우선순위는 서비스 > 프로필 > 최상위(기본 변수 GIT_LFS_SKIP_SMUDGE 는 넣지 않는다)', () => {
+  const s = wf().jobs.backend.services;
+  assert.equal(s.postgres.env.TZ, 'Asia/Seoul');
+  assert.equal(s.postgres.env.API_TOKEN, '${{ secrets.API_TOKEN }}');
+  assert.equal(s.postgres.env.GIT_LFS_SKIP_SMUDGE, undefined);
+  const cfg = {
+    platform: 'github',
+    ci: { variables: { SAME: 'top', TOPONLY: 't' } },
+    profiles: [{ ...backend, ci: { services: [{ name: 'postgres:16', variables: { SAME: 'service' } }, 'redis:7'], variables: { SAME: 'profile' } } }],
+  };
+  const sv = wf(cfg).jobs.backend.services;
+  assert.equal(sv.postgres.env.SAME, 'service');
+  assert.equal(sv.redis.env.SAME, 'profile');
+  assert.equal(sv.redis.env.TOPONLY, 't');
+});
+
+test('changes job: 루트 프로필(dir ".")이 있으면 TDD_ROOT_PROFILES 로 이름을 넘긴다(어느 프로필에도 안 드는 파일은 루트 프로필 변경)', () => {
+  const root = { name: 'app', preset: 'js-vitest', main: ['src/**'], test: ['src/**/*.test.*'] };
+  const w = wf({ platform: 'github', profiles: [root, web] });
+  const step = stepWith(w.jobs.changes, (s) => s.id === 'changes');
+  assert.deepEqual(JSON.parse(step.env.TDD_ROOT_PROFILES), ['app']);
+  const noRoot = stepWith(wf().jobs.changes, (s) => s.id === 'changes');
+  assert.equal(noRoot.env.TDD_ROOT_PROFILES, undefined);
+});
+
+test('캐시: 키 파일이 있으면 restore-keys 로 앞부분 복원, 키 파일이 없으면 실행마다 새 키(github.run_id) + restore-keys', () => {
+  const c = stepWith(wf().jobs.backend, (s) => s.uses === 'actions/cache@v4');
+  assert.equal(c.with['restore-keys'], 'backend-');
+  const api = { name: 'api', preset: 'dotnet', dir: 'api', main: ['api/src/**'], test: ['api/tests/**'] };
+  const d = stepWith(wf({ platform: 'github', profiles: [api] }).jobs.api, (s) => s.uses === 'actions/cache@v4');
+  assert.equal(d.with.key, 'api-deps-${{ github.run_id }}');
+  assert.equal(d.with['restore-keys'], 'api-deps-');
+});
+
+test('빌드 job checkout 은 persist-credentials: false, 격리 job(기준 fetch 가 필요)은 그대로', () => {
+  const w = wf();
+  assert.equal(stepWith(w.jobs.backend, (s) => s.uses === 'actions/checkout@v4').with['persist-credentials'], false);
+  assert.equal(stepWith(w.jobs['test-isolation-backend'], (s) => s.uses === 'actions/checkout@v4').with['persist-credentials'], undefined);
 });
