@@ -457,3 +457,113 @@ test('init-project: 프리셋에서 clean·isolation 을 가져오고 mvnw 없�
   assert.match(s, /`mvn -q clean`/);
   assert.match(s, /`testCommand`·`buildCommand`·`red`·`run`·`clean`/, '갱신 모드 비교 대상');
 });
+
+// ---------- v0.9.0 A(문서): 격리 검사 새 설정·옵션 안내 ----------
+
+test('guide/tdd.md: 격리 검사 새 설정(clean·env·requirePaths·preflight·commentPrefixes)과 --green-all·test(guard)·주석만 INFO 를 안내한다', () => {
+  const s = read('templates/project-docs/guide/tdd.md');
+  for (const k of ['`clean`', 'isolation.env', 'requirePaths', 'preflight', 'commentPrefixes', '--green-all', 'test(guard):', 'test(OR1,guard):', '주석·공백만', 'SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS'])
+    assert.ok(s.includes(k), k);
+  assert.match(s, /바뀐 (파일이 있는 )?프로필만/, '--green 기본 범위');
+});
+
+test('new-feature 7단계·review-mr 1항목: --green 은 바뀐 프로필만, 전체는 --green-all', () => {
+  const step = section(read('skills/new-feature/SKILL.md'), '7. **점검**').split('\n8. ')[0];
+  assert.match(step, /바뀐 프로필만/);
+  assert.match(step, /--green-all/);
+  const r = read('skills/review-mr/SKILL.md');
+  assert.match(r, /바뀐 프로필만/);
+  assert.match(r, /--green-all/);
+  assert.match(r, /회귀 가드/);
+  assert.match(r, /주석·공백만/);
+});
+
+// ---------- v0.9.0 B: 병렬 라인 DB 규칙 ----------
+
+test('guide/tdd.md: 병렬 라인 DB 규칙 절(마이그레이션 버전 실제 시각·머지 직전 확인·clean·공유 DB·라인별 DB·고정 ID·커넥션 풀)', () => {
+  const s = section(read('templates/project-docs/guide/tdd.md'), '## 병렬 라인 DB 규칙').split('\n## ')[0];
+  assert.match(s, /실제 시각/);
+  assert.match(s, /정각/);
+  assert.match(s, /머지 직전/);
+  assert.match(s, /main 의? ?최신/);
+  assert.match(s, /clean/);
+  assert.match(s, /스텁 시그니처 확인 전/);
+  assert.match(s, /공유 테스트 DB/);
+  assert.match(s, /라인(마다|별)/);
+  assert.match(s, /고정 ID/);
+  assert.match(s, /커넥션 풀/);
+  assert.match(s, /maximum-pool-size/);
+});
+
+test('db-script·sync-with-main·new-feature 4단계: 병렬 라인 DB 규칙을 가리킨다', () => {
+  const db = read('skills/db-script/SKILL.md');
+  assert.match(db, /병렬 라인 DB 규칙/);
+  assert.match(db, /마이그레이션/);
+  assert.match(read('skills/sync-with-main/SKILL.md'), /마이그레이션 버전/);
+  const step4 = section(read('skills/new-feature/SKILL.md'), '4. **스텁**').split('\n5. ')[0];
+  assert.match(step4, /공유 테스트 DB/);
+});
+
+// ---------- v0.9.0 C: new-feature 착수 ----------
+
+test('new-feature: 저장소 전체 충돌 후보 검색, 화면 공통 기본 동작, 테스트 게이트 미정 동작', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const step1 = section(s, '1. **식별자·명세 확인**').split('\n2. ')[0];
+  assert.match(step1, /저장소 전체/);
+  assert.match(step1, /git grep/);
+  assert.match(step1, /충돌 후보/);
+  const checklist = section(s, '## 화면 기능 미결 체크리스트').split('\n## ')[0];
+  assert.match(checklist, /공통 기본 동작/);
+  assert.match(checklist, /로딩/);
+  assert.match(checklist, /포커스/);
+  const step5 = section(s, '5. **테스트**').split('\n6. ')[0];
+  assert.match(step5, /정하지 않은 동작/);
+  assert.match(step5, /feat 전/);
+  assert.match(step5, /결정 한 줄/);
+  assert.match(section(s, '## 멈춤 지점'), /테스트 게이트 미정 동작/);
+});
+
+test('test-writer 에이전트: 보고에 정하지 않은 동작 목록과 미결 초안(docs: 커밋)', () => {
+  const report = section(read('agents/test-writer.md'), '## 끝낼 때 보고');
+  assert.match(report, /정하지 않은 동작/);
+  assert.match(report, /미결 초안/);
+  assert.match(report, /docs:/);
+});
+
+// ---------- v0.9.0 D: test-writer·QA 지침 ----------
+
+test('write-spec-tests: findBy/waitFor, HTTP 결과, 결정 허용 범위, 성질 보존, 미결 초안 docs: 커밋, 프레임워크 주의(csrf)', () => {
+  const s = read('skills/write-spec-tests/SKILL.md');
+  assert.match(s, /findBy/);
+  assert.match(s, /waitFor/);
+  assert.match(s, /HTTP 결과/);
+  assert.match(s, /허용 범위/);
+  assert.match(s, /성질/);
+  assert.match(s, /`docs:`/);
+  assert.match(s, /csrf\(\)/);
+  assert.match(s, /고정 ID/);
+});
+
+test('review-mr: 결정 허용 범위·테스트끼리 같은 규칙, 기대값 변경 시 성질 보존', () => {
+  const s = read('skills/review-mr/SKILL.md');
+  assert.match(s, /허용 범위/);
+  assert.match(s, /성질/);
+});
+
+// ---------- v0.9.0 E: MR 템플릿·review-mr ----------
+
+test('MR 템플릿: 새 필수 환경변수, 구현 뒤 test 커밋과 이유, 기존 테스트 변경 종류와 근거 결정', () => {
+  const s = read('templates/gitlab/merge_request_templates/Default.md');
+  assert.match(s, /^## 새 필수 환경변수/m);
+  assert.match(s, /알릴 대상/);
+  assert.match(s, /구현 뒤 test 커밋과 그 이유/);
+  assert.match(s, /기존 테스트 변경.*대기 방식.*기대값.*근거 결정/);
+  assert.match(read('skills/write-mr-description/SKILL.md'), /새 필수 환경변수/);
+});
+
+test('review-mr: 격리 확인 HEAD 와 MR HEAD 가 다를 때 규칙(--no-merges, 재사용)', () => {
+  const s = read('skills/review-mr/SKILL.md');
+  assert.match(s, /git log --no-merges <확인 HEAD>\.\.<MR HEAD>/);
+  assert.match(s, /재사용/);
+  assert.match(s, /충돌 해결/);
+});
