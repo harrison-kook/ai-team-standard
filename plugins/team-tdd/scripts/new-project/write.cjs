@@ -86,7 +86,18 @@ function gradleWrapper(target, version) {
  * @returns 실행 비트를 준 경로(저장소 기준) 목록
  */
 function markExecutable(dir, gen) {
-  throw new Error('구현 전');
+  const marked = [];
+  for (const p of gradlewPaths(gen)) {
+    if (!fs.existsSync(path.join(dir, p))) continue;
+    git(dir, 'update-index', '--chmod=+x', p);
+    marked.push(p);
+  }
+  return marked;
+}
+
+/** gradle wrapper 후처리 폴더의 gradlew(저장소 기준, / 구분) */
+function gradlewPaths(gen) {
+  return (gen.postSteps || []).filter((s) => s.kind === 'gradle-wrapper').map((s) => `${s.dir}/gradlew`);
 }
 
 /**
@@ -96,7 +107,23 @@ function markExecutable(dir, gen) {
  * @returns 단계 목록 [{ name, ok, message }]
  */
 function ensurePackageLock(dir, gen, opts = {}) {
-  throw new Error('구현 전');
+  if (opts.lock === false) return [];
+  const npm = opts.npm || process.env.TEAM_TDD_NPM || 'npm';
+  const steps = [];
+  for (const p of gen.config.profiles) {
+    const cwd = path.join(dir, p.dir);
+    if (!fs.existsSync(path.join(cwd, 'package.json')) || fs.existsSync(path.join(cwd, 'package-lock.json'))) continue;
+    const r = sh(`${npm} install --package-lock-only --no-audit --no-fund`, cwd);
+    const made = r.ok && fs.existsSync(path.join(cwd, 'package-lock.json'));
+    steps.push({
+      name: `package-lock (${p.dir})`,
+      ok: made,
+      message: made
+        ? 'package-lock.json 생성(npm install --package-lock-only)'
+        : `package-lock.json 을 만들지 못했다(CI 의 npm ci 에 필요). 네트워크·레지스트리를 확인하고 ${p.dir} 에서 npm install 을 돌려 package-lock.json 을 커밋한다(첫 push 전).\n${r.output}`,
+    });
+  }
+  return steps;
 }
 
 function git(dir, ...args) {
@@ -134,6 +161,9 @@ function writeProject(gen, opts) {
     }
   }
 
+  // CI 는 npm ci 라 lock 이 첫 커밋에 있어야 한다(verify 와 상관없이)
+  steps.push(...ensurePackageLock(dir, gen, opts));
+
   if (opts.verify) {
     for (const p of gen.config.profiles) {
       const cwd = path.join(dir, p.dir);
@@ -143,10 +173,16 @@ function writeProject(gen, opts) {
     }
   }
 
+  if (!opts.git) {
+    const gw = gradlewPaths(gen); // wrapper 를 못 만들었으면 사람이 만든 뒤에도 필요하다
+    if (gw.length) steps.push({ name: 'gradlew 실행 권한', ok: true, message: `git 저장소를 만들지 않았다. 커밋할 때 git add 뒤 ${gw.map((p) => `\`git update-index --chmod=+x ${p}\``).join(', ')} 로 실행 권한을 준다(Windows 는 파일 권한이 git 에 반영되지 않는다).` });
+  }
+
   if (opts.git) {
     const branch = gen.options.defaultBranch;
     git(dir, 'init', '-q', '-b', branch);
     git(dir, 'add', '-A');
+    markExecutable(dir, gen); // Windows 는 chmod 가 인덱스에 반영되지 않는다
     // 전역 user.name·email 이 없는 PC 를 위해 화면에서 받은 작성자를 이 커밋에만 쓴다(설정 파일은 바꾸지 않는다).
     const a = opts.author || {};
     const who = a.name && a.email ? ['-c', `user.name=${a.name}`, '-c', `user.email=${a.email}`] : [];

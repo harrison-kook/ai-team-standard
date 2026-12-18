@@ -282,7 +282,7 @@ function generate(input) {
   const jsApps = o.frontends.filter((f) => ['react', 'vue', 'angular'].includes(f.stack));
   if (jsApps.length) {
     notes.push(
-      `package-lock.json: 첫 커밋 전에 npm install 로 lock 파일을 만들어 커밋한다(CI 는 npm ci 라 lock 파일이 있어야 한다). 생성 화면의 "만든 뒤 테스트를 돌려 본다"를 켜면 생성기가 첫 커밋 전에 npm install 을 돌려 첫 커밋에 들어간다. 껐으면 첫 push 전에 ${jsApps.map((f) => f.dir).join(', ')} 에서 npm install 하고 package-lock.json 을 커밋한다.`,
+      `package-lock.json: CI 는 npm ci 라 lock 파일이 있어야 한다. 생성기가 첫 커밋 전에 ${jsApps.map((f) => f.dir).join(', ')} 에서 npm install --package-lock-only 로 만들어 첫 커밋에 넣는다(네트워크·npm 레지스트리 필요). 결과에 package-lock 단계 실패가 보이면 첫 push 전에 그 폴더에서 npm install 하고 package-lock.json 을 커밋한다.`,
     );
   }
   const config = github ? { platform: 'github', profiles } : { profiles };
