@@ -197,7 +197,7 @@ test('Spring Boot(Gradle): 빌드 파일·예시 코드·테스트, 프로필, G
   assert.match(gradle, /JavaLanguageVersion\.of\(21\)/);
   assert.match(gradle, /spring-boot-starter-webmvc'/);
   assert.match(gradle, /spring-boot-starter-webmvc-test'/);
-  assert.match(gradle, /group = 'com\.example'/);
+  assert.match(gradle, /group = 'com\.example\.order'/, 'B-6: 마지막 칸(order)이 프로젝트 이름(orderportal)이 아니면 패키지 전체');
   assert.match(file(r, 'backend/settings.gradle'), /rootProject\.name = 'order-portal'/);
   assert.match(file(r, 'backend/src/main/java/com/example/order/Application.java'), /^package com\.example\.order;/m);
   assert.match(file(r, 'backend/src/main/java/com/example/order/HealthController.java'), /\/api\/health/);
@@ -755,4 +755,56 @@ test('A-1 init-project: 마켓플레이스 주소는 표준 저장소 주소(프
   const skill = fs.readFileSync(path.join(PLUGIN, 'skills/init-project/SKILL.md'), 'utf8');
   const step7 = skill.split('\n').find((l) => l.startsWith('7. 마켓플레이스 주소'));
   assert.match(step7, /이 프로젝트의 저장소 주소가 아니다/);
+});
+
+// ---------- v0.9.2 B-6: group 과 기본 패키지 ----------
+
+const skeletons = require('../plugins/team-tdd/scripts/new-project/skeletons.cjs');
+
+test('B-6 groupOf: 마지막 칸이 프로젝트 이름에서 만든 칸이면 뺀 값, 아니면 기본 패키지 전체', () => {
+  assert.equal(skeletons.groupOf('com.example.orderportal', 'order-portal'), 'com.example');
+  assert.equal(skeletons.groupOf('kr.co.acme', 'login-test'), 'kr.co.acme');
+  assert.equal(skeletons.groupOf('com.acme.shop', 'order-portal'), 'com.acme.shop');
+  assert.equal(skeletons.groupOf('egovframework.orderportal', 'order-portal'), 'egovframework');
+  assert.equal(skeletons.groupOf('orderportal', 'order-portal'), 'orderportal', '한 칸이면 그대로');
+});
+
+test('B-6 생성: 기본 패키지(com.example.<이름>)면 group com.example, 직접 준 세 칸 패키지는 group 이 패키지 전체(Gradle·Maven 같은 규칙)', () => {
+  const def = generate({ ...base, backend: { stack: 'spring-gradle' } });
+  assert.match(file(def, 'backend/build.gradle'), /^group = 'com\.example'$/m);
+  const own = generate({ ...base, backend: { stack: 'spring-gradle', basePackage: 'kr.co.acme' } });
+  assert.match(file(own, 'backend/build.gradle'), /^group = 'kr\.co\.acme'$/m);
+  assert.ok(has(own, 'backend/src/main/java/kr/co/acme/Application.java'));
+  const egovDef = generate({ ...base, backend: { stack: 'egov-maven' } });
+  assert.match(file(egovDef, 'backend/pom.xml'), /<groupId>egovframework<\/groupId>\s*<artifactId>order-portal<\/artifactId>/);
+  const egovOwn = generate({ ...base, backend: { stack: 'egov-maven', basePackage: 'kr.co.acme' } });
+  assert.match(file(egovOwn, 'backend/pom.xml'), /<groupId>kr\.co\.acme<\/groupId>\s*<artifactId>order-portal<\/artifactId>/);
+});
+
+// ---------- v0.9.2 B-7: 영역 규칙 예시 paths 는 프로필 폴더 기준 ----------
+
+const { rulesExample } = require('../plugins/team-tdd/scripts/new-project/generate.cjs');
+
+const pathsOf = (md) => md.split('---')[1].split('\n').filter((l) => l.trim().startsWith('- ')).map((l) => l.trim().slice(2).replace(/"/g, ''));
+
+test('B-7 생성: .claude/rules/_example.md 의 paths 가 프로필 폴더(backend/·frontend/<앱>/) 기준이다', () => {
+  const r = generate({ ...base, backend: { stack: 'spring-gradle' }, frontends: [{ stack: 'react', name: 'web' }] });
+  const md = file(r, '.claude/rules/_example.md');
+  const paths = pathsOf(md);
+  assert.ok(paths.includes('backend/src/main/**/order/**'), paths.join(', '));
+  assert.ok(paths.includes('backend/src/test/**/order/**'), paths.join(', '));
+  assert.ok(paths.includes('frontend/web/src/**/order/**'), paths.join(', '));
+  assert.ok(!paths.includes('src/main/**/order/**'), '앞 폴더 없는 단일 저장소 경로는 없다');
+  assert.ok(paths.every((p) => /\/order\/\*\*$/.test(p)), paths.join(', '));
+  assert.match(md, /# 주문 영역 규칙/, '본문은 템플릿 그대로');
+});
+
+test('B-7 rulesExample: /** 로 끝나는 폴더 글롭만 쓰고, 그런 글롭이 없는 프로필은 <폴더>/**/order/**', () => {
+  const tpl = fs.readFileSync(path.join(PLUGIN, 'templates/claude/rules-example.md'), 'utf8');
+  const md = rulesExample(tpl, [
+    { name: 'backend', dir: 'backend', main: ['backend/app/**/*.py'], test: ['backend/**/test_*.py'] },
+    { name: 'web', dir: 'frontend/web', main: ['frontend/web/src/**'], test: ['frontend/web/**/*.spec.ts'] },
+  ]);
+  assert.deepEqual(pathsOf(md), ['backend/**/order/**', 'frontend/web/src/**/order/**']);
+  assert.equal(md.split('---').slice(2).join('---'), tpl.split('---').slice(2).join('---'), '머리말 밖은 그대로');
 });
