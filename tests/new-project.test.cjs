@@ -217,12 +217,13 @@ test('Spring Boot(Gradle): 빌드 파일·예시 코드·테스트, 프로필, G
 });
 
 test('Spring Boot 3.x(Gradle): web 스타터와 Boot 3 테스트 패키지', () => {
-  const r = generate({ ...base, backend: { stack: 'spring-gradle', basePackage: 'com.example.order', java: '21', boot: '3.5.16' } });
+  // DB 없음: 예시 테스트는 @SpringBootTest + @AutoConfigureMockMvc(DB 를 고르면 @WebMvcTest, A-4 테스트)
+  const r = generate({ ...base, db: 'none', backend: { stack: 'spring-gradle', basePackage: 'com.example.order', java: '21', boot: '3.5.16' } });
   const gradle = file(r, 'backend/build.gradle');
   assert.match(gradle, /id 'org\.springframework\.boot' version '3\.5\.16'/);
   assert.match(gradle, /spring-boot-starter-web'/);
   assert.match(gradle, /spring-boot-starter-test'/);
-  assert.doesNotMatch(gradle, /webmvc/);
+  assert.doesNotMatch(gradle, /spring-boot-starter-webmvc/);
   const t = file(r, 'backend/src/test/java/com/example/order/HealthControllerTest.java');
   assert.match(t, /import org\.springframework\.boot\.test\.autoconfigure\.web\.servlet\.AutoConfigureMockMvc;/);
   assert.ok(r.postSteps.some((s) => s.kind === 'gradle-wrapper' && s.dir === 'backend'));
@@ -230,7 +231,7 @@ test('Spring Boot 3.x(Gradle): web 스타터와 Boot 3 테스트 패키지', () 
 });
 
 test('eGovFrame(Maven): eGovFrame 부모 POM·저장소·실행환경, 기본 패키지 egovframework, mvn 명령', () => {
-  const r = generate({ ...base, backend: { stack: 'egov-maven', egov: '5.0.0', java: '17' } });
+  const r = generate({ ...base, db: 'none', backend: { stack: 'egov-maven', egov: '5.0.0', java: '17' } });
   const pom = file(r, 'backend/pom.xml');
   assert.match(pom, /<groupId>org\.egovframe\.boot<\/groupId>\s*<artifactId>egovframe-boot-starter-parent<\/artifactId>\s*<version>5\.0\.0<\/version>/);
   assert.match(pom, /https:\/\/maven\.egovframe\.go\.kr\/maven\//);
@@ -808,4 +809,216 @@ test('B-7 rulesExample: 글롭의 와일드카드 앞 폴더(프로필 폴더보
   ]);
   assert.deepEqual(pathsOf(md), ['backend/src/**/order/**', 'backend/app/**/order/**', 'backend/tests/**/order/**', 'frontend/web/src/**/order/**', 'tool/**/order/**']);
   assert.equal(md.split('---').slice(2).join('---'), tpl.split('---').slice(2).join('---'), '머리말 밖은 그대로');
+});
+
+// ---------- v0.9.3: A-4 DB·API 문서 도구, B-8 env.md·테스트 스키마 칸, B-5 JDK 안내 ----------
+
+const springBe = (boot, extra) => ({ stack: 'spring-gradle', basePackage: 'com.example.order', java: '21', boot, ...extra });
+const springTestFile = (r) => file(r, 'backend/src/test/java/com/example/order/HealthControllerTest.java');
+const be = (id) => catalog.backends.find((b) => b.id === id);
+
+test('A-4 카탈로그: springdoc 은 Spring Boot·eGovFrame 버전마다 고정 판(springdocOf), DB 마다 JDBC 드라이버·EF Core·Python 드라이버', () => {
+  const sp = be('spring-gradle');
+  for (const v of sp.versions.boot) assert.match(String(sp.springdocOf[v]), /^\d+\.\d+\.\d+$/, `Boot ${v} 의 springdoc 판`);
+  const eg = be('egov-maven');
+  for (const v of eg.versions.egov) assert.match(String(eg.springdocOf[v]), /^\d+\.\d+\.\d+$/, `eGovFrame ${v} 의 springdoc 판`);
+  for (const db of catalog.dbs.filter((d) => d.id !== 'none')) {
+    assert.match(db.jdbc.driver, /^[a-z0-9.]+:[a-z0-9-]+$/, `${db.id} JDBC 드라이버 좌표(버전 없음)`);
+    assert.ok(db.efCore && db.efCore.pkg, `${db.id} EF Core 제공자`);
+    assert.ok(db.python && db.python.pkg, `${db.id} Python 드라이버`);
+  }
+});
+
+test('A-4 Spring Boot 4 + PostgreSQL: data-jpa·드라이버(BOM 관리, 버전 없음)·springdoc(카탈로그 판), application.yml 환경변수 자리, 예시 테스트는 @WebMvcTest(Boot 4 패키지)', () => {
+  const r = generate({ ...base, db: 'postgresql', backend: springBe('4.2.0') });
+  const gradle = file(r, 'backend/build.gradle');
+  assert.match(gradle, /implementation 'org\.springframework\.boot:spring-boot-starter-data-jpa'/);
+  assert.match(gradle, /runtimeOnly 'org\.postgresql:postgresql'/);
+  assert.ok(gradle.includes(`implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:${be('spring-gradle').springdocOf['4.2.0']}'`), gradle);
+  const yml = file(r, 'backend/src/main/resources/application.yml');
+  assert.match(yml, /SPRING_DATASOURCE_URL/);
+  assert.match(yml, /SPRING_DATASOURCE_USERNAME/);
+  assert.match(yml, /SPRING_DATASOURCE_PASSWORD/);
+  assert.match(yml, /open-in-view: false/);
+  assert.doesNotMatch(yml, /^\s*(url|username|password):/m, '접속 값은 넣지 않는다(주석만)');
+  const t = springTestFile(r);
+  assert.match(t, /import org\.springframework\.boot\.webmvc\.test\.autoconfigure\.WebMvcTest;/);
+  assert.match(t, /@WebMvcTest\(HealthController\.class\)/);
+  assert.doesNotMatch(t, /@SpringBootTest/);
+});
+
+test('A-4 Spring Boot 3 + PostgreSQL: @WebMvcTest 는 Boot 3 패키지, springdoc 은 Boot 3 판', () => {
+  const r = generate({ ...base, db: 'postgresql', backend: springBe('3.5.16') });
+  const t = springTestFile(r);
+  assert.match(t, /import org\.springframework\.boot\.test\.autoconfigure\.web\.servlet\.WebMvcTest;/);
+  assert.match(t, /@WebMvcTest\(HealthController\.class\)/);
+  assert.ok(file(r, 'backend/build.gradle').includes(`springdoc-openapi-starter-webmvc-ui:${be('spring-gradle').springdocOf['3.5.16']}'`));
+});
+
+test('A-4 Spring × DB 5종: 드라이버 좌표, DB 없음이면 JPA·드라이버 없이 @SpringBootTest 그대로(springdoc 은 넣는다)', () => {
+  const drivers = {
+    postgresql: 'org.postgresql:postgresql',
+    mysql: 'com.mysql:mysql-connector-j',
+    mariadb: 'org.mariadb.jdbc:mariadb-java-client',
+    oracle: 'com.oracle.database.jdbc:ojdbc11',
+    sqlserver: 'com.microsoft.sqlserver:mssql-jdbc',
+  };
+  for (const [db, coord] of Object.entries(drivers)) {
+    const gradle = file(generate({ ...base, db, backend: springBe('4.2.0') }), 'backend/build.gradle');
+    assert.ok(gradle.includes(`runtimeOnly '${coord}'`), `${db}: ${coord}`);
+    assert.match(gradle, /spring-boot-starter-data-jpa/, db);
+  }
+  const r = generate({ ...base, db: 'none', backend: springBe('4.2.0') });
+  const gradle = file(r, 'backend/build.gradle');
+  assert.doesNotMatch(gradle, /data-jpa|runtimeOnly/);
+  assert.match(gradle, /springdoc-openapi-starter-webmvc-ui/);
+  assert.match(springTestFile(r), /@SpringBootTest/);
+  assert.doesNotMatch(file(r, 'backend/src/main/resources/application.yml'), /SPRING_DATASOURCE/);
+});
+
+test('A-4 eGovFrame + MySQL: 데이터 처리(psl-dataaccess)·드라이버는 버전 없이(부모 POM 관리), springdoc 은 카탈로그 판, 예시 테스트 @WebMvcTest', () => {
+  const r = generate({ ...base, db: 'mysql', backend: { stack: 'egov-maven', egov: '5.0.0', java: '17' } });
+  const pom = file(r, 'backend/pom.xml');
+  assert.match(pom, /<groupId>org\.egovframe\.rte<\/groupId>\s*<artifactId>egovframe-rte-psl-dataaccess<\/artifactId>\s*<\/dependency>/);
+  assert.match(pom, /<groupId>com\.mysql<\/groupId>\s*<artifactId>mysql-connector-j<\/artifactId>\s*<scope>runtime<\/scope>/);
+  assert.match(pom, new RegExp(`<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>\\s*<version>${be('egov-maven').springdocOf['5.0.0'].replace(/\./g, '\\.')}</version>`));
+  assert.match(file(r, 'backend/src/main/resources/application.yml'), /SPRING_DATASOURCE_URL=jdbc:mysql:/);
+  const t = file(r, 'backend/src/test/java/egovframework/orderportal/HealthControllerTest.java');
+  assert.match(t, /import org\.springframework\.boot\.test\.autoconfigure\.web\.servlet\.WebMvcTest;/);
+  assert.match(t, /@WebMvcTest\(HealthController\.class\)/);
+});
+
+test('A-4 ASP.NET 9 + PostgreSQL: Npgsql·OpenApi 패키지(9.*), AddOpenApi/MapOpenApi, AddDbContext, appsettings 연결 문자열은 빈 값', () => {
+  const r = generate({ ...base, db: 'postgresql', backend: { stack: 'aspnet', dotnet: '9' } });
+  const csproj = file(r, 'backend/src/OrderPortal.Api/OrderPortal.Api.csproj');
+  assert.match(csproj, /<PackageReference Include="Npgsql\.EntityFrameworkCore\.PostgreSQL" Version="9\.\*" \/>/);
+  assert.match(csproj, /<PackageReference Include="Microsoft\.AspNetCore\.OpenApi" Version="9\.\*" \/>/);
+  assert.doesNotMatch(csproj, /Swashbuckle/);
+  const program = file(r, 'backend/src/OrderPortal.Api/Program.cs');
+  assert.match(program, /builder\.Services\.AddOpenApi\(\);/);
+  assert.match(program, /app\.MapOpenApi\(\);/);
+  assert.match(program, /AddDbContext<AppDbContext>\(options => options\.UseNpgsql\(connectionString\)\)/);
+  assert.match(program, /GetConnectionString\("Default"\)/);
+  assert.match(file(r, 'backend/src/OrderPortal.Api/Data/AppDbContext.cs'), /class AppDbContext/);
+  assert.deepEqual(JSON.parse(file(r, 'backend/src/OrderPortal.Api/appsettings.json')).ConnectionStrings, { Default: '' });
+  assert.match(file(r, 'CLAUDE.md'), /API 문서 도구: ASP\.NET Core OpenAPI \(Microsoft\.AspNetCore\.OpenApi/);
+});
+
+test('A-4 ASP.NET 8: API 문서는 Swashbuckle(AddEndpointsApiExplorer/AddSwaggerGen/UseSwagger), CLAUDE.md 도 Swashbuckle', () => {
+  const r = generate({ ...base, db: 'none', backend: { stack: 'aspnet', dotnet: '8' } });
+  const csproj = file(r, 'backend/src/OrderPortal.Api/OrderPortal.Api.csproj');
+  assert.match(csproj, /<PackageReference Include="Swashbuckle\.AspNetCore"/);
+  assert.doesNotMatch(csproj, /Microsoft\.AspNetCore\.OpenApi/);
+  const program = file(r, 'backend/src/OrderPortal.Api/Program.cs');
+  for (const call of ['AddEndpointsApiExplorer()', 'AddSwaggerGen()', 'UseSwagger()']) assert.ok(program.includes(call), call);
+  assert.doesNotMatch(program, /AddOpenApi|AddDbContext/);
+  assert.ok(!has(r, 'backend/src/OrderPortal.Api/Data/AppDbContext.cs'), 'DB 없음이면 DbContext 없음');
+  const line = file(r, 'CLAUDE.md').split('\n').find((l) => l.startsWith('- API 문서 도구:'));
+  assert.match(line, /Swashbuckle/);
+  assert.doesNotMatch(line, /Microsoft\.AspNetCore\.OpenApi/);
+});
+
+test('A-4 ASP.NET 10 + MySQL: 제공자(Pomelo)에 .NET 10 판이 없으면 데이터 접근을 넣지 않고 미결·안내를 남긴다(지어내지 않는다)', () => {
+  const r = generate({ ...base, db: 'mysql', backend: { stack: 'aspnet', dotnet: '10' } });
+  assert.doesNotMatch(file(r, 'backend/src/OrderPortal.Api/OrderPortal.Api.csproj'), /Pomelo|EntityFrameworkCore/);
+  assert.doesNotMatch(file(r, 'backend/src/OrderPortal.Api/Program.cs'), /AddDbContext/);
+  assert.ok(r.files.some((f) => /^project-docs\/open-issues\/\d{8}-db-ef-provider\.md$/.test(f.path) && /status: 미결/.test(f.content)));
+  assert.ok(r.notes.some((n) => /Pomelo/.test(n) && /\.NET 10/.test(n)));
+  assert.match(file(r, 'CLAUDE.md'), /데이터 접근: 확인 필요/);
+  // .NET 9 는 Pomelo 9.*
+  const r9 = generate({ ...base, db: 'mariadb', backend: { stack: 'aspnet', dotnet: '9' } });
+  assert.match(file(r9, 'backend/src/OrderPortal.Api/OrderPortal.Api.csproj'), /Pomelo\.EntityFrameworkCore\.MySql" Version="9\.\*"/);
+});
+
+test('A-4 FastAPI + Oracle: requirements 에 SQLAlchemy 2·oracledb, app/db.py 는 DATABASE_URL 을 쓰고 import 때 엔진을 만들지 않는다', () => {
+  const r = generate({ ...base, db: 'oracle', backend: { stack: 'fastapi' } });
+  const req = file(r, 'backend/requirements.txt');
+  assert.match(req, /^SQLAlchemy>=2\.0$/m);
+  assert.match(req, /^oracledb>=/m);
+  const db = file(r, 'backend/app/db.py');
+  assert.match(db, /DATABASE_URL/);
+  // create_engine 은 함수 안(들여쓰기)에서만 부른다
+  for (const l of db.split('\n').filter((x) => /create_engine\(/.test(x))) assert.match(l, /^\s+/, `모듈 최상위에서 엔진을 만들지 않는다: ${l}`);
+  assert.doesNotMatch(file(r, 'backend/requirements.txt'), /psycopg|pyodbc/);
+  const none = generate({ ...base, db: 'none', backend: { stack: 'fastapi' } });
+  assert.doesNotMatch(file(none, 'backend/requirements.txt'), /SQLAlchemy/);
+  assert.ok(!has(none, 'backend/app/db.py'));
+});
+
+test('A-4 FastAPI + SQL Server: pyodbc 는 실행에 ODBC 드라이버가 필요하다고 env.md 에 적는다', () => {
+  const r = generate({ ...base, db: 'sqlserver', backend: { stack: 'fastapi' } });
+  assert.match(file(r, 'backend/requirements.txt'), /^pyodbc>=/m);
+  assert.match(file(r, 'project-docs/guide/env.md'), /ODBC Driver 18/);
+});
+
+test('A-4 보안: 모든 백엔드 × DB 골격·env.md 에 접속 비밀값이 없다(비밀번호 자리는 <자리>나 빈 값)', () => {
+  const stacks = [springBe('4.2.0'), { stack: 'egov-maven' }, { stack: 'aspnet', dotnet: '9' }, { stack: 'fastapi' }];
+  for (const backend of stacks) {
+    for (const db of catalog.dbs.map((d) => d.id)) {
+      const r = generate({ ...base, db, backend });
+      for (const f of r.files.filter((x) => x.path.startsWith('backend/') || x.path === 'project-docs/guide/env.md')) {
+        for (const l of f.content.split('\n')) {
+          const m = l.match(/(password|pwd)[^:=\n]*[:=]\s*["']?([^\s"';|`]*)/i);
+          if (m) assert.ok(m[2] === '' || m[2].startsWith('<'), `${backend.stack}·${db} ${f.path}: ${l}`);
+        }
+      }
+    }
+  }
+});
+
+test('B-8 env.md: 템플릿이 있고 생성 결과·CLAUDE.md 상세 문서 표에 들어간다, 스택에 맞는 변수 행', () => {
+  assert.ok(fs.existsSync(path.join(PLUGIN, 'templates/project-docs/guide/env.md')));
+  const r = generate({ ...base, db: 'postgresql', backend: springBe('4.2.0'), frontends: [{ stack: 'react', name: 'web' }] });
+  const env = file(r, 'project-docs/guide/env.md');
+  assert.doesNotMatch(env, /\{\{/);
+  assert.match(env, /SPRING_DATASOURCE_URL/);
+  assert.match(env, /BACKEND_URL/);
+  assert.match(env, /저장소에 넣지 않는다/);
+  assert.match(file(r, 'CLAUDE.md'), /\[project-docs\/guide\/env\.md\]\(project-docs\/guide\/env\.md\)/);
+  assert.match(file(generate({ ...base, db: 'postgresql', backend: { stack: 'aspnet', dotnet: '10' } }), 'project-docs/guide/env.md'), /ConnectionStrings__Default/);
+  assert.match(file(generate({ ...base, db: 'postgresql', backend: { stack: 'fastapi' } }), 'project-docs/guide/env.md'), /DATABASE_URL/);
+});
+
+test('B-8 CLAUDE.md "테스트 DB·스키마 준비" 줄: DB 없음은 해당 없음, DB 를 고르면 확인 필요 + 미결 파일', () => {
+  const none = generate({ ...base, db: 'none', backend: { stack: 'fastapi' } });
+  assert.match(file(none, 'CLAUDE.md'), /^- 테스트 DB·스키마 준비: 해당 없음\(DB 없음\)$/m);
+  assert.ok(!none.files.some((f) => /db-test-schema/.test(f.path)));
+  const r = generate({ ...base, db: 'postgresql', backend: { stack: 'fastapi' } });
+  assert.match(file(r, 'CLAUDE.md'), /^- 테스트 DB·스키마 준비: 확인 필요\(/m);
+  const issue = r.files.find((f) => /^project-docs\/open-issues\/\d{8}-db-test-schema\.md$/.test(f.path));
+  assert.ok(issue, '미결 파일');
+  assert.match(issue.content, /title: 테스트 DB·스키마 준비/);
+  assert.match(issue.content, /status: 미결/);
+  assert.match(read('templates/CLAUDE.md'), /^- 테스트 DB·스키마 준비: \{\{TEST_SCHEMA\}\}$/m);
+});
+
+const read = (p) => fs.readFileSync(path.join(PLUGIN, p), 'utf8');
+
+test('B-8 스킬: db-script 는 CLAUDE.md 의 "테스트 DB·스키마 준비" 줄을 따르고, init-project 는 env.md 와 {{TEST_SCHEMA}} 채우는 법을 적는다', () => {
+  assert.match(read('skills/db-script/SKILL.md'), /`테스트 DB·스키마 준비`/);
+  const init = read('skills/init-project/SKILL.md');
+  assert.match(init, /env\.md/);
+  assert.match(init, /\{\{TEST_SCHEMA\}\}/);
+  assert.match(init, /\{\{ENV_ROWS\}\}/);
+});
+
+test('B-5 JDK: Java 25 를 고르면 CLAUDE.md 에 "로컬 빌드에 JDK 25 필요(Gradle 툴체인", team-setup 에 JDK 확인 절, 생성 안내에 툴체인', () => {
+  const r = generate({ ...base, db: 'none', backend: { stack: 'spring-gradle', java: '25', boot: '4.2.0' } });
+  assert.match(file(r, 'CLAUDE.md'), /로컬 빌드에 JDK 25 필요\(Gradle 툴체인/);
+  const setup = file(r, 'project-docs/guide/team-setup.md');
+  assert.match(setup, /### JDK 확인/);
+  assert.match(setup, /java -version/);
+  assert.ok(r.notes.some((n) => /JDK 25/.test(n) && /툴체인/.test(n)));
+  assert.doesNotMatch(file(r, 'backend/settings.gradle'), /foojay/, 'foojay 는 넣지 않는다');
+});
+
+test('Spring Boot 4: CLAUDE.md 에 바뀐 스타터 이름(security-oauth2-client 등)을 적는다, Boot 3 은 적지 않는다', () => {
+  assert.equal(be('spring-gradle').startersOf[4].oauth2Client, 'spring-boot-starter-security-oauth2-client');
+  assert.match(file(generate({ ...base, backend: springBe('4.2.0') }), 'CLAUDE.md'), /spring-boot-starter-security-oauth2-client/);
+  assert.doesNotMatch(file(generate({ ...base, backend: springBe('3.5.16') }), 'CLAUDE.md'), /Spring Boot 4 스타터/);
+});
+
+test('A-4 CLAUDE.md 데이터 접근 줄: 생성기 기본값이라고 적는다', () => {
+  const r = generate({ ...base, db: 'postgresql', backend: springBe('4.2.0') });
+  assert.match(file(r, 'CLAUDE.md'), /^- 데이터 접근: Spring Data JPA.*생성기 기본값/m);
 });
