@@ -1,0 +1,11 @@
+{
+  "projectName": "<사업명>",
+  "organization": "<작성 기관>",
+  "docNumber": { "procedure": "<문서 번호>-TP", "result": "<문서 번호>-TR" },
+  "version": "1.0",
+  "author": "<작성자>",
+  "reviewer": "<확인자>",
+  "revisions": [
+    { "version": "1.0", "date": "YYYY-MM-DD", "description": "최초 작성", "author": "<작성자>", "reviewer": "<확인자>" }
+  ]
+}
