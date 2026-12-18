@@ -27,6 +27,13 @@ const { loadConfig, classify, redTargets, isolationCommands, secretVariableWarni
 
 const TEST_RE = /^test(\([^)]*\))?:/;
 const STUB_RE = /^chore(\([^)]*\))?:/;
+/** 회귀 가드 test: 범위에 guard 토큰(test(guard):, test(OR1,guard):). 구현 전부터 통과하는 것이 정상이라 Red 대상이 아니다. */
+const isGuard = (subject) => {
+  const m = /^test\(([^)]*)\):/.exec(subject);
+  return !!m && m[1].split(',').map((x) => x.trim()).includes('guard');
+};
+/** 주석 판정 기본 접두어(프로필 isolation.commentPrefixes 로 바꾼다) */
+const DEFAULT_COMMENT_PREFIXES = ['//', '/*', '*', '*/', '#', '--', '<!--', '-->'];
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const lines = (s) => s.split(/\r?\n/).filter(Boolean);
@@ -39,6 +46,30 @@ function existsAt(sha, file) {
   } catch (e) {
     return false;
   }
+}
+
+/**
+ * 커밋이 파일에서 바꾼 줄이 모두 빈 줄·주석인지(공백 차이는 무시). 여러 줄 문자열·docstring 은 가르지 못한다(그때는 false → WARN).
+ */
+function commentOnly(sha, file, profile) {
+  const prefixes = (profile && profile.isolation && profile.isolation.commentPrefixes) || DEFAULT_COMMENT_PREFIXES;
+  let diff;
+  try {
+    diff = execFileSync('git', ['diff', '-U0', '-w', '--no-color', '--no-ext-diff', `${sha}^`, sha, '--', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch (e) {
+    return false;
+  }
+  let inHunk = false;
+  for (const l of diff.split(/\r?\n/)) {
+    if (l.startsWith('@@')) {
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk || !/^[+-]/.test(l)) continue;
+    const t = l.slice(1).trim();
+    if (t && !prefixes.some((x) => t.startsWith(x))) return false;
+  }
+  return true;
 }
 
 let hooksDir = null;
@@ -203,15 +234,25 @@ function main() {
   let pending = null; // { commits: [{sha, subject, afterImpl}], files: Set, trailingStubs: [{sha, subject}] }
   const cycles = [];
   let status = 0;
+  let lastGuard = null; // 바로 앞의(구현·일반 test 커밋 전) 회귀 가드 test 커밋
   for (const sha of lines(git('rev-list', '--reverse', `${base}..HEAD`))) {
     const subject = git('log', '-1', '--format=%s', sha);
     const files = lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', sha));
     const short = sha.slice(0, 8);
     if (TEST_RE.test(subject)) {
-      if (!pending) pending = { commits: [], files: new Set(), trailingStubs: [] };
-      pending.trailingStubs = []; // test: 사이의 chore: 는 스텁 수정이다(뒤에 test: 가 더 있음)
-      pending.commits.push({ sha, subject, afterImpl: seenImpl });
-      for (const f of lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', '--diff-filter=AM', sha))) pending.files.add(f);
+      const added = lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', '--diff-filter=AM', sha));
+      if (isGuard(subject)) {
+        // 회귀 가드: 순환을 만들거나 늘리지 않는다(Red 대상 아님). 기존 테스트 변경 WARN 은 아래에서 그대로 본다.
+        const tests = added.filter((f) => classify(f, config).kind === 'test');
+        console.log(`INFO: 회귀 가드 test ${short} (${subject}): ${tests.length ? listShort(tests) : '(테스트 파일 없음)'} - Red 확인 대상 아님, 구현 전에도 통과하는 것이 정상. 리뷰어가 가드 이유 확인`);
+        lastGuard = { sha, subject };
+      } else {
+        if (!pending) pending = { commits: [], files: new Set(), trailingStubs: [] };
+        pending.trailingStubs = []; // test: 사이의 chore: 는 스텁 수정이다(뒤에 test: 가 더 있음)
+        pending.commits.push({ sha, subject, afterImpl: seenImpl });
+        for (const f of added) pending.files.add(f);
+        lastGuard = null;
+      }
       if (seenImpl) {
         // 구현 이후 순환에서 이미 있던 테스트를 바꿨으면 리뷰어가 보게 남긴다.
         // 테스트를 약하게 만드는 흔한 방법은 파일 안 assert 수정·삭제라 줄을 지운 수정(M)·삭제(D)는 WARN,
@@ -224,16 +265,19 @@ function main() {
         );
         const warns = [];
         const infos = [];
+        const comments = [];
         for (const l of lines(git('diff-tree', '--no-commit-id', '--numstat', '-r', '--diff-filter=MD', sha))) {
           const [add, del, f] = l.split('\t');
           if (!f || !stat.has(f) || classify(f, config).kind !== 'test') continue;
           if (stat.get(f) === 'D') warns.push(`${f}(삭제 -${del})`);
           else if (add === '-' || del === '-') warns.push(`${f}(수정 바이너리)`);
           else if (Number(del) === 0) infos.push(`${f}(수정 +${add}/-0)`);
+          else if (commentOnly(sha, f, classify(f, config).profile)) comments.push(`${f}(수정 +${add}/-${del})`);
           else warns.push(`${f}(수정 +${add}/-${del})`);
         }
         if (warns.length) console.log(`WARN: 기존 테스트 변경 ${short} (${subject}): ${warns.join(', ')} - 줄을 지우거나 고쳤습니다. 약하게 바꾼 것이 아닌지 리뷰어 확인 필요`);
         if (infos.length) console.log(`INFO: 기존 테스트에 줄 추가만 ${short} (${subject}): ${infos.join(', ')}`);
+        if (comments.length) console.log(`INFO: 기존 테스트 주석·공백만 변경 ${short} (${subject}): ${comments.join(', ')}`);
       }
       continue;
     }
@@ -244,6 +288,9 @@ function main() {
     // 스텁(chore:)은 구현 코드를 건드려도 구현으로 세지 않는다
     if (pending && STUB_RE.test(subject) && files.some((f) => classify(f, config).kind === 'main')) pending.trailingStubs.push({ sha, subject });
     if (!STUB_RE.test(subject) && files.some((f) => classify(f, config).kind === 'main')) {
+      if (!pending && lastGuard)
+        console.log(`WARN: 회귀 가드 test 뒤 구현 커밋 ${short} (${subject}) - 앞의 ${lastGuard.sha.slice(0, 8)} (${lastGuard.subject}) 는 가드라 Red 를 확인할 test 가 없습니다. 새 동작이면 가드가 아닌 test: 로 Red 를 확인하세요. 리뷰어 확인 필요`);
+      lastGuard = null;
       seenImpl = true;
       if (pending) {
         cycles.push({ redCommit: pending.commits[pending.commits.length - 1].sha, files: [...pending.files] });
