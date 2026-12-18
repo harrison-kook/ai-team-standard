@@ -12,7 +12,9 @@ const json = (o) => JSON.stringify(o, null, 2) + '\n';
  * 아니면 기본 패키지 전체(예: kr.co.acme 를 직접 주면 kr.co 가 아니라 kr.co.acme).
  */
 function groupOf(basePackage, projectName) {
-  throw new Error('구현 전');
+  const parts = String(basePackage).split('.');
+  const fromName = String(projectName || '').replace(/[^a-z0-9]/g, '');
+  return parts.length > 1 && parts[parts.length - 1] === fromName ? parts.slice(0, -1).join('.') : String(basePackage);
 }
 
 // ---------- Java · Spring Boot ----------
@@ -106,7 +108,7 @@ class HealthControllerTest {
 }
 
 function springGradle(o) {
-  const group = o.basePackage.split('.').slice(0, -1).join('.') || o.basePackage;
+  const group = groupOf(o.basePackage, o.projectName);
   const major = bootMajor(o.boot);
   const [web, webTest] = major === 3 ? ['spring-boot-starter-web', 'spring-boot-starter-test'] : ['spring-boot-starter-webmvc', 'spring-boot-starter-webmvc-test'];
   return {
@@ -160,7 +162,6 @@ tasks.named('test') {
 
 // eGovFrame(전자정부 표준프레임워크) Boot: 부모 POM 이 Spring Boot 3.x 와 실행환경(rte) 버전을 관리한다.
 function egovMaven(o) {
-  const parts = o.basePackage.split('.');
   return {
     files: [
       {
@@ -178,7 +179,7 @@ function egovMaven(o) {
         <relativePath/>
     </parent>
 
-    <groupId>${parts.slice(0, -1).join('.') || o.basePackage}</groupId>
+    <groupId>${groupOf(o.basePackage, o.projectName)}</groupId>
     <artifactId>${o.projectName}</artifactId>
     <version>0.0.1-SNAPSHOT</version>
 

@@ -223,7 +223,21 @@ function profileFrom(presetName, name, dir, overrides) {
 // .claude/rules/_example.md 의 paths: 를 프로필 폴더 기준으로 만든다(예: backend/src/main/**/order/**).
 // 돌려주는 값: 예시 파일 내용
 function rulesExample(template, profiles) {
-  throw new Error('구현 전');
+  const paths = [];
+  for (const p of profiles) {
+    // 글롭에서 와일드카드가 든 칸 앞의 폴더(예: backend/src/main/** → backend/src/main). 프로필 폴더 자체는 빼고 모은다
+    const dirs = [];
+    for (const g of [...(p.main || []), ...(p.test || [])]) {
+      const segs = g.split('/');
+      const i = segs.findIndex((x) => /[*?{[]/.test(x));
+      const d = segs.slice(0, i < 0 ? segs.length - 1 : i).join('/');
+      if (d && d !== p.dir && !dirs.includes(d)) dirs.push(d);
+    }
+    const mine = dirs.length ? dirs.map((d) => `${d}/**/order/**`) : [`${p.dir}/**/order/**`];
+    for (const x of mine) if (!paths.includes(x)) paths.push(x);
+  }
+  const [, , ...rest] = template.split('---');
+  return ['---\npaths:', ...paths.map((x) => `  - "${x}"`), '---'].join('\n') + rest.join('---');
 }
 
 function stackLines(o) {
@@ -364,7 +378,7 @@ function generate(input) {
   // MR·PR 템플릿은 같은 원본(두 벌 두지 않는다)
   const mrTemplate = withBranch(read('templates/gitlab/merge_request_templates/Default.md'));
   add(github ? '.github/pull_request_template.md' : '.gitlab/merge_request_templates/Default.md', mrTemplate);
-  add('.claude/rules/_example.md', read('templates/claude/rules-example.md'));
+  add('.claude/rules/_example.md', rulesExample(read('templates/claude/rules-example.md'), profiles));
   if (o.marketplaceUrl) add('.claude/settings.json', read('templates/claude/settings.json').replace('"{{MARKETPLACE_URL}}"', () => JSON.stringify(o.marketplaceUrl)));
   if (o.marketplaceUrlStripped) notes.push('마켓플레이스 주소에서 계정·토큰을 지웠다. 인증은 각 PC 의 git 자격 증명(credential helper·SSH 키)으로 한다.');
 
