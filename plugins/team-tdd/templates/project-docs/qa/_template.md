@@ -6,7 +6,7 @@ features: [<기능ID>]
 screens: [<화면ID>]
 branch: <브랜치>
 mr: <MR·PR 번호 또는 주소, 만들기 전이면 "작성 전">
-testers: [<작업자 계정>, <QA 역할명>]
+testers: [<작업자 역할명>, <QA 역할명>]
 reviewer: <확인자, 없으면 "확인 필요">
 status: 작성중
 ---

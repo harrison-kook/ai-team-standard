@@ -4,6 +4,7 @@
 // 통합 문서 정의:
 //   { creator, created: 'YYYY-MM-DD', title,
 //     sheets: [{ name, columns: [너비…], rows: [[셀…]…], merges: ['A1:C1'], freeze: <고정할 위쪽 행 수>, autoFilter: 'A3:K9', landscape: true }] }
+//   자동 필터가 있으면 머리글 열 너비에 필터 단추 자리를 더한다. 숫자로 보이는 텍스트 셀의 경고 표시는 끈다(ignoredErrors).
 //   셀: 문자열 | 숫자 | null(빈 셀) | { v: 문자열·숫자, s: 'title'|'header'|'body'|'label'|'percent'|'number'|'pass'|'fail' }
 'use strict';
 const zlib = require('zlib');
@@ -103,6 +104,36 @@ const NS_PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships
 const cleanText = (s) => String(s).replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/g, '');
 const esc = (s) => cleanText(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/** 'AB' → 27(0부터) */
+function colIndex(letters) {
+  let n = 0;
+  for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+
+const WIDE_RE = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/;
+/** 굵은 10pt 기준 대략의 글자 너비(열 너비 단위): 한글·전각 2, 그 밖 1.1. 여러 줄이면 가장 긴 줄 */
+function textWidth(s) {
+  return Math.max(0, ...cleanText(s).split('\n').map((line) => [...line].reduce((w, ch) => w + (WIDE_RE.test(ch) ? 2 : 1.1), 0)));
+}
+// 필터 단추 자리: 머리글은 가운데 정렬이라 단추(약 2.3) 만큼 양쪽에 비워 둔다.
+const FILTER_BUTTON_ROOM = 5;
+
+/** 자동 필터 머리글 행의 열은 머리글 글자 + 단추 자리보다 좁지 않게 넓힌다 */
+function columnWidths(sh) {
+  const widths = [...(sh.columns || [])];
+  const m = /^([A-Z]+)(\d+):([A-Z]+)\d+$/.exec(sh.autoFilter || '');
+  if (!m) return widths;
+  const header = (sh.rows || [])[Number(m[2]) - 1] || [];
+  for (let i = colIndex(m[1]); i <= colIndex(m[3]); i++) {
+    const cell = header[i];
+    const v = cell !== null && typeof cell === 'object' ? cell.v : cell;
+    const need = Math.ceil(textWidth(v === null || v === undefined ? '' : v) + FILTER_BUTTON_ROOM);
+    widths[i] = Math.max(widths[i] === undefined ? 8.43 : widths[i], need);
+  }
+  return widths;
+}
+
 /** 스타일 이름 → cellXfs 번호 */
 const STYLE = { default: 0, title: 1, header: 2, body: 3, label: 4, percent: 5, number: 6, pass: 7, fail: 8 };
 
@@ -197,15 +228,16 @@ function buildXlsx(book) {
     const lastRow = Math.max(rows.length, 1);
     const freeze = Number(sh.freeze) || 0;
     const pane = freeze > 0 ? `<pane ySplit="${freeze}" topLeftCell="A${freeze + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${freeze + 1}" sqref="A${freeze + 1}"/>` : '';
-    const cols = (sh.columns || []).length
-      ? `<cols>${sh.columns.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
-      : '';
+    const widths = columnWidths(sh);
+    const colXml = widths.map((w, i) => (w === undefined ? '' : `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)).join('');
+    const cols = colXml ? `<cols>${colXml}</cols>` : '';
+    const dim = `A1:${colName(maxCol - 1)}${lastRow}`;
     const merges = (sh.merges || []).length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
     return (
       XML_HEAD +
       `<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">` +
       '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
-      `<dimension ref="A1:${colName(maxCol - 1)}${lastRow}"/>` +
+      `<dimension ref="${dim}"/>` +
       `<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>` +
       '<sheetFormatPr defaultRowHeight="16.5"/>' +
       cols +
@@ -214,6 +246,8 @@ function buildXlsx(book) {
       merges +
       '<pageMargins left="0.5" right="0.5" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' +
       `<pageSetup paperSize="9" orientation="${sh.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>` +
+      // 버전 1.0·응답 코드 401 처럼 숫자로 보이는 글자는 일부러 텍스트로 넣는다 — Excel 의 "텍스트로 저장된 숫자" 표시를 끈다.
+      `<ignoredErrors><ignoredError sqref="${dim}" numberStoredAsText="1"/></ignoredErrors>` +
       '</worksheet>'
     );
   });
@@ -284,4 +318,4 @@ function buildXlsx(book) {
   return { buffer, warnings };
 }
 
-module.exports = { crc32, zip, colName, buildXlsx, STYLE };
+module.exports = { crc32, zip, colName, buildXlsx, STYLE, textWidth };

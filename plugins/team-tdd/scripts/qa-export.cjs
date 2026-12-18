@@ -191,6 +191,7 @@ function buildWorkbooks(agg, cover, docs = []) {
       [L('N/A'), N(s.na)],
       [L('미시험'), N(s.untested)],
       [L('통과율'), RATE(s.rate)],
+      ['통과율 = Pass ÷ (전체 − N/A). 미시험은 분모에 포함한다.'],
       [],
       ['기능ID', '전체', 'Pass', 'Fail', 'N/A', '미시험', '통과율'].map(H),
       ...agg.byFeature.map((f) => [B(f.feature), N(f.total), N(f.pass), N(f.fail), N(f.na), N(f.untested), RATE(f.rate)]),
