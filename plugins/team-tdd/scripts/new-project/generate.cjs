@@ -294,9 +294,12 @@ function generate(input) {
   add('tools/tdd/list-docs.cjs', read('scripts/list-docs.cjs'));
   add('tools/tdd/changed-profiles.cjs', read('scripts/changed-profiles.cjs'));
   add('tools/tdd/lib/tdd-config.cjs', read('scripts/lib/tdd-config.cjs'));
+  add('tools/tdd/qa-draft.cjs', read('scripts/qa-draft.cjs'));
+  add('tools/tdd/qa-export.cjs', read('scripts/qa-export.cjs'));
+  for (const lib of ['qa-doc', 'test-names', 'xlsx']) add(`tools/tdd/lib/${lib}.cjs`, read(`scripts/lib/${lib}.cjs`));
   add(
     'tools/tdd/README.md',
-    `# tools/tdd\n\nteam-tdd 플러그인(버전 ${version})이 관리하는 스크립트 복사본이다. 직접 고치지 말고 Claude Code 에서 \`/team-tdd:init-project\`(갱신 모드)로 다시 받는다.\n\n- \`check-test-isolation.cjs\` 테스트 격리 검사\n- \`list-docs.cjs\` 결정·미결 목록\n- \`changed-profiles.cjs\` 바뀐 프로필 판정(GitHub Actions)\n`,
+    `# tools/tdd\n\nteam-tdd 플러그인(버전 ${version})이 관리하는 스크립트 복사본이다. 직접 고치지 말고 Claude Code 에서 \`/team-tdd:init-project\`(갱신 모드)로 다시 받는다.\n\n- \`check-test-isolation.cjs\` 테스트 격리 검사\n- \`list-docs.cjs\` 결정·미결 목록\n- \`changed-profiles.cjs\` 바뀐 프로필 판정(GitHub Actions)\n- \`qa-draft.cjs\` 시험 문서 초안(새 테스트 이름으로 케이스 표)\n- \`qa-export.cjs\` 제출용 시험 절차서·결과서 엑셀, \`--check\` 형식 검사\n`,
   );
 
   // 3. CLAUDE.md
@@ -340,7 +343,7 @@ function generate(input) {
   add('CLAUDE.md', read('templates/CLAUDE.md').replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => (k in fill ? fill[k] : m)));
 
   // 4. project-docs, MR 템플릿, .claude
-  for (const p of ['decisions/README.md', 'decisions/_template.md', 'open-issues/README.md', 'open-issues/_template.md', 'specs/README.md', 'guide/tdd.md', 'guide/dev-workflow.md', 'guide/team-setup.md']) {
+  for (const p of ['decisions/README.md', 'decisions/_template.md', 'open-issues/README.md', 'open-issues/_template.md', 'specs/README.md', 'guide/tdd.md', 'guide/dev-workflow.md', 'guide/team-setup.md', 'qa/_template.md', 'qa/README.md', 'qa/qa-docs.json']) {
     add(`project-docs/${p}`, withBranch(read(`templates/project-docs/${p}`)));
   }
   // MR·PR 템플릿은 같은 원본(두 벌 두지 않는다)
