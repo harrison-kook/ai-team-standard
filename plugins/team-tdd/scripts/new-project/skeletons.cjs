@@ -25,6 +25,72 @@ const MOCKMVC_IMPORT = {
   4: 'org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc',
 };
 const bootMajor = (v) => (String(v).startsWith('3.') ? 3 : 4);
+// DB 를 넣으면 예시 테스트는 웹 계층만 띄운다(DB 접속 정보 없이 돈다). 패키지는 Boot 4·3 이 다르다.
+const WEBMVCTEST_IMPORT = {
+  3: 'org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest',
+  4: 'org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest',
+};
+
+/** application.yml: DB 를 고르면 접속 자리(환경변수 주석)만 둔다. 값은 넣지 않는다 */
+function applicationYml(o) {
+  if (!o.db) return `spring:
+  application:
+    name: ${o.projectName}
+`;
+  return `spring:
+  application:
+    name: ${o.projectName}
+  # DB(${o.db.label}) 접속 정보는 저장소에 넣지 않는다. 환경변수로 준다(Spring Boot 가 그대로 읽는다):
+  #   SPRING_DATASOURCE_URL=${o.db.jdbc.url}
+  #   SPRING_DATASOURCE_USERNAME=<사용자>
+  #   SPRING_DATASOURCE_PASSWORD=<비밀번호>
+  # 자세한 것은 project-docs/guide/env.md${o.db.dataAccess.dep.includes('data-jpa') ? `
+  jpa:
+    open-in-view: false` : ''}
+`;
+}
+
+function springTest(pkg, o, major) {
+  const head = `package ${pkg};
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+`;
+  const body = `
+    @Autowired
+    MockMvc mockMvc;
+
+    @Test
+    void 서버_상태는_UP() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+}
+`;
+  if (o.db) {
+    return `${head}import ${WEBMVCTEST_IMPORT[major]};
+import org.springframework.test.web.servlet.MockMvc;
+
+/** 예시 테스트: 골격이 빌드·테스트되는지 확인한다. 웹 계층만 띄워 DB 접속 없이 돈다. */
+@WebMvcTest(HealthController.class)
+class HealthControllerTest {
+${body}`;
+  }
+  return `${head}import org.springframework.boot.test.context.SpringBootTest;
+import ${MOCKMVC_IMPORT[major]};
+import org.springframework.test.web.servlet.MockMvc;
+
+/** 예시 테스트: 골격이 빌드·테스트되는지 확인한다. */
+@SpringBootTest
+@AutoConfigureMockMvc
+class HealthControllerTest {
+${body}`;
+}
 
 function springSources(o, major) {
   const pkg = o.basePackage;
@@ -68,42 +134,9 @@ public class HealthController {
     },
     {
       path: `src/test/java/${dir}/HealthControllerTest.java`,
-      content: `package ${pkg};
-
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import ${MOCKMVC_IMPORT[major]};
-import org.springframework.test.web.servlet.MockMvc;
-
-/** 예시 테스트: 골격이 빌드·테스트되는지 확인한다. */
-@SpringBootTest
-@AutoConfigureMockMvc
-class HealthControllerTest {
-
-    @Autowired
-    MockMvc mockMvc;
-
-    @Test
-    void 서버_상태는_UP() throws Exception {
-        mockMvc.perform(get("/api/health"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
-    }
-}
-`,
+      content: springTest(pkg, o, major),
     },
-    {
-      path: 'src/main/resources/application.yml',
-      content: `spring:
-  application:
-    name: ${o.projectName}
-`,
-    },
+    { path: 'src/main/resources/application.yml', content: applicationYml(o) },
   ];
 }
 
@@ -137,7 +170,11 @@ dependencies {
     // 버전은 Spring Boot BOM 이 관리한다(직접 쓰지 않는다)
     implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     implementation 'org.springframework.boot:${web}'
-
+${o.db ? `    implementation '${o.db.dataAccess.dep}'
+    runtimeOnly '${o.db.jdbc.driver}'
+` : ''}${o.springdoc ? `    // API 문서(Swagger UI /swagger-ui.html, /v3/api-docs). Spring Boot BOM 밖이라 Spring Boot ${o.boot} 기준 판을 고정한다(Boot 를 올리면 맞는 판으로 함께 올린다)
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:${o.springdoc}'
+` : ''}
     testImplementation 'org.springframework.boot:${webTest}'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -158,6 +195,32 @@ tasks.named('test') {
     postSteps: [{ kind: 'gradle-wrapper', version: o.gradle }],
     notes: [],
   };
+}
+
+/** eGovFrame pom.xml 에 더할 의존성: DB(데이터 처리·드라이버, 버전은 부모 POM 관리), springdoc(부모 POM 밖, 고정 판) */
+function egovExtraDeps(o) {
+  const dep = (coord, extra = '') => {
+    const [g, a] = coord.split(':');
+    return `        <dependency>
+            <groupId>${g}</groupId>
+            <artifactId>${a}</artifactId>${extra}
+        </dependency>
+`;
+  };
+  let out = '';
+  if (o.db) {
+    out += `        <!-- 데이터 처리(MyBatis)·연결 풀(starter-jdbc, HikariCP)과 ${o.db.label} 드라이버: 버전은 부모 POM 이 관리한다. 접속 정보는 환경변수(project-docs/guide/env.md) -->
+`;
+    out += dep(o.db.dataAccess.dep);
+    if (o.db.dataAccess.pool) out += dep(o.db.dataAccess.pool);
+    out += dep(o.db.jdbc.driver, '\n            <scope>runtime</scope>');
+  }
+  if (o.springdoc) {
+    out += `        <!-- API 문서(Swagger UI /swagger-ui.html, /v3/api-docs). 부모 POM 밖이라 Spring Boot ${o.boot} 기준 판을 고정한다 -->
+`;
+    out += dep('org.springdoc:springdoc-openapi-starter-webmvc-ui', `\n            <version>${o.springdoc}</version>`);
+  }
+  return out;
 }
 
 // eGovFrame(전자정부 표준프레임워크) Boot: 부모 POM 이 Spring Boot 3.x 와 실행환경(rte) 버전을 관리한다.
@@ -215,7 +278,7 @@ function egovMaven(o) {
             <groupId>org.egovframe.rte</groupId>
             <artifactId>egovframe-rte-ptl-mvc</artifactId>
         </dependency>
-        <dependency>
+${egovExtraDeps(o)}        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
@@ -265,6 +328,56 @@ function guid(seed) {
   }
   const hex = bytes.map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** API 프로젝트 패키지: .NET 8 은 Swashbuckle, 9·10 은 Microsoft.AspNetCore.OpenApi. DB 를 고르면 EF Core 제공자 */
+function aspnetPackages(o) {
+  const refs = [];
+  if (String(o.dotnet) === '8') refs.push(`    <PackageReference Include="Swashbuckle.AspNetCore" Version="${o.swashbuckle || '10.*'}" />`);
+  else refs.push(`    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="${o.dotnet}.*" />`);
+  if (o.db) refs.push(`    <PackageReference Include="${o.db.efCore.pkg}" Version="${o.dotnet}.*" />`);
+  return `
+  <ItemGroup>
+${refs.join('\n')}
+  </ItemGroup>
+`;
+}
+
+function aspnetProgram(o, ns) {
+  const swagger = String(o.dotnet) === '8';
+  const lines = [];
+  if (o.db) lines.push(`using Microsoft.EntityFrameworkCore;`, `using ${ns}.Data;`, '');
+  lines.push('var builder = WebApplication.CreateBuilder(args);', '');
+  if (swagger) {
+    lines.push('// API 문서: Swashbuckle(Swagger UI /swagger, 문서 /swagger/v1/swagger.json)', 'builder.Services.AddEndpointsApiExplorer();', 'builder.Services.AddSwaggerGen();');
+  } else {
+    lines.push('// API 문서: ASP.NET Core OpenAPI(문서 /openapi/v1.json)', 'builder.Services.AddOpenApi();');
+  }
+  if (o.db) {
+    lines.push(
+      '',
+      `// DB(${o.db.label}): 연결 문자열은 저장소에 넣지 않는다. 환경변수 ConnectionStrings__Default 로 준다(project-docs/guide/env.md).`,
+      '// 접속은 DbContext 를 처음 쓸 때 한다(앱 시작·테스트는 DB 없이 된다).',
+      'var connectionString = builder.Configuration.GetConnectionString("Default");',
+      ...(o.db.efCore.note ? [`// ${o.db.efCore.note}`] : []),
+      `builder.Services.AddDbContext<AppDbContext>(options => options.${o.db.efCore.use});`,
+    );
+  }
+  lines.push('', 'var app = builder.Build();', '');
+  if (swagger) lines.push('app.UseSwagger();', 'app.UseSwaggerUI();');
+  else lines.push('app.MapOpenApi();');
+  lines.push(
+    '',
+    '// 예시 API: 서버 상태. 첫 기능을 만들면 지워도 된다.',
+    'app.MapGet("/api/health", () => Results.Ok(new { status = "UP" }));',
+    '',
+    'app.Run();',
+    '',
+    '// 테스트(WebApplicationFactory)에서 쓰도록 공개한다',
+    'public partial class Program { }',
+    '',
+  );
+  return lines.join('\n');
 }
 
 function aspnet(o) {
@@ -322,24 +435,35 @@ EndGlobal
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-
+${aspnetPackages(o)}
 </Project>
 `,
       },
-      {
-        path: `src/${api}/Program.cs`,
-        content: `var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
+      { path: `src/${api}/Program.cs`, content: aspnetProgram(o, api) },
+      ...(o.db
+        ? [
+            {
+              path: `src/${api}/Data/AppDbContext.cs`,
+              content: `using Microsoft.EntityFrameworkCore;
 
-// 예시 API: 서버 상태. 첫 기능을 만들면 지워도 된다.
-app.MapGet("/api/health", () => Results.Ok(new { status = "UP" }));
+namespace ${api}.Data;
 
-app.Run();
-
-// 테스트(WebApplicationFactory)에서 쓰도록 공개한다
-public partial class Program { }
+// EF Core DbContext. 엔터티를 만들면 DbSet<엔터티> 속성을 더한다.
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+{
+}
 `,
-      },
+            },
+            {
+              path: `src/${api}/appsettings.json`,
+              content: json({
+                ConnectionStrings: { Default: '' },
+                Logging: { LogLevel: { Default: 'Information', 'Microsoft.AspNetCore': 'Warning' } },
+                AllowedHosts: '*',
+              }),
+            },
+          ]
+        : []),
       {
         path: `tests/${tests}/${tests}.csproj`,
         content: `<Project Sdk="Microsoft.NET.Sdk">
@@ -432,7 +556,45 @@ def test_서버_상태는_UP():
     assert response.json() == {"status": "UP"}
 `,
       },
-      { path: 'requirements.txt', content: 'fastapi>=0.115\nuvicorn>=0.30\nhttpx>=0.27\npytest>=8\n' },
+      ...(o.db
+        ? [
+            {
+              path: 'app/db.py',
+              content: `"""DB(${o.db.label}) 접속. 접속 정보는 환경변수 DATABASE_URL 로 준다(저장소에 넣지 않는다, project-docs/guide/env.md).
+
+형식: ${o.db.python.url}
+엔진은 처음 쓸 때 만든다(import 할 때 접속하지 않는다). 테스트는 DB 없이 돈다.
+"""
+
+import os
+from collections.abc import Iterator
+from functools import lru_cache
+
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+
+@lru_cache
+def get_engine() -> Engine:
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        raise RuntimeError("환경변수 DATABASE_URL 이 없습니다(project-docs/guide/env.md).")
+    return create_engine(url, pool_pre_ping=True)
+
+
+def get_session() -> Iterator[Session]:
+    """FastAPI 의존성: 요청마다 세션을 열고 닫는다(Depends(get_session))."""
+    session = sessionmaker(bind=get_engine())()
+    try:
+        yield session
+    finally:
+        session.close()
+`,
+            },
+          ]
+        : []),
+      { path: 'requirements.txt', content: `fastapi>=0.115\nuvicorn>=0.30\nhttpx>=0.27\npytest>=8\n${o.db ? `${o.db.dataAccess.dep}\n${o.db.python.pkg}\n` : ''}` },
       {
         path: 'pyproject.toml',
         content: `[project]

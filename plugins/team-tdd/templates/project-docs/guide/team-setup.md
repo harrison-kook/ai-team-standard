@@ -5,6 +5,16 @@
 ## 1. 준비물
 - Claude Code, Git, Node.js 18 이상(hook·검사 스크립트 실행용)
 - 프로젝트 언어의 개발 도구(`tdd.config.json`의 명령이 돌아야 한다)
+- 앱 실행에 필요한 환경변수(DB 접속 등)는 [env.md](env.md)를 본다. 값은 각자 받아 PC 에만 둔다.
+
+### JDK 확인 (Java 백엔드가 있는 프로젝트)
+CLAUDE.md 기술 스택의 "로컬 빌드에 JDK <버전> 필요" 줄의 버전을 확인한다.
+```
+java -version
+```
+- Gradle 프로젝트는 툴체인(`build.gradle`의 `JavaLanguageVersion.of(<버전>)`)이 **그 버전 JDK** 를 찾는다. PC 에 없으면 "No locally installed toolchains match" 오류로 빌드가 실패한다. 그 버전 JDK(예: Eclipse Temurin)를 설치하고 새 터미널을 연다. 다른 버전 JDK 만 있어도 같은 오류가 난다.
+- Maven 프로젝트는 `java.version` 이상의 JDK 면 된다.
+- CI 는 그 버전 JDK 이미지(`eclipse-temurin:<버전>-jdk` 등)라 상관없다.
 
 ### git 작성자 확인
 커밋에 들어갈 이름·메일이 없으면 커밋이 막힌다. 확인하고, 비어 있으면 설정한다.
@@ -53,7 +63,7 @@ Claude Code 세션 시작 안내가 "git 설정 확인 필요"를 띄우면 이 
 
 토큰은 **터미널에만** 입력한다. 저장소·커밋·대화창에 넣지 않는다. 노출되면 즉시 폐기한다.
 
-새로 만든(빈) 원격 저장소의 첫 push 는 사람이 직접 한다: `git push -u origin <기본 브랜치>`. hook 이 Claude 의 기본 브랜치 push 를 막는다. 기본 브랜치 보호의 필수 체크(GitHub `team-tdd`)는 첫 push 를 끝낸 뒤 정한다(필수 체크를 정하기 전에 첫 push 또는 첫 PR 머지를 끝낸다). GitLab 도 같다.
+원격 저장소를 처음 연결하는 순서(빈 저장소 만들기·첫 push·저장소 설정·기본 브랜치 보호·첫 CI 확인)는 [remote-setup.md](remote-setup.md)에 있다. 새로 만든(빈) 원격 저장소의 첫 push 는 사람이 직접 한다: `git push -u origin <기본 브랜치>`. hook 이 Claude 의 기본 브랜치 push 를 막는다. 기본 브랜치 보호의 필수 체크(GitHub `team-tdd`)는 첫 push 를 끝낸 뒤 정한다(필수 체크를 정하기 전에 첫 push 또는 첫 PR 머지를 끝낸다). GitLab 도 같다.
 
 그다음 Claude Code 에 "푸시하고 MR 만들어줘"(GitHub 는 "PR 만들어줘"도 된다)라고 하면 설명 작성 → push → `glab mr create`(GitHub 는 `gh pr create`)까지 한다. "MR 설명만 써줘"는 설명만 준다. 머지는 사람이 한다.
 
