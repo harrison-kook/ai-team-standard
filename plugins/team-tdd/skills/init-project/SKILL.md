@@ -44,7 +44,7 @@ description: 저장소에 team-tdd 표준을 적용하거나 갱신한다. 언�
 ## 5. tools/tdd 복사 (CI·팀원이 플러그인 없이 쓰는 스크립트)
 ```bash
 mkdir -p tools/tdd/lib
-cp "${CLAUDE_PLUGIN_ROOT}/scripts/check-test-isolation.cjs" "${CLAUDE_PLUGIN_ROOT}/scripts/list-docs.cjs" tools/tdd/
+cp "${CLAUDE_PLUGIN_ROOT}/scripts/check-test-isolation.cjs" "${CLAUDE_PLUGIN_ROOT}/scripts/list-docs.cjs" "${CLAUDE_PLUGIN_ROOT}/scripts/changed-profiles.cjs" tools/tdd/
 cp "${CLAUDE_PLUGIN_ROOT}/scripts/lib/tdd-config.cjs" tools/tdd/lib/
 ```
 `tools/tdd/README.md`에 "team-tdd 플러그인이 관리하는 복사본이다. 직접 고치지 말고 `/team-tdd:init-project`로 갱신한다"와 플러그인 버전(`${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`의 version)을 적는다.

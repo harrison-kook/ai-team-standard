@@ -110,6 +110,11 @@ function loadConfig(projectDir) {
   return raw;
 }
 
+/** 저장소 플랫폼: tdd.config.json 최상위 platform(gitlab·github), 없으면 gitlab (스텁) */
+function platformOf(config) {
+  return 'gitlab';
+}
+
 /** 격리 검사가 쓰는 프로필 명령: isolation 의 red·testCommand·compile·clean 이 있으면 그것, 없으면 프로필 값 */
 function isolationCommands(profile) {
   const iso = profile.isolation || {};
@@ -337,4 +342,4 @@ function secretVariableWarnings(config) {
   return out;
 }
 
-module.exports = { secretVariableWarnings, isolationCommands, parseTestSummary, CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };
+module.exports = { platformOf, secretVariableWarnings, isolationCommands, parseTestSummary, CONFIG_FILE, globToRegExp, matchAny, loadConfig, classify, testItem, expandTemplate, redTargets, toPosix };
