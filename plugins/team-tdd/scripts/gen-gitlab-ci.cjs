@@ -36,7 +36,12 @@ function cacheBlock(profile, ci, policy) {
 
 function servicesBlock(profile) {
   const s = profileCi(profile).services;
-  return s && s.length ? ['  services:', ...s.map((x) => `    - ${typeof x === 'string' ? q(x) : JSON.stringify(x)}`)] : [];
+  // options 는 GitHub Actions 전용(서비스 준비 확인)이라 GitLab CI 에는 넣지 않는다(warnings 가 알린다)
+  const strip = (x) => {
+    const { options, ...rest } = x;
+    return rest;
+  };
+  return s && s.length ? ['  services:', ...s.map((x) => `    - ${typeof x === 'string' ? q(x) : JSON.stringify(strip(x))}`)] : [];
 }
 const scriptLines = (profile, key) => (profileCi(profile)[key] || []).map((s) => `    - ${q(s)}`); // 사용자 명령은 YAML 문자열로(콜론·#·* 등이 매핑·주석·별칭이 되지 않게)
 
@@ -156,7 +161,17 @@ function generate(config) {
   ].join('\n');
 }
 
-module.exports = { generate };
+/** 생성기가 내는 경고: 비밀값으로 보이는 변수, GitLab 에는 없는 서비스 키(options) */
+function warnings(config) {
+  const out = [...secretVariableWarnings(config)];
+  for (const p of config.profiles || []) {
+    const s = (p.ci && p.ci.services) || [];
+    if (Array.isArray(s)) s.forEach((x, i) => x && typeof x === 'object' && x.options !== undefined && out.push(`profiles[${p.name}].ci.services[${i}] 의 options 는 GitHub Actions 전용이라 GitLab 에는 없는 키입니다. .gitlab-ci.yml 에 넣지 않았습니다`));
+  }
+  return out;
+}
+
+module.exports = { generate, warnings };
 
 
 if (require.main === module) {
@@ -166,7 +181,7 @@ if (require.main === module) {
   try {
     const config = JSON.parse(fs.readFileSync(file, 'utf8'));
     const yaml = generate(config);
-    for (const w of secretVariableWarnings(config)) console.error('WARN: ' + w);
+    for (const w of warnings(config)) console.error('WARN: ' + w);
     process.stdout.write(yaml);
   } catch (e) {
     console.error('ERROR: ' + e.message);

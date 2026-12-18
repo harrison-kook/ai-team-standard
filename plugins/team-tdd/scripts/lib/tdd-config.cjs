@@ -9,6 +9,7 @@ const ISOLATION_KEYS = ['red', 'testCommand', 'compile', 'clean'];
 /** isolation 의 문자열이 아닌 항목: env(환경변수 객체), requirePaths·preflight·commentPrefixes(문자열 배열) */
 const ISOLATION_LIST_KEYS = ['requirePaths', 'preflight', 'commentPrefixes'];
 const VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const PLATFORMS = ['gitlab', 'github'];
 
 /** glob 을 정규식으로 바꾼다. 지원: ** (0개 이상 폴더), * (폴더 구분자 제외), ?, {a,b} */
 function globToRegExp(glob) {
@@ -67,6 +68,8 @@ function loadConfig(projectDir) {
   } catch (e) {
     throw new Error(`${CONFIG_FILE} 을 읽을 수 없습니다(JSON 형식 오류): ${e.message}`);
   }
+  // platform: 저장소 플랫폼(선택, gitlab·github, 없으면 gitlab). CI 생성기·MR(PR) 도구를 고른다
+  if (raw.platform !== undefined && !PLATFORMS.includes(raw.platform)) throw new Error(`${CONFIG_FILE} 의 platform 은 ${PLATFORMS.join('·')} 중 하나여야 합니다(없으면 gitlab)`);
   if (!Array.isArray(raw.profiles) || raw.profiles.length === 0) {
     throw new Error(`${CONFIG_FILE} 에 profiles 배열이 없습니다`);
   }
@@ -110,9 +113,9 @@ function loadConfig(projectDir) {
   return raw;
 }
 
-/** 저장소 플랫폼: tdd.config.json 최상위 platform(gitlab·github), 없으면 gitlab (스텁) */
+/** 저장소 플랫폼: tdd.config.json 최상위 platform(gitlab·github), 없으면 gitlab */
 function platformOf(config) {
-  return 'gitlab';
+  return config && config.platform === 'github' ? 'github' : 'gitlab';
 }
 
 /** 격리 검사가 쓰는 프로필 명령: isolation 의 red·testCommand·compile·clean 이 있으면 그것, 없으면 프로필 값 */
@@ -318,17 +321,18 @@ function urlUserInfoSecret(value) {
  */
 function secretVariableWarnings(config) {
   const out = [];
+  const store = platformOf(config) === 'github' ? 'GitHub Actions secrets(설정 > Secrets and variables > Actions)' : 'GitLab CI 변수';
   const scan = (vars, where) => {
     if (!vars || typeof vars !== 'object' || Array.isArray(vars)) return;
     for (const [k, v] of Object.entries(vars)) {
       const s = String(v === null || v === undefined ? '' : v).trim();
       if (urlUserInfoSecret(s)) {
-        out.push(`${where}.${k} 의 주소에 계정·비밀번호(://사용자:비밀번호@)가 직접 적혀 있습니다. tdd.config.json 은 커밋되므로 비밀번호는 GitLab CI 변수로 두고 주소 안에서 $변수 로 참조하세요`);
+        out.push(`${where}.${k} 의 주소에 계정·비밀번호(://사용자:비밀번호@)가 직접 적혀 있습니다. tdd.config.json 은 커밋되므로 비밀번호는 ${store}로 두고 주소 안에서 $변수 로 참조하세요`);
         continue;
       }
       if (!SECRET_NAME_RE.test(k)) continue;
       if (!s || VAR_REF_RE.test(s)) continue;
-      out.push(`${where}.${k} 에 값이 직접 적혀 있습니다(비밀값으로 보임). tdd.config.json 은 커밋되므로 비밀값은 GitLab CI 변수로 두고 $${k} 처럼 참조하세요`);
+      out.push(`${where}.${k} 에 값이 직접 적혀 있습니다(비밀값으로 보임). tdd.config.json 은 커밋되므로 비밀값은 ${store}로 두고 ${k} 처럼 참조하세요`);
     }
   };
   scan(config && config.ci && config.ci.variables, 'ci.variables');
