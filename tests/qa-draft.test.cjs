@@ -140,3 +140,31 @@ test('qa-draft CLI: 파일을 만들고, 같은 파일이 있으면 덮어쓰지
   assert.equal(d.status, 2);
   assert.match(d.stderr, /사용법/);
 });
+
+/** Java 프로필 저장소: main 은 빈 테스트 클래스, 브랜치에서 한글 이름 테스트와 이름을 못 뽑는 테스트를 더한다 */
+function javaRepo() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-draft-java-'));
+  git(root, 'init', '-q', '-b', 'main');
+  git(root, 'config', 'user.email', 'dev@example.com');
+  git(root, 'config', 'user.name', 'dev');
+  git(root, 'config', 'core.autocrlf', 'false');
+  write(root, 'tdd.config.json', JSON.stringify({ profiles: [{ name: 'api', dir: '.', main: ['src/main/**'], test: ['src/test/**'], testCommand: 'gradle test' }] }));
+  write(root, 'src/test/java/OrderTest.java', 'class OrderTest {\n}\n');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'init');
+  git(root, 'switch', '-q', '-c', 'feature/OR1-dev-261218');
+  write(root, 'src/test/java/OrderTest.java', 'class OrderTest {\n  @Test\n  void 수량이_0_이면_거부() {}\n\n  @Test\n  void 1bad() {}\n}\n');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'test: 주문');
+  return root;
+}
+
+test('qa-draft: 한글 메서드 이름 테스트를 케이스로 넣고, 이름을 못 뽑은 테스트는 파일:줄 WARN', () => {
+  const root = javaRepo();
+  const r = draft({ root, base: 'main', date: '2026-12-18' });
+  assert.deepEqual(CASE_COL(r.content, '자동화 테스트'), ['src/test/java/OrderTest.java::OrderTest::수량이_0_이면_거부']);
+  assert.deepEqual(r.warnings.map((w) => `${w.file}:${w.line}`), ['src/test/java/OrderTest.java:5']);
+  const a = spawnSync(process.execPath, [SCRIPT, 'main', '--date', '2026-12-18'], { cwd: root, encoding: 'utf8' });
+  assert.equal(a.status, 0, a.stderr);
+  assert.match(a.stderr, /WARN: src\/test\/java\/OrderTest\.java:5: /);
+});

@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { extractTests, guessKind } = require('../plugins/team-tdd/scripts/lib/test-names.cjs');
+const { extractTests, extractTestsWithWarnings, guessKind } = require('../plugins/team-tdd/scripts/lib/test-names.cjs');
 const names = (list) => list.map((t) => t.name);
 const byName = (list, n) => {
   const t = list.find((x) => x.name === n);
@@ -216,4 +216,32 @@ test('guessKind: 이름 낱말로 구분 추정(권한·경계·오류, 나머�
   assert.equal(guessKind('수량 0 은 거부'), '오류');
   assert.equal(guessKind('잘못된 형식이면 400'), '오류');
   assert.equal(guessKind('목록을 보여 준다'), '정상');
+});
+
+test('Java·Kotlin·.NET: 한글 메서드 이름도 뽑는다(유니코드 식별자)', () => {
+  const java = 'class OrderTest {\n  @Test void 수량이_0_이면_거부() {}\n\n  @Test\n  public void 한글_테스트() {}\n}\n';
+  assert.deepEqual(names(extractTests(java, 'src/test/java/OrderTest.java')), ['OrderTest::수량이_0_이면_거부', 'OrderTest::한글_테스트']);
+  const kt = 'class OrderTest {\n  @Test\n  fun 한글_테스트() {}\n}\n';
+  assert.deepEqual(names(extractTests(kt, 'src/test/kotlin/OrderTest.kt')), ['OrderTest::한글_테스트']);
+  const cs = 'public class OrderTests\n{\n  [Fact]\n  public void 한글_테스트() { }\n}\n';
+  assert.deepEqual(names(extractTests(cs, 'tests/OrderTests.cs')), ['OrderTests::한글_테스트']);
+});
+
+test('extractTestsWithWarnings: 테스트 표시(애너테이션·특성)는 찾았는데 이름을 못 뽑으면 줄 번호와 경고, 뽑은 것은 tests', () => {
+  const java = 'class T {\n  @Test\n  void ok() {}\n\n  @Test\n  void 1bad() {}\n}\n';
+  const j = extractTestsWithWarnings(java, 'T.java');
+  assert.deepEqual(names(j.tests), ['T::ok']);
+  assert.equal(j.warnings.length, 1);
+  assert.equal(j.warnings[0].line, 5);
+  assert.match(j.warnings[0].message, /이름/);
+  const kt = extractTestsWithWarnings('class T {\n  @Test\n  val notAFunction = 1\n}\n', 'T.kt');
+  assert.deepEqual(kt.tests, []);
+  assert.deepEqual(kt.warnings.map((w) => w.line), [2]);
+  const cs = extractTestsWithWarnings('public class T\n{\n  [Fact]\n  public void 9x() { }\n}\n', 'T.cs');
+  assert.deepEqual(cs.warnings.map((w) => w.line), [3]);
+  // 정상 파일은 경고 없음, extractTests 는 tests 와 같다
+  const ok = extractTestsWithWarnings(JAVA, 'OrderServiceTest.java');
+  assert.deepEqual(ok.warnings, []);
+  assert.deepEqual(names(ok.tests), names(extractTests(JAVA, 'OrderServiceTest.java')));
+  assert.deepEqual(extractTestsWithWarnings("it('a', () => {})", 'a.test.ts').warnings, []);
 });
