@@ -30,7 +30,7 @@ resolves: []
 8. **용어(Q11)**: 공통 규칙에서 "MR 은 GitLab merge request 와 GitHub pull request(PR)를 함께 가리킨다"고 한 번 정의한다. 스킬 이름 `write-mr-description`·`review-mr`은 그대로, description 에 "PR" 트리거를 더한다. 세션 시작 맥락에 `platform`이 github 면 "이 저장소: GitHub(PR, gh)" 한 줄을 넣는다.
 9. **write-mr-description GitHub 갈래**: `gh auth status`, `gh pr list --head`, `gh pr create --base --head --title --body-file`, `gh pr edit --body-file`. **스크린샷(Q12)**: GitHub 에는 PR 첨부 업로드 공개 API 가 없어 올리지 않는다. 설명에 "스크린샷: 웹에서 끌어다 놓기 — 확인 필요"와 파일 목록을 둔다.
 10. **자동 머지(Q8·Q9)**: CLAUDE.md "자동 머지 예약" 칸이 허용이고 사용자가 MR 생성을 요청했을 때만. 머지 방식은 그 칸에 적고 없으면 merge commit(`--merge`). 안전 확인 1~5 가운데 하나라도 안 맞으면 **예약하지 않고** PR 주소·이유·설정 방법만 알린다: 1) 저장소 `allow_auto_merge`와 그 머지 방식 허용 2) 기본 브랜치 필수 체크에 `team-tdd`(브랜치 보호 또는 규칙 세트) 3) PR `headRefOid` = HEAD 이고 그 SHA 의 `team-tdd` 체크가 시작됨 4) `gh pr merge <번호> --auto --<방식> --match-head-commit <HEAD>` 5) `gh pr view --json state,autoMergeRequest`로 예약 확인(`MERGED`면 즉시 머지된 것이라 바로 알린다). 1~5 확인 결과를 PR 설명이나 보고에 한 줄로 남긴다: `자동 머지 확인: auto-merge 허용 예, 방식 merge 허용 예, 필수 체크 team-tdd 있음, head <8자리> 체크 시작, 예약 결과 예약됨`.
-11. **실제 GitHub 실행 확인(Q13)**: 오너 확인 중. [Q13-자리] 결과가 오면 이 줄과 가이드의 같은 표시 자리를 고친다. 지금 보장하는 것은 로컬 구조 검사(생성 YAML 을 테스트 안 파서로 되읽어 구조 단언)다.
+11. **실제 GitHub 실행 확인(Q13)**: 실제 GitHub에서 S1~S8 확인함 — **확인 전**. 오너 답(2026-12-18): 오너가 테스트 저장소와 gh 로그인을 준비해 실제 GitHub 에서 시나리오 S1~S8(빌드·격리·결과 모음 초록, 격리 FAIL, 서비스·secret, LFS, 문서만 바뀐 PR, 기본 브랜치 push, 자동 머지 안전 확인 3가지, isolationAllowEnvError 종료 2/1)을 확인한 뒤 출시한다. 확인을 마치면 "확인 전"을 확인한 날짜로 바꾼다(이 줄, `guide/tdd.md`, `docs/getting-started.md`). 그전까지 보장하는 것은 로컬 구조 검사(생성 YAML 을 테스트 안 파서로 되읽어 구조 단언)다.
 
 ## 이유
 

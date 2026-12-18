@@ -94,7 +94,7 @@ npm run new-project -- --parent D:/work      # 만들 위치 지정
 | `project-docs/specs/` | 기준 문서(기능 정의·화면설계서 등) 원본 |
 | GitLab: `.gitlab/merge_request_templates/Default.md` / GitHub: `.github/pull_request_template.md` | MR(PR) 설명 템플릿(같은 원본) |
 | GitLab: `.gitlab-ci.yml` | 프로필별 빌드·테스트 작업과 격리 검사 작업(MR 파이프라인) |
-| GitHub: `.github/workflows/team-tdd.yml` | 같은 일을 하는 GitHub Actions 워크플로(PR). 필수 체크는 결과 모음 job `team-tdd` 하나. 실제 GitHub 실행 확인: [Q13-자리] |
+| GitHub: `.github/workflows/team-tdd.yml` | 같은 일을 하는 GitHub Actions 워크플로(PR). 필수 체크는 결과 모음 job `team-tdd` 하나. 실제 GitHub 실행 확인: 실제 GitHub에서 S1~S8 확인함 — **확인 전** |
 | `.claude/settings.json` | 마켓플레이스 안내(설치는 2절대로 직접 한다) |
 
 ---

@@ -57,7 +57,7 @@ QA 가 따로 없다고 보고 테스트를 유일한 안전장치로 다룬다.
   - 비밀값은 **Actions secrets**(설정 > Secrets and variables > Actions)로 두고 `$DB_PASSWORD`처럼 참조한다. 생성기가 `${{ secrets.DB_PASSWORD }}`로 바꾼다. `$CI_PROJECT_DIR`은 `$GITHUB_WORKSPACE`로 바꿔 주지만 그 밖의 `$CI_*`(GitLab 변수)는 GitHub 에 없어 생성 오류다. 비밀값 이름은 `CI_`로 시작하지 않게 짓는다.
   - `services`는 같은 형식(`"postgres:16"`, `{ name, alias, variables }`)이고 호스트 이름도 GitLab 과 같다(`postgres`, 또는 `alias`). Actions 는 서비스가 준비될 때까지 기다리려면 상태 확인이 있어야 해서, postgres·mysql·mariadb·redis 는 생성기가 넣고 그 밖의 이미지는 서비스 객체에 GitHub 전용 `options`(예: `"--health-cmd 'curl -f localhost' --health-interval 5s"`)를 준다. GitLab 생성기는 `options`를 빼고 경고한다. `command`·`entrypoint`는 GitHub 에서 생성 오류다.
   - `isolationAllowEnvError: true`면 격리 검사의 종료 2 만 경고 주석과 함께 통과(초록)로 보인다. 종료 1 은 실패다.
-  - 실제 GitHub 실행 확인: [Q13-자리] 지금 표준이 보장하는 것은 생성 YAML 의 로컬 구조 검사다. 첫 PR 의 Actions 결과를 확인한다.
+  - 실제 GitHub 실행 확인: 실제 GitHub에서 S1~S8 확인함 — **확인 전**(표준 출시 전에 확인한다). 그전까지 표준이 보장하는 것은 생성 YAML 의 로컬 구조 검사다. 첫 PR 의 Actions 결과를 확인한다.
 
 ## 스타일 커밋
 - 접두어 `style:`(범위를 붙여 `style(OR1):`). **동작이 바뀌지 않는** 보기 변경만: CSS·스타일 파일, 클래스 이름, 여백·색·글꼴, 마크업의 장식 요소. 화면설계서 대조에서 나온 차이를 고칠 때 주로 쓴다.
