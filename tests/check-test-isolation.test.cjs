@@ -774,3 +774,89 @@ test('시작 점검: isolation.preflight 명령이 실패하면 Red 전에 종�
   oneCycle(dir2);
   assert.equal(run(dir2).code, 0);
 });
+
+// ---------- v0.9.0 A-3·E-2: --green 은 바뀐 프로필만, --green-all, 확인한 HEAD 출력 ----------
+
+/** 프로필 여러 개로 main 에 설정을 두고 feature 브랜치로 옮긴다 */
+function makeRepoProfiles(profiles) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-iso-'));
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'user.name', 't');
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'core.autocrlf', 'false');
+  commit(dir, 'chore: 초기 설정', {
+    'tdd.config.json': JSON.stringify({ profiles }, null, 2),
+    'runner.cjs': RUNNER,
+    'README.md': 'x',
+    'web/README.md': 'web',
+  });
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  return dir;
+}
+const PA = { name: 'a', main: ['src/**'], test: ['tests/**'], red: 'node runner.cjs {each:{file}}', testCommand: 'node runner.cjs' };
+const PB = { name: 'b', dir: 'web', main: ['web/src/**'], test: ['web/tests/**'], red: 'node -e "process.exit(1)"', testCommand: 'node -e "process.exit(1)"' };
+
+test('--green 은 바뀐 파일이 있는 프로필만 Green 을 돌리고 건너뛴 프로필은 INFO 로 알린다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  oneCycle(dir);
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[a\] Green 확인/);
+  assert.match(r.out, /INFO: \[b\] .*Green 확인을 건너뜁니다/);
+  assert.doesNotMatch(r.out, /FAIL: \[b\]/);
+});
+
+test('--green-all 은 모든 프로필의 Green 을 돈다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  oneCycle(dir);
+  const r = run(dir, '--green-all');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /OK: \[a\] Green 확인/);
+  assert.match(r.out, /FAIL: \[b\] HEAD 에서 테스트가 실패합니다/);
+});
+
+test('--green-all 과 --red-only 를 함께 쓰면 사용법 오류', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const r = run(dir, '--green-all', '--red-only');
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /사용법/);
+});
+
+test('--green: 루트가 아닌 프로필은 폴더 아래 파일(glob 밖 빌드 파일 등)이 바뀌어도 바뀐 것으로 본다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  commit(dir, 'chore: web 빌드 설정', { 'web/package.json': '{}' });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL: \[b\]/);
+  assert.match(r.out, /INFO: \[a\] .*Green 확인을 건너뜁니다/);
+});
+
+test('--green: tdd.config.json 이 바뀌면 모든 프로필의 Green 을 돈다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  commit(dir, 'chore: 설정 변경', { 'tdd.config.json': JSON.stringify({ profiles: [PA, PB] }) });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL: \[b\]/);
+});
+
+test('--green --profile 은 바뀜과 상관없이 그 프로필을 돈다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  oneCycle(dir);
+  const r = run(dir, '--green', '--profile', 'b');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL: \[b\]/);
+});
+
+test('통과 줄에 확인한 HEAD 와 기준의 짧은 해시를 적는다', () => {
+  const dir = makeRepo();
+  oneCycle(dir);
+  const head = git(dir, 'rev-parse', 'HEAD').slice(0, 8);
+  const base = git(dir, 'rev-parse', 'main').slice(0, 8);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, new RegExp(`OK: 테스트 격리 검사 통과 \\(HEAD ${head}, 기준 main ${base}\\)`));
+  commit(dir, 'test: b 테스트', { 'tests/b.txt': 'expect:bye' });
+  const ro = run(dir, '--red-only');
+  assert.match(ro.out, new RegExp(`HEAD ${git(dir, 'rev-parse', 'HEAD').slice(0, 8)}`));
+});
