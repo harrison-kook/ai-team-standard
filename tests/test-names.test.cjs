@@ -259,3 +259,11 @@ test('Java·Kotlin: @Nested 클래스 이름(한글 포함)을 경로에 넣는�
   const kt = 'class OrderTest {\n  @Nested\n  inner class 취소 {\n    @Test\n    fun `권한 없는 사용자는 거부`() {}\n  }\n}\n';
   assert.deepEqual(names(extractTests(kt, 'OrderTest.kt')), ['OrderTest::취소::권한 없는 사용자는 거부']);
 });
+
+test('B-11 Java: 일반 @Test 의 @DisplayName 은 {} ·{index} 가 있어도 글자 그대로(동적 아님), 매개변수·반복·템플릿 테스트만 동적', () => {
+  const t = extractTests('class T {\n  @Test\n  @DisplayName("응답 {} 확인")\n  void a() {}\n\n  @Test\n  @DisplayName("{index} 번째 고정")\n  void b() {}\n\n  @ParameterizedTest\n  @DisplayName("빈 괄호 {} 는 자리표시자가 아님")\n  void c(int q) {}\n\n  @TestTemplate\n  @DisplayName("템플릿 {displayName}")\n  void d() {}\n}\n', 'T.java');
+  assert.equal(byName(t, 'T::응답 {} 확인').dynamic, false);
+  assert.equal(byName(t, 'T::{index} 번째 고정').dynamic, false);
+  assert.equal(byName(t, 'T::빈 괄호 {} 는 자리표시자가 아님').dynamic, false);
+  assert.equal(byName(t, 'T::템플릿 {displayName}').dynamic, true);
+});
