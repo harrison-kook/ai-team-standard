@@ -116,3 +116,12 @@ test('마켓플레이스 주소 입력란은 카탈로그의 기본값(표준 �
   const html = fs.readFileSync(path.join(DIR, 'ui.html'), 'utf8');
   assert.match(html, /\$\('marketplaceUrl'\)\.value = data\.defaultMarketplaceUrl \|\| ''/);
 });
+
+test('만든 뒤 안내(remoteHint): 플랫폼별 원격 저장소 안내, GitHub 는 workflow 권한', () => {
+  const { remoteHint } = require(path.join(DIR, 'ui-logic.cjs'));
+  assert.match(remoteHint('gitlab'), /GitLab 원격 저장소는 직접 만들어/);
+  assert.doesNotMatch(remoteHint('gitlab'), /GitHub/);
+  assert.match(remoteHint('github'), /GitHub 원격 저장소는 직접 만들어/);
+  assert.match(remoteHint('github'), /gh auth refresh -s workflow/);
+  assert.match(remoteHint(undefined), /GitLab/, '없으면 GitLab');
+});

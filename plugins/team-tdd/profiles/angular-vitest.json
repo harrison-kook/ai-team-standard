@@ -9,6 +9,7 @@
   "run": "npm start",
   "red": "npx ng test --watch=false {each:--include={file}}",
   "redInclude": ["**/*.spec.ts"],
+  "isolation": { "requirePaths": ["node_modules"] },
   "ci": {
     "image": "node:22",
     "variables": { "npm_config_cache": "$CI_PROJECT_DIR/.npm", "NG_CLI_ANALYTICS": "false" },

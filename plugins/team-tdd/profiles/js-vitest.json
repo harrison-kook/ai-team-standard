@@ -9,6 +9,7 @@
   "run": "npm run dev",
   "red": "npx vitest run {each:{file}}",
   "redInclude": ["**/*.test.*", "**/*.spec.*"],
+  "isolation": { "requirePaths": ["node_modules"] },
   "ci": {
     "image": "node:22",
     "variables": { "npm_config_cache": "$CI_PROJECT_DIR/.npm" },

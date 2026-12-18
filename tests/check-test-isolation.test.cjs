@@ -652,3 +652,370 @@ test('건너뛴 테스트 이름을 모두 찾았으면 "(이름 일부만)" 을
   assert.match(mixed.out, /OK: \[p\] Red 확인/, mixed.out);
   assert.match(mixed.out, /INFO: \[p\] .*건너뛴 테스트 2개.*a1.*\(이름 일부만\)/);
 });
+
+// ---------- v0.9.0 A-6·A-7: 지운 테스트 파일의 fatal 메시지, checkout 훅(LFS) ----------
+
+test('한 순환에서 더했다가 지운 테스트 파일이 있어도 fatal: path ... does not exist 가 찍히지 않는다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub', 'src/b.txt': 'stub' });
+  commit(dir, 'test: a·b 테스트', { 'tests/a.txt': 'expect:hello', 'tests/b.txt': 'expect:bye' });
+  fs.rmSync(path.join(dir, 'tests/b.txt'));
+  commit(dir, 'test: b 테스트는 빼기', {});
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인/);
+  assert.doesNotMatch(r.out, /fatal:/);
+});
+
+test('checkout 훅(예: git-lfs 없는 환경의 LFS post-checkout 훅)이 실패해도 격리 검사의 checkout 은 훅을 돌리지 않는다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const hook = path.join(dir, '.git', 'hooks', 'post-checkout');
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, "#!/bin/sh\necho \"This repository is configured for Git LFS but 'git-lfs' was not found on your path.\" >&2\nexit 1\n");
+  fs.chmodSync(hook, 0o755);
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인/);
+  assert.match(r.out, /OK: \[p\] Green 확인/);
+  assert.doesNotMatch(r.out, /configured for Git LFS/);
+  assert.equal(git(dir, 'branch', '--show-current'), 'feature', '원래 브랜치로 돌아온다');
+});
+
+// ---------- v0.9.0 A-1·A-2·A-5: 격리 검사 환경변수, clean, 시작 점검 ----------
+
+/** 스텁 → 테스트 → 구현 한 순환 */
+function oneCycle(dir) {
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+}
+
+test('isolation.env 는 Red 단계 명령에만 환경변수로 넘기고(--green 에는 넣지 않는다) 출력에는 이름만 보인다', () => {
+  const dir = makeRepo({
+    red: `node -e "process.exit(process.env.ISO_FLAG === 'on-xyz' ? 0 : 5)" && node runner.cjs {each:{file}}`,
+    testCommand: `node -e "process.exit(process.env.ISO_FLAG ? 7 : 0)" && node runner.cjs`,
+    isolation: { env: { ISO_FLAG: 'on-xyz' } },
+  });
+  oneCycle(dir);
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인/);
+  assert.match(r.out, /OK: \[p\] Green 확인/);
+  assert.match(r.out, /ISO_FLAG/, '적용한 환경변수 이름');
+  assert.doesNotMatch(r.out, /on-xyz/, '값은 보이지 않는다');
+});
+
+const CLEAN_LOG = `node -e "require('fs').appendFileSync('clean.log', 'x\\n')"`;
+const cleanCount = (dir) => (fs.existsSync(path.join(dir, 'clean.log')) ? fs.readFileSync(path.join(dir, 'clean.log'), 'utf8').trim().split('\n').length : 0);
+
+test('clean 은 Red checkout 마다 compile 앞에, --green 에서는 testCommand 앞에 돈다', () => {
+  const dir = makeRepo({ clean: CLEAN_LOG, compile: `node -e "process.exit(require('fs').existsSync('clean.log') ? 0 : 9)"` });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(cleanCount(dir), 1, 'Red 순환 1개');
+  const g = run(dir, '--green');
+  assert.equal(g.code, 0, g.out);
+  assert.equal(cleanCount(dir), 3, 'Red 1 + Green 1 더');
+});
+
+test('isolation.clean 이 있으면 프로필 clean 대신 쓴다', () => {
+  const dir = makeRepo({ clean: 'node -e "process.exit(1)"', isolation: { clean: CLEAN_LOG } });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(cleanCount(dir), 1);
+});
+
+const RED_MARK = `node -e "require('fs').writeFileSync('red-ran', '')" && node runner.cjs {each:{file}}`;
+
+test('clean 실행기를 찾을 수 없으면 이유를 보이고 Red 를 돌리지 않고 종료 2', () => {
+  const dir = makeRepo({ clean: 'no-such-cleaner-xyz -q clean', red: RED_MARK });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /clean 실행기 no-such-cleaner-xyz.*찾을 수 없습니다/);
+  assert.ok(!fs.existsSync(path.join(dir, 'red-ran')), 'Red 명령을 돌리지 않는다');
+});
+
+test('clean 이 실패하면 ERROR(환경 오류) 종료 2', () => {
+  const dir = makeRepo({ clean: 'node -e "process.exit(1)"', red: RED_MARK });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /ERROR: \[p\] clean 실패/);
+  assert.ok(!fs.existsSync(path.join(dir, 'red-ran')));
+});
+
+test('시작 점검: isolation.requirePaths 의 경로가 없으면 checkout·Red 전에 종료 2, 있으면 통과', () => {
+  const dir = makeRepo({ red: RED_MARK, isolation: { requirePaths: ['node_modules'] } });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /ERROR: \[p\] 시작 점검.*node_modules/);
+  assert.ok(!fs.existsSync(path.join(dir, 'red-ran')), 'Red 명령을 돌리지 않는다');
+  fs.mkdirSync(path.join(dir, 'node_modules'));
+  const ok = run(dir);
+  assert.equal(ok.code, 0, ok.out);
+});
+
+test('시작 점검: isolation.preflight 명령이 실패하면 Red 전에 종료 2, 성공하면 통과', () => {
+  const dir = makeRepo({ red: RED_MARK, isolation: { preflight: ['node -e "process.exit(0)"', 'node -e "process.exit(3)"'] } });
+  oneCycle(dir);
+  const r = run(dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /ERROR: \[p\] 시작 점검 실패/);
+  assert.ok(!fs.existsSync(path.join(dir, 'red-ran')));
+  const dir2 = makeRepo({ isolation: { preflight: ['node -e "process.exit(0)"'] } });
+  oneCycle(dir2);
+  assert.equal(run(dir2).code, 0);
+});
+
+// ---------- v0.9.0 A-3·E-2: --green 은 바뀐 프로필만, --green-all, 확인한 HEAD 출력 ----------
+
+/** 프로필 여러 개로 main 에 설정을 두고 feature 브랜치로 옮긴다 */
+function makeRepoProfiles(profiles) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tdd-iso-'));
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'user.name', 't');
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'core.autocrlf', 'false');
+  commit(dir, 'chore: 초기 설정', {
+    'tdd.config.json': JSON.stringify({ profiles }, null, 2),
+    'runner.cjs': RUNNER,
+    'README.md': 'x',
+    'web/README.md': 'web',
+  });
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  return dir;
+}
+const PA = { name: 'a', main: ['src/**'], test: ['tests/**'], red: 'node runner.cjs {each:{file}}', testCommand: 'node runner.cjs' };
+const PB = { name: 'b', dir: 'web', main: ['web/src/**'], test: ['web/tests/**'], red: 'node -e "process.exit(1)"', testCommand: 'node -e "process.exit(1)"' };
+
+test('--green 은 바뀐 파일이 있는 프로필만 Green 을 돌리고 건너뛴 프로필은 INFO 로 알린다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  oneCycle(dir);
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[a\] Green 확인/);
+  assert.match(r.out, /INFO: \[b\] .*Green 확인을 건너뜁니다/);
+  assert.doesNotMatch(r.out, /FAIL: \[b\]/);
+});
+
+test('--green-all 은 모든 프로필의 Green 을 돈다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  oneCycle(dir);
+  const r = run(dir, '--green-all');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /OK: \[a\] Green 확인/);
+  assert.match(r.out, /FAIL: \[b\] HEAD 에서 테스트가 실패합니다/);
+});
+
+test('--green-all 과 --red-only 를 함께 쓰면 사용법 오류', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  const r = run(dir, '--green-all', '--red-only');
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /사용법/);
+});
+
+test('--green: 루트가 아닌 프로필은 폴더 아래 파일(glob 밖 빌드 파일 등)이 바뀌어도 바뀐 것으로 본다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  commit(dir, 'chore: web 빌드 설정', { 'web/package.json': '{}' });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL: \[b\]/);
+  assert.match(r.out, /INFO: \[a\] .*Green 확인을 건너뜁니다/);
+});
+
+test('--green: tdd.config.json 이 바뀌면 모든 프로필의 Green 을 돈다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  commit(dir, 'chore: 설정 변경', { 'tdd.config.json': JSON.stringify({ profiles: [PA, PB] }) });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL: \[b\]/);
+});
+
+test('--green --profile 은 바뀜과 상관없이 그 프로필을 돈다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  oneCycle(dir);
+  const r = run(dir, '--green', '--profile', 'b');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL: \[b\]/);
+});
+
+test('통과 줄에 확인한 HEAD 와 기준의 짧은 해시를 적는다', () => {
+  const dir = makeRepo();
+  oneCycle(dir);
+  const head = git(dir, 'rev-parse', 'HEAD').slice(0, 8);
+  const base = git(dir, 'rev-parse', 'main').slice(0, 8);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, new RegExp(`OK: 테스트 격리 검사 통과 \\(HEAD ${head}, 기준 main ${base}\\)`));
+  commit(dir, 'test: b 테스트', { 'tests/b.txt': 'expect:bye' });
+  const ro = run(dir, '--red-only');
+  assert.match(ro.out, new RegExp(`HEAD ${git(dir, 'rev-parse', 'HEAD').slice(0, 8)}`));
+});
+
+// ---------- v0.9.0 A-4: 주석·공백만 바뀐 기존 테스트, 회귀 가드 test(guard) ----------
+
+function cycleWithNote(dir) {
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello\n# 메모 하나\n' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+}
+
+test('구현 이후 test: 가 기존 테스트의 주석·공백만 고치면 WARN 이 아니라 INFO', () => {
+  const dir = makeRepo();
+  cycleWithNote(dir);
+  commit(dir, 'test: 주석 고침', { 'tests/a.txt': 'expect:hello\n#   메모 둘\n\n' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /WARN: 기존 테스트 변경/);
+  assert.match(r.out, /INFO: 기존 테스트 주석·공백만 변경 .*tests\/a\.txt/);
+});
+
+test('주석이 아닌 줄을 고치면 여전히 WARN', () => {
+  const dir = makeRepo();
+  cycleWithNote(dir);
+  commit(dir, 'test: 기대값 고침', { 'tests/a.txt': 'expect:bye\n# 메모 하나\n' });
+  const r = run(dir);
+  assert.match(r.out, /WARN: 기존 테스트 변경 .*tests\/a\.txt/);
+  assert.doesNotMatch(r.out, /주석·공백만/);
+});
+
+test('isolation.commentPrefixes 로 주석 접두어를 바꾼다', () => {
+  const dir = makeRepo({ isolation: { commentPrefixes: [';'] } });
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello\n; 메모\n' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: 주석 고침', { 'tests/a.txt': 'expect:hello\n; 메모 둘\n' });
+  const r = run(dir);
+  assert.match(r.out, /INFO: 기존 테스트 주석·공백만 변경/);
+  assert.doesNotMatch(r.out, /WARN: 기존 테스트 변경/);
+});
+
+test('회귀 가드 test(guard): 는 Red 대상이 아니다 — 뒤에 구현이 없으면 WARN 없이 INFO', () => {
+  const dir = makeRepo();
+  oneCycle(dir);
+  commit(dir, 'test(guard): a 회귀 가드', { 'tests/g.txt': 'expect:hello' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /INFO: 회귀 가드 test .*tests\/g\.txt/);
+  assert.doesNotMatch(r.out, /WARN/);
+});
+
+test('회귀 가드 test(OR1,guard): 뒤에 구현 커밋이 오면 FAIL 이 아니라 Red 확인할 test 가 없다는 WARN', () => {
+  const dir = makeRepo();
+  oneCycle(dir);
+  commit(dir, 'test(OR1,guard): a 회귀 가드', { 'tests/g.txt': 'expect:hello' });
+  commit(dir, 'feat: b 구현', { 'src/b.txt': 'b' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /FAIL/);
+  assert.match(r.out, /INFO: 회귀 가드 test/);
+  assert.match(r.out, /WARN: 회귀 가드 test 뒤 구현 커밋 .*Red 를 확인할 test 가 없습니다/);
+});
+
+test('구현 전 순환의 가드 test 는 Red 대상에서 빠진다', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub', 'src/k.txt': 'keep' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello' });
+  commit(dir, 'test(guard): k 가드', { 'tests/k.txt': 'expect:keep' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[p\] Red 확인 \([0-9a-f]{8}, 대상 1개, 실패 1 \/ 통과 0\)/);
+});
+
+test('가드 표시여도 기존 테스트의 줄을 지우거나 고치면 WARN 은 그대로', () => {
+  const dir = makeRepo();
+  cycleWithNote(dir);
+  commit(dir, 'test(guard): 가드인 척', { 'tests/a.txt': 'expect:anything\n' });
+  const r = run(dir);
+  assert.match(r.out, /WARN: 기존 테스트 변경 .*tests\/a\.txt/);
+});
+
+// ---------- v0.9.0 QA: 파일 이동(M1), 기준 없음(M2), 루트 빌드 파일(S6), 주석 판정(S8), --green·--green-all(N5) ----------
+
+test('--green: 프로필 밖으로 옮긴 파일(rename)도 옛 경로의 프로필을 바뀐 것으로 본다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+  git(dir, 'mv', 'web/README.md', 'docs/README.md');
+  git(dir, 'commit', '-q', '-m', 'chore: 문서 옮김');
+  const r = run(dir, '--green');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL: \[b\]/);
+  assert.doesNotMatch(r.out, /INFO: \[b\] .*건너뜁니다/);
+});
+
+test('기준 브랜치가 없으면 스택 트레이스 없이 원격·첫 push 를 확인하라는 ERROR 와 종료 2', () => {
+  const dir = makeRepo();
+  oneCycle(dir);
+  const r = spawnSync(process.execPath, [SCRIPT, 'origin/main'], { cwd: dir, encoding: 'utf8' });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 2, out);
+  assert.match(out, /ERROR: 기준 origin\/main 가 없습니다/);
+  assert.match(out, /첫 push/);
+  assert.match(out, /git fetch/);
+  assert.doesNotMatch(out, /\n\s+at /, '스택 트레이스');
+});
+
+test('--green: 어느 프로필 glob·다른 프로필 폴더에도 없는 파일(루트 빌드 파일)은 루트 프로필 변경으로 본다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  commit(dir, 'chore: 루트 빌드 설정', { 'pom.xml': '<project/>' });
+  const r = run(dir, '--green');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /OK: \[a\] Green 확인/);
+  assert.match(r.out, /INFO: \[b\] .*건너뜁니다/);
+});
+
+test('--green: 다른 프로필 폴더 아래 파일은 루트 프로필 변경이 아니다', () => {
+  const dir = makeRepoProfiles([PA, PB]);
+  commit(dir, 'chore: web 빌드 설정', { 'web/vite.config.js': 'x' });
+  const r = run(dir, '--green');
+  assert.match(r.out, /INFO: \[a\] .*건너뜁니다/);
+});
+
+test('--green 과 --green-all 을 함께 쓰면 사용법 오류(종료 2), 사용법에 함께 쓸 수 없다고 적는다', () => {
+  const dir = makeRepo();
+  oneCycle(dir);
+  const r = run(dir, '--green', '--green-all');
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /사용법/);
+  assert.match(r.out, /--green.*--green-all.*함께 쓸 수 없/);
+});
+
+test('주석 판정 기본값: "--" 로 시작하는 줄 변경은 주석으로 보지 않는다(WARN, SQL 은 commentPrefixes 로)', () => {
+  const dir = makeRepo();
+  commit(dir, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(dir, 'test: a 테스트', { 'tests/a.txt': 'expect:hello\n--count\n' });
+  commit(dir, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(dir, 'test: 줄 고침', { 'tests/a.txt': 'expect:hello\n--count=2\n' });
+  const r = run(dir);
+  assert.match(r.out, /WARN: 기존 테스트 변경 .*tests\/a\.txt/);
+  assert.doesNotMatch(r.out, /주석·공백만/);
+});
+
+test('주석 판정: "*" 로 시작하는 줄은 /* 블록 안일 때만 주석(블록 밖 "* 항목" 변경은 WARN)', () => {
+  const inside = makeRepo();
+  commit(inside, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(inside, 'test: a 테스트', { 'tests/a.txt': 'expect:hello\n/*\n * 메모 하나\n */\n' });
+  commit(inside, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(inside, 'test: 주석 고침', { 'tests/a.txt': 'expect:hello\n/*\n * 메모 둘\n */\n' });
+  const ri = run(inside);
+  assert.match(ri.out, /INFO: 기존 테스트 주석·공백만 변경/, ri.out);
+  assert.doesNotMatch(ri.out, /WARN: 기존 테스트 변경/);
+
+  const outside = makeRepo();
+  commit(outside, 'chore: 스텁', { 'src/a.txt': 'stub' });
+  commit(outside, 'test: a 테스트', { 'tests/a.txt': 'expect:hello\n* 항목 하나\n' });
+  commit(outside, 'feat: a 구현', { 'src/a.txt': 'hello' });
+  commit(outside, 'test: 항목 고침', { 'tests/a.txt': 'expect:hello\n* 항목 둘\n' });
+  const ro = run(outside);
+  assert.match(ro.out, /WARN: 기존 테스트 변경 .*tests\/a\.txt/);
+});

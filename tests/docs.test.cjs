@@ -447,3 +447,407 @@ test('종료 2 허용: tdd.md 는 isolation·건너뛰기를 먼저, isolationAl
   assert.match(review, /isolationAllowEnvError/);
   assert.match(review, /로컬 Red 결과/);
 });
+
+// ---------- v0.9.0: init-project 가 clean·isolation 을 프리셋에서 가져오고 mvnw→mvn 치환에 clean 을 넣는다 ----------
+
+test('init-project: 프리셋에서 clean·isolation 을 가져오고 mvnw 없는 저장소는 clean 도 mvn 으로 바꾼다', () => {
+  const s = read('skills/init-project/SKILL.md');
+  assert.match(s, /`compile`·`clean`·`red`/);
+  assert.match(s, /`isolation`/);
+  assert.match(s, /`mvn -q clean`/);
+  assert.match(s, /`testCommand`·`buildCommand`·`red`·`run`·`clean`/, '갱신 모드 비교 대상');
+});
+
+// ---------- v0.9.0 A(문서): 격리 검사 새 설정·옵션 안내 ----------
+
+test('guide/tdd.md: 격리 검사 새 설정(clean·env·requirePaths·preflight·commentPrefixes)과 --green-all·test(guard)·주석만 INFO 를 안내한다', () => {
+  const s = read('templates/project-docs/guide/tdd.md');
+  for (const k of ['`clean`', 'isolation.env', 'requirePaths', 'preflight', 'commentPrefixes', '--green-all', 'test(guard):', 'test(OR1,guard):', '주석·공백만', 'SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS'])
+    assert.ok(s.includes(k), k);
+  assert.match(s, /바뀐 (파일이 있는 )?프로필만/, '--green 기본 범위');
+});
+
+test('new-feature 7단계·review-mr 1항목: --green 은 바뀐 프로필만, 전체는 --green-all', () => {
+  const step = section(read('skills/new-feature/SKILL.md'), '7. **점검**').split('\n8. ')[0];
+  assert.match(step, /바뀐 프로필만/);
+  assert.match(step, /--green-all/);
+  const r = read('skills/review-mr/SKILL.md');
+  assert.match(r, /바뀐 프로필만/);
+  assert.match(r, /--green-all/);
+  assert.match(r, /회귀 가드/);
+  assert.match(r, /주석·공백만/);
+});
+
+// ---------- v0.9.0 B: 병렬 라인 DB 규칙 ----------
+
+test('guide/tdd.md: 병렬 라인 DB 규칙 절(마이그레이션 버전 실제 시각·머지 직전 확인·clean·공유 DB·라인별 DB·고정 ID·커넥션 풀)', () => {
+  const s = section(read('templates/project-docs/guide/tdd.md'), '## 병렬 라인 DB 규칙').split('\n## ')[0];
+  assert.match(s, /실제 시각/);
+  assert.match(s, /정각/);
+  assert.match(s, /머지 직전/);
+  assert.match(s, /main 의? ?최신/);
+  assert.match(s, /clean/);
+  assert.match(s, /스텁 시그니처 확인 전/);
+  assert.match(s, /공유 테스트 DB/);
+  assert.match(s, /라인(마다|별)/);
+  assert.match(s, /고정 ID/);
+  assert.match(s, /커넥션 풀/);
+  assert.match(s, /maximum-pool-size/);
+});
+
+test('db-script·sync-with-main·new-feature 4단계: 병렬 라인 DB 규칙을 가리킨다', () => {
+  const db = read('skills/db-script/SKILL.md');
+  assert.match(db, /병렬 라인 DB 규칙/);
+  assert.match(db, /마이그레이션/);
+  assert.match(read('skills/sync-with-main/SKILL.md'), /마이그레이션 버전/);
+  const step4 = section(read('skills/new-feature/SKILL.md'), '4. **스텁**').split('\n5. ')[0];
+  assert.match(step4, /공유 테스트 DB/);
+});
+
+// ---------- v0.9.0 C: new-feature 착수 ----------
+
+test('new-feature: 저장소 전체 충돌 후보 검색, 화면 공통 기본 동작, 테스트 게이트 미정 동작', () => {
+  const s = read('skills/new-feature/SKILL.md');
+  const step1 = section(s, '1. **식별자·명세 확인**').split('\n2. ')[0];
+  assert.match(step1, /저장소 전체/);
+  assert.match(step1, /git grep/);
+  assert.match(step1, /충돌 후보/);
+  const checklist = section(s, '## 화면 기능 미결 체크리스트').split('\n## ')[0];
+  assert.match(checklist, /공통 기본 동작/);
+  assert.match(checklist, /로딩/);
+  assert.match(checklist, /포커스/);
+  const step5 = section(s, '5. **테스트**').split('\n6. ')[0];
+  assert.match(step5, /정하지 않은 동작/);
+  assert.match(step5, /feat 전/);
+  assert.match(step5, /결정 한 줄/);
+  assert.match(section(s, '## 멈춤 지점'), /테스트 게이트 미정 동작/);
+});
+
+test('test-writer 에이전트: 보고에 정하지 않은 동작 목록과 미결 초안(docs: 커밋)', () => {
+  const report = section(read('agents/test-writer.md'), '## 끝낼 때 보고');
+  assert.match(report, /정하지 않은 동작/);
+  assert.match(report, /미결 초안/);
+  assert.match(report, /docs:/);
+});
+
+// ---------- v0.9.0 D: test-writer·QA 지침 ----------
+
+test('write-spec-tests: findBy/waitFor, HTTP 결과, 결정 허용 범위, 성질 보존, 미결 초안 docs: 커밋, 프레임워크 주의(csrf)', () => {
+  const s = read('skills/write-spec-tests/SKILL.md');
+  assert.match(s, /findBy/);
+  assert.match(s, /waitFor/);
+  assert.match(s, /HTTP 결과/);
+  assert.match(s, /허용 범위/);
+  assert.match(s, /성질/);
+  assert.match(s, /`docs:`/);
+  assert.match(s, /csrf\(\)/);
+  assert.match(s, /고정 ID/);
+});
+
+test('review-mr: 결정 허용 범위·테스트끼리 같은 규칙, 기대값 변경 시 성질 보존', () => {
+  const s = read('skills/review-mr/SKILL.md');
+  assert.match(s, /허용 범위/);
+  assert.match(s, /성질/);
+});
+
+// ---------- v0.9.0 E: MR 템플릿·review-mr ----------
+
+test('MR 템플릿: 새 필수 환경변수, 구현 뒤 test 커밋과 이유, 기존 테스트 변경 종류와 근거 결정', () => {
+  const s = read('templates/gitlab/merge_request_templates/Default.md');
+  assert.match(s, /^## 새 필수 환경변수/m);
+  assert.match(s, /알릴 대상/);
+  assert.match(s, /구현 뒤 test 커밋과 그 이유/);
+  assert.match(s, /기존 테스트 변경.*대기 방식.*기대값.*근거 결정/);
+  assert.match(read('skills/write-mr-description/SKILL.md'), /새 필수 환경변수/);
+});
+
+test('review-mr: 격리 확인 HEAD 와 MR HEAD 가 다를 때 규칙(--no-merges, 재사용)', () => {
+  const s = read('skills/review-mr/SKILL.md');
+  assert.match(s, /git log --no-merges <확인 HEAD>\.\.<MR HEAD>/);
+  assert.match(s, /재사용/);
+  assert.match(s, /충돌 해결/);
+});
+
+// ---------- v0.9.0: 팀원 시작 안내 문서(docs/getting-started.md) ----------
+
+const REPO = path.resolve(__dirname, '..');
+const readRepo = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
+
+test('시작 안내: README 맨 위에 "처음이면 여기부터" 링크', () => {
+  const head = readRepo('README.md').split('\n').slice(0, 5).join('\n');
+  assert.match(head, /처음이면 여기부터/);
+  assert.match(head, /docs\/getting-started\.md/);
+});
+
+test('시작 안내: 준비물부터 첫 기능 MR·여러 라인·자주 막히는 곳·Orca(선택)까지 절이 있다', () => {
+  const s = readRepo('docs/getting-started.md');
+  for (const h of ['준비물', '플러그인 설치', '프로젝트 시작', '첫 기능', '매일 쓰는 규칙', '여러 사람', '자주 막히는 곳', 'Orca']) assert.match(s, new RegExp(`^## .*${h}`, 'm'), h);
+  assert.match(s, /^## .*Orca.*선택/m, 'Orca 는 선택');
+});
+
+test('시작 안내: 설치·확인 명령과 v0.9.0 옵션이 실제 이름으로 있다', () => {
+  const s = readRepo('docs/getting-started.md');
+  for (const k of [
+    'claude plugin marketplace add',
+    'claude plugin install team-tdd@ai-team-standard',
+    'claude plugin list',
+    'glab auth login',
+    'git config --global user.name',
+    'node --version',
+    '--red-only',
+    '--green-all',
+    'test(guard):',
+    '--auto-merge',
+    'GIT_LFS_SKIP_SMUDGE',
+    'SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS',
+    'curl',
+    'tdd.config.json',
+  ])
+    assert.ok(s.includes(k), k);
+  assert.match(s, /사람이 할 일/);
+  assert.match(s, /Claude 가 할 일/);
+});
+
+test('시작 안내: 언급한 /team-tdd: 스킬이 모두 실제로 있다', () => {
+  const s = readRepo('docs/getting-started.md');
+  const names = [...new Set([...s.matchAll(/\/team-tdd:([a-z-]+)/g)].map((m) => m[1]))];
+  assert.ok(names.length >= 8, `스킬 언급이 적다: ${names.join(',')}`);
+  for (const n of names) assert.ok(fs.existsSync(path.join(PLUGIN, 'skills', n, 'SKILL.md')), n);
+});
+
+test('시작 안내: 실제 주소 대신 자리표시자를 쓴다', () => {
+  const s = readRepo('docs/getting-started.md');
+  assert.match(s, /<gitlab-host>/);
+  assert.match(s, /<group>\/<repo>/);
+  assert.doesNotMatch(s, /https?:\/\/(?!127\.0\.0\.1|localhost|<)[A-Za-z0-9]/, '실제 호스트 주소');
+});
+
+// ---------- v0.9.0 GitHub 지원(문서·스킬) ----------
+
+test('GitHub: 공통 규칙이 MR 을 GitLab MR·GitHub PR 로 한 번 정의하고 자동 머지에 gh 갈래(--match-head-commit)', () => {
+  const core = read('rules/core.md');
+  const git = section(core, '## 3.').split('\n## ')[0];
+  assert.match(git, /MR.*GitLab merge request.*GitHub pull request/);
+  assert.match(git, /gh pr create/);
+  assert.match(git, /gh pr merge --auto/);
+  assert.match(git, /--match-head-commit/);
+  assert.match(git, /glab mr create/, 'GitLab 갈래는 그대로');
+});
+
+test('GitHub: write-mr-description GitHub 갈래 — gh pr create --body-file, gh pr edit, 열린 PR 확인, 트리거에 PR', () => {
+  const s = read('skills/write-mr-description/SKILL.md');
+  const desc = s.split('\n---')[0];
+  assert.match(desc, /PR 만들어줘/);
+  assert.match(desc, /gh pr create/);
+  const gh = section(s, '## GitHub 갈래');
+  for (const k of ['gh auth status', 'gh pr list --head', 'gh pr create --base', '--body-file', 'gh pr edit', '.github/pull_request_template.md', 'Automatically delete head branches']) assert.ok(gh.includes(k), k);
+  assert.doesNotMatch(gh.split('\n## ')[0], /--description "\$\(cat/, 'GitHub 는 파일로 넘긴다');
+});
+
+test('GitHub: write-mr-description 스크린샷은 올리지 않고 "확인 필요"와 파일 목록', () => {
+  const gh = section(read('skills/write-mr-description/SKILL.md'), '## GitHub 갈래');
+  const shot = section(gh, '### 스크린샷').split('\n### ')[0];
+  assert.match(shot, /업로드.*API 가 없/);
+  assert.match(shot, /끌어다 놓기 — 확인 필요/);
+  assert.match(shot, /파일 (경로 )?목록/);
+  assert.doesNotMatch(shot, /git add|커밋해 링크/, '스크린샷을 저장소에 커밋하지 않는다');
+});
+
+test('GitHub: write-mr-description 자동 머지 안전 확인 1~5 와 결과 한 줄, 하나라도 안 맞으면 예약하지 않는다', () => {
+  const gh = section(read('skills/write-mr-description/SKILL.md'), '## GitHub 갈래');
+  const am = section(gh, '### 자동 머지 예약').split('\n### ')[0];
+  for (const k of [
+    'allow_auto_merge',
+    'required_status_checks',
+    'rules/branches/',
+    'team-tdd',
+    'headRefOid',
+    'statusCheckRollup',
+    'gh pr merge <번호> --auto',
+    '--match-head-commit <HEAD 해시>',
+    'autoMergeRequest',
+    'MERGED',
+  ])
+    assert.ok(am.includes(k), k);
+  assert.match(am, /예약하지 않고/);
+  assert.match(am, /--merge/, '머지 방식이 없으면 merge commit');
+  assert.match(am, /다시 push 하지 않/);
+  assert.match(am, /자동 머지 확인: auto-merge 허용 (예|아니오), 방식 \S+ 허용 (예|아니오), 필수 체크 team-tdd (있음|없음), head <8자리> 체크 시작, 예약 결과 \S+/);
+  assert.match(am, /CLAUDE\.md/);
+});
+
+test('GitHub: init-project 가 origin 호스트로 플랫폼을 추정하고 모르면 묻는다, 파일 표·검사가 플랫폼별', () => {
+  const s = read('skills/init-project/SKILL.md');
+  assert.match(s.split('\n---')[0], /GitHub Actions|\.github/);
+  const step1 = section(s, '## 1.').split('\n## ')[0];
+  assert.match(step1, /git remote get-url origin/);
+  assert.match(step1, /github\.com/);
+  assert.match(step1, /gitlab/);
+  assert.match(step1, /묻는다/);
+  assert.match(step1, /"platform"/);
+  const files = section(s, '## 6.').split('\n## ')[0];
+  assert.match(files, /gen-github-actions\.cjs --default-branch/);
+  assert.match(files, /\.github\/workflows\/team-tdd\.yml/);
+  assert.match(files, /\.github\/pull_request_template\.md/);
+  assert.match(files, /\{\{PLATFORM\}\}/);
+  assert.match(files, /glab ci lint.*GitLab/);
+  assert.match(s, /gh pr merge <번호> --auto --merge --match-head-commit/, '자동 머지 칸 GitHub 문구');
+});
+
+test('GitHub: team-setup 3장이 glab·gh 두 갈래(gh 설치·로그인·workflow 권한)', () => {
+  const s = read('templates/project-docs/guide/team-setup.md');
+  const tools = section(s, '## 3.').split('\n## ')[0];
+  assert.match(tools, /GitLab/);
+  assert.match(tools, /glab auth login/);
+  assert.match(tools, /winget install --id GitHub\.CLI|winget install --id GitHub\.cli/);
+  assert.match(tools, /gh auth login/);
+  assert.match(tools, /gh auth refresh -s workflow/);
+  assert.match(tools, /PR 만들어줘/);
+});
+
+test('GitHub: tdd.md 생성 CI 가 두 갈래(.github/workflows/team-tdd.yml, 손 작업은 다른 워크플로 파일), 비밀값은 Actions secrets, $CI_* 는 GitHub 에서 오류', () => {
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  const ci = section(tdd, '## 생성 CI 확장 지점').split('\n## ')[0];
+  assert.match(ci, /\.github\/workflows\/team-tdd\.yml/);
+  assert.match(ci, /다른 워크플로 파일/);
+  assert.match(ci, /Actions secrets/);
+  assert.match(ci, /\$\{\{ secrets\./);
+  assert.match(ci, /\$CI_PROJECT_DIR/);
+  assert.match(ci, /team-tdd.*필수 체크|필수 체크.*team-tdd/);
+  assert.match(ci, /options/, '서비스 준비 확인 options(GitHub 전용)');
+  assert.match(ci, /실제 GitHub에서 S1~S8 확인함\(2026-12-18\)/, '실제 GitHub 실행 확인(Q13) 날짜');
+  assert.doesNotMatch(ci, /확인 전/);
+  assert.doesNotMatch(ci, /\[Q13-자리\]/);
+});
+
+test('GitHub: 시작 안내가 두 갈래(gh 준비물·설치·로그인·workflow 권한, PR 만들기·자동 머지, 스크린샷)', () => {
+  const s = readRepo('docs/getting-started.md');
+  for (const k of ['gh (GitHub CLI)', 'winget install --id GitHub.cli', 'brew install gh', 'gh auth login', 'gh auth status', 'gh auth refresh -s workflow', 'gh pr create', '--match-head-commit', '.github/workflows/team-tdd.yml', 'Actions secrets'])
+    assert.ok(s.includes(k), k);
+  assert.match(s, /표준\(플러그인\) 저장소.*프로젝트 저장소|프로젝트 저장소.*표준\(플러그인\) 저장소/, '두 저장소 자리를 나눈다');
+  assert.match(s, /GitHub.*스크린샷|스크린샷.*GitHub/);
+  assert.match(s, /실제 GitHub에서 S1~S8 확인함\(2026-12-18\)/);
+  assert.doesNotMatch(s, /\*\*확인 전\*\*/);
+  assert.doesNotMatch(s, /\[Q13-자리\]/);
+});
+
+test('GitHub: sync-with-main·after-merge·review-mr·new-project·dev-workflow 문구가 GitLab 전용이 아니다', () => {
+  assert.match(read('skills/sync-with-main/SKILL.md').split('\n---')[0], /This branch is out-of-date/);
+  assert.match(read('skills/after-merge/SKILL.md').split('\n---')[0], /MR\(PR\)/);
+  assert.match(read('skills/review-mr/SKILL.md').split('\n---')[0], /MR\(PR\)/);
+  assert.match(read('skills/new-project/SKILL.md'), /GitLab 또는 GitHub/);
+  assert.match(read('templates/project-docs/guide/dev-workflow.md'), /GitHub 는 PR 의 Actions|PR 의 GitHub Actions/);
+});
+
+test('GitHub 결정: 실제 GitHub 실행 확인(Q13)은 S1~S8, 확인 날짜 2026-12-18', () => {
+  const s = readRepo('docs/decisions/20261218-standard-github-support.md');
+  const q13 = s.split('\n').find((l) => /Q13/.test(l) && /실제 GitHub 실행 확인/.test(l));
+  assert.ok(q13, 'Q13 줄');
+  assert.match(q13, /실제 GitHub에서 S1~S8 확인함\(2026-12-18\)/);
+  assert.doesNotMatch(q13, /\*\*확인 전\*\*/);
+  assert.doesNotMatch(s, /\[Q13-자리\]/);
+});
+
+test('GitHub 자동 머지(실제 확인 반영): 3단계는 이 SHA 의 첫 job 이 생기면 예약, team-tdd 체크는 앞 job 이 끝난 뒤 생긴다, 5단계 MERGED 는 team-tdd 가 이미 성공이었으면 정상', () => {
+  const gh = section(read('skills/write-mr-description/SKILL.md'), '## GitHub 갈래');
+  const am = section(gh, '### 자동 머지 예약').split('\n### ')[0];
+  const step3 = am.split('\n3. ')[1].split('\n4. ')[0];
+  assert.match(step3, /changes/);
+  assert.match(step3, /team-tdd.*(끝난 뒤|마지막에) 생긴다/);
+  const step5 = am.split('\n5. ')[1].split('\n\n')[0];
+  assert.match(step5, /MERGED/);
+  assert.match(step5, /이미 성공/);
+  assert.match(step5, /정상/);
+  assert.match(am, /예약 결과 (예약됨|즉시 머지됨)/);
+  assert.match(am, /즉시 머지됨/);
+});
+
+// ---------- v0.9.0 QA 문서 ----------
+
+test('QA M2·S1·S3·M3: 시작 안내 3절은 원격 만들기 → remote add → 사람이 첫 push, 의존성 설치·lock 파일, 폴더 열기·기준 문서 커밋 순서', () => {
+  const s = readRepo('docs/getting-started.md');
+  const start = section(s, '## 3.').split('\n## 4.')[0];
+  assert.doesNotMatch(start, /Claude 에게 허락해서 시킨다/, 'hook 이 Claude 의 기본 브랜치 push 를 막는다');
+  const iRemote = start.indexOf('원격 저장소를 만든다');
+  const iAdd = start.indexOf('git remote add origin');
+  const iPush = start.indexOf('git push -u origin <기본 브랜치>');
+  assert.ok(iRemote >= 0 && iRemote < iAdd && iAdd < iPush, '원격 만들기 → remote add → 첫 push 순서');
+  assert.match(start, /첫 push 는 사람이 직접/);
+  assert.match(start, /hook 이 Claude 의 기본 브랜치 push 를 막/);
+  assert.match(start, /필수 체크.*정하기 전/);
+  assert.match(start, /npm install/);
+  assert.match(start, /package-lock\.json/);
+  assert.match(start, /만든 뒤 테스트를 돌려 본다/);
+  assert.match(start, /프로필 폴더마다 의존성/);
+  assert.match(start, /cd <폴더>/);
+  assert.match(start, /project-docs\/specs\//);
+  assert.match(start, /\.claude\/settings\.json.*마켓플레이스 주소가 있을 때만/, 'N3');
+});
+
+test('QA M2: 시작 안내 4절 앞머리에 선행 조건(원격·첫 push·의존성 설치)', () => {
+  const s = readRepo('docs/getting-started.md');
+  const head = section(s, '## 4.').split('| 단계 |')[0];
+  assert.match(head, /먼저/);
+  assert.match(head, /원격/);
+  assert.match(head, /첫 push/);
+  assert.match(head, /의존성/);
+});
+
+test('QA S2: Node 버전은 hook·스크립트 18 이상과 JS 프런트(생성 때 고른 버전, 22 이상)로 나눠 적는다', () => {
+  const s = readRepo('docs/getting-started.md');
+  const prep = section(s, '## 1.').split('\n## 2.')[0];
+  assert.match(prep, /18 이상/);
+  assert.match(prep, /22 이상/);
+  assert.match(prep, /engines/);
+});
+
+test('QA PM2: team-setup 에 빈 원격 저장소의 첫 push 는 사람이 직접(hook), 필수 체크 전에', () => {
+  const s = read('templates/project-docs/guide/team-setup.md');
+  assert.match(s, /첫 push 는 사람이 직접/);
+  assert.match(s, /hook 이 Claude 의 기본 브랜치 push 를 막/);
+  assert.match(s, /필수 체크.*정하기 전/);
+});
+
+test('QA S7: review-mr 15번·결정 E2 — 격리 확인 HEAD 재사용은 Red 에만, Green 은 MR HEAD 의 CI 결과나 --green 재실행', () => {
+  const r = read('skills/review-mr/SKILL.md');
+  const item = r.split('\n').find((l) => l.startsWith('15.'));
+  assert.match(item, /Red/);
+  assert.match(item, /Green 은 MR HEAD/);
+  assert.match(item, /--green/);
+  const d = readRepo('docs/decisions/20261218-standard-mr-template-v090.md');
+  assert.match(d, /재사용은 Red 에만/);
+  assert.match(d, /Green 은 MR HEAD/);
+});
+
+test('QA S8: 주석 기본 접두어에 * 와 -- 가 없고(* 는 /* 블록 안만) SQL 은 commentPrefixes 로 — guide·결정, skip·Disabled 추가 WARN 은 다음 판 후보', () => {
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  assert.match(tdd, /SQL.*commentPrefixes.*"--"|commentPrefixes.*"--".*SQL/);
+  assert.match(tdd, /\/\* 블록 안/);
+  const d = readRepo('docs/decisions/20261218-standard-isolation-v090.md');
+  assert.doesNotMatch(d, /기본 `\/\/` `\/\*` `\*` /);
+  assert.match(d, /\/\* 블록 안/);
+  assert.match(d, /skip.*Disabled.*다음 판/);
+});
+
+test('QA S6·M1: 결정 4번 — 루트 프로필은 어느 프로필에도 속하지 않는 파일, 옮긴 파일은 옛 경로도', () => {
+  const d = readRepo('docs/decisions/20261218-standard-isolation-v090.md');
+  const item = d.split('\n').find((l) => l.startsWith('4. '));
+  assert.match(item, /루트 프로필/);
+  assert.match(item, /어느 프로필에도 속하지 않는/);
+  assert.match(item, /옛 경로/);
+});
+
+test('QA PM1·S5·N1·S4·N2: GitHub 결정 — Node 20 경고와 다음 주 버전 후속, 서비스 env 에 최상위 변수, 캐시 키, !cancelled, persist-credentials', () => {
+  const d = readRepo('docs/decisions/20261218-standard-github-support.md');
+  assert.match(d, /Node 20/);
+  assert.match(d, /다음 주 버전/);
+  const item5 = d.split('\n').find((l) => l.startsWith('5. '));
+  assert.match(item5, /최상위 `ci\.variables`/);
+  assert.match(item5, /서비스 > 프로필 > 최상위/);
+  assert.match(d, /restore-keys/);
+  assert.match(d, /!cancelled\(\)/);
+  assert.match(d, /persist-credentials: false/);
+  assert.match(d, /TDD_ROOT_PROFILES/);
+  const tdd = read('templates/project-docs/guide/tdd.md');
+  assert.match(tdd, /최상위 `ci\.variables`/);
+});

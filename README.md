@@ -1,5 +1,7 @@
 # ai-team-standard — AI 협업 TDD 개발 표준
 
+> **처음이면 여기부터:** [docs/getting-started.md](docs/getting-started.md) — 설치부터 첫 기능 MR 까지.
+
 개발 언어와 무관하게(Java·Kotlin·.NET·Python·JavaScript/TypeScript·Flutter 등) 팀원이 Claude Code 와 **같은 규칙·같은 TDD 흐름**으로 일하게 하는 표준이다. Claude Code 플러그인 마켓플레이스이며, 플러그인 `team-tdd` 하나를 배포한다.
 
 ## 무엇을 주나
@@ -7,12 +9,13 @@
 |---|---|
 | 공통 규칙 | 세션 시작 때 자동으로 들어간다(`rules/core.md`): TDD, 가정 금지, push 허락, MR, 보안 |
 | 역할 에이전트·hook | `team-tdd:test-writer`(구현 수정 차단)·`team-tdd:implementer`(테스트 수정 차단) 서브에이전트. TDD 진행 중엔 메인 세션의 테스트·구현 수정도 막는다. 엄격 모드는 역할 세션(`AI_ROLE`). 기본 브랜치 대상 push(`git push origin main`, `"main"`, `HEAD:main`, 기본 브랜치에서 대상 없는 push, 기본 브랜치가 로컬에 있을 때 `--all`·`--branches`, 늘 `--mirror`)와, upstream 이 다른 이름의 브랜치(예: `origin/main`)일 때 대상 없는 `git push`를 막는다. 세션 시작 때 git 작성자 누락·upstream 불일치를 알린다. 한계: `git -C <다른 폴더> push`는 그 폴더가 아니라 hook 입력의 cwd 저장소로 판단한다 |
-| 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지(test→feat 순환마다, 러너의 테스트 실패 요약으로 판정 — 모듈 없음 같은 실행 실패는 오류). `--green`이면 HEAD 테스트 통과도, `--red-only`면 test: 커밋 직후(구현 전, 사람 리뷰 게이트) 새 테스트 Red 만, 출력은 요약(`--verbose` 전체). 새 테스트가 모두 건너뛰어지면(외부 의존 테스트) WARN, 프로필 `isolation`으로 격리 검사 명령을 바꾼다. 로컬과 CI 에서 |
+| 테스트 격리 검사 | 구현 커밋이 테스트를 바꿨는지, 구현 전 테스트가 실패(Red)했는지(test→feat 순환마다, 러너의 테스트 실패 요약으로 판정 — 모듈 없음 같은 실행 실패는 오류). `--green`이면 HEAD 테스트 통과도, `--red-only`면 test: 커밋 직후(구현 전, 사람 리뷰 게이트) 새 테스트 Red 만, 출력은 요약(`--verbose` 전체). 새 테스트가 모두 건너뛰어지면(외부 의존 테스트) WARN, 프로필 `isolation`으로 격리 검사 명령을 바꾼다. `--green`은 바뀐 프로필만(모두는 `--green-all`), 프로필 `clean`(Red checkout 마다·Green 전 산출물 정리), `isolation.env`(Red 단계 환경변수)·`requirePaths`·`preflight`(시작 점검), 회귀 가드 `test(guard):`, 주석·공백만 바뀐 기존 테스트는 INFO. 로컬과 CI 에서 |
 | 결정·미결 기록 | `project-docs/decisions/`·`open-issues/`에 파일 하나씩, 목록 도구 |
 | 새 프로젝트 생성 화면 | start.spring.io 처럼 백엔드·프런트·버전·DB·기준 문서·규칙을 고르면 표준 파일 + 언어별 최소 골격 + git 첫 커밋을 만든다(로컬 화면) |
 | 스킬 | `new-project`, `init-project`, `new-feature`, `write-spec-tests`, `implement-to-tests`, `record-decision`, `compare-screens`(실제 실행·화면설계서 대조), `db-script`(DDL·DML 작성, 실행은 사람), `review-mr`, `write-mr-description`, `after-merge`, `sync-with-main` |
 | 언어 프리셋 | `java-gradle`, `java-maven`, `kotlin-gradle`, `dotnet`, `python-pytest`, `js-vitest`, `js-jest`, `angular`(Karma), `angular-vitest`, `flutter` |
 | GitLab CI 생성 | 프로필마다 빌드·테스트 작업과 격리 검사 작업. 최상위 `GIT_LFS_SKIP_SMUDGE: "1"`(LFS 파일을 받지 않는다), 더할 변수는 `tdd.config.json`의 `ci.variables`. 작업별 services·variables·스크립트 앞뒤·격리 검사 이미지는 `profiles[].ci`, 그 밖은 `.gitlab-ci.local.yml`(있으면 include). 비밀값으로 보이는 변수 값은 WARN |
+| GitHub Actions 생성 | `tdd.config.json`의 `"platform": "github"` 프로젝트용. 같은 프로필로 `.github/workflows/team-tdd.yml`(바뀐 프로필 판정 `changes`, 프로필별 빌드·테스트, PR 격리 검사, 결과 모음 `team-tdd` — 필수 체크 하나), PR 템플릿, `gh` 로 PR 만들기·자동 머지 안전 확인. 변수 `$NAME` → `${{ secrets.NAME }}`. GitHub.com 만 |
 
 언어 차이는 프로젝트 루트의 **`tdd.config.json`** 하나에 모은다(테스트·구현 경로, 테스트·빌드·Red 확인·로컬 실행(`run`) 명령). 프리셋에 없는 언어도 이 파일만 채우면 쓸 수 있다.
 
@@ -25,7 +28,7 @@
    ```
    Node 18 이상과 git 만 있으면 된다(`npm install` 불필요). 화면은 127.0.0.1 에서만 열리고, 콘솔에 찍힌 토큰 주소로 연다. 끝내려면 Ctrl+C.
    고를 수 있는 모든 스택의 골격을 실제로 빌드·테스트해 확인했다: Spring Boot 4.x·3.x(Gradle), eGovFrame 5.0(Maven), ASP.NET Core(.NET 8·9·10), FastAPI(Python 3.12·3.13), React, Vue, Angular 22(Vitest), Flutter.
-3. **이미 있는 저장소**는 Claude Code 로 열고 `/team-tdd:init-project` — 언어를 감지하고 질문한 뒤 `tdd.config.json`, `tools/tdd/`, `CLAUDE.md`, `project-docs/`, MR 템플릿, `.gitlab-ci.yml`, `.claude/settings.json`을 만든다.
+3. **이미 있는 저장소**는 Claude Code 로 열고 `/team-tdd:init-project` — 언어를 감지하고 질문한 뒤 `tdd.config.json`, `tools/tdd/`, `CLAUDE.md`, `project-docs/`, MR 템플릿(GitHub 는 PR 템플릿), `.gitlab-ci.yml`(GitHub 는 `.github/workflows/team-tdd.yml`), `.claude/settings.json`을 만든다. 저장소 플랫폼은 origin 주소로 추정하고 모르면 묻는다.
 4. 팀원은 저장소를 받고 `project-docs/guide/team-setup.md`대로 플러그인을 한 번 설치한다.
 
 ## 설치
@@ -45,7 +48,7 @@ plugins/team-tdd/
   agents/                     test-writer, implementer (역할 서브에이전트)
   hooks/hooks.json            PreToolUse(역할 차단, push 대상 확인), SessionStart(공통 규칙, git 설정 경고)
   rules/core.md               공통 규칙
-  scripts/                    guard-tests, guard-push, session-context, check-test-isolation, list-docs, gen-gitlab-ci, tdd-flow(TDD 진행 표시), lib/tdd-config·tdd-flow·git-checks
+  scripts/                    guard-tests, guard-push, session-context, check-test-isolation, list-docs, gen-gitlab-ci, gen-github-actions, changed-profiles, tdd-flow(TDD 진행 표시), lib/tdd-config·tdd-flow·git-checks·ci-common
   scripts/new-project/        생성 화면: generate(파일 목록), skeletons(언어별 골격), write(쓰기·git), server·ui.html·ui-logic(화면 표시 로직)
   profiles/*.json             언어 프리셋
   skills/*/SKILL.md

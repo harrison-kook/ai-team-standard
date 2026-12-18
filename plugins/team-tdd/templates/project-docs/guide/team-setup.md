@@ -32,15 +32,26 @@ Claude Code 세션 시작 안내가 "git 설정 확인 필요"를 띄우면 이 
 4. 업데이트: `claude plugin marketplace update ai-team-standard` 또는 `/plugin` → Marketplaces 에서 자동 업데이트를 켠다.
 5. 설치할 수 없을 때(임시): 표준 저장소를 받아 두고 `claude --plugin-dir <표준 저장소>/plugins/team-tdd`로 띄우면 그 세션에만 로드된다.
 
-## 3. glab (MR 자동 생성, 선택)
+## 3. MR·PR 도구 (MR 자동 생성, 선택)
+저장소 플랫폼은 CLAUDE.md 의 "저장소 플랫폼" 칸에 있다. GitLab 이면 3-A, GitHub 면 3-B 를 한다.
+
+### 3-A. GitLab: glab
 1. 설치: Windows `winget install --id GLab.GLab`, macOS `brew install glab`. 설치 뒤 **새 터미널**.
 2. GitLab 에서 개인 액세스 토큰을 `api` 권한, 짧은 만료일로 만든다.
 3. `glab auth login --hostname <GitLab 호스트>` → 토큰 입력, 프로토콜 https.
 4. `glab auth status --hostname <GitLab 호스트>`로 확인.
 
+### 3-B. GitHub: gh
+1. 설치: Windows `winget install --id GitHub.cli`, macOS `brew install gh`. 설치 뒤 **새 터미널**.
+2. `gh auth login --hostname github.com` → 브라우저 로그인(또는 토큰), 프로토콜 https.
+3. 워크플로 파일(`.github/workflows/`)을 push 하려면 토큰에 `workflow` 권한이 필요하다: `gh auth refresh -s workflow`.
+4. `gh auth status --hostname github.com`으로 확인.
+
 토큰은 **터미널에만** 입력한다. 저장소·커밋·대화창에 넣지 않는다. 노출되면 즉시 폐기한다.
 
-그다음 Claude Code 에 "푸시하고 MR 만들어줘"라고 하면 설명 작성 → push → `glab mr create`까지 한다. "MR 설명만 써줘"는 설명만 준다. 머지는 사람이 한다.
+새로 만든(빈) 원격 저장소의 첫 push 는 사람이 직접 한다: `git push -u origin <기본 브랜치>`. hook 이 Claude 의 기본 브랜치 push 를 막는다. 기본 브랜치 보호의 필수 체크(GitHub `team-tdd`)는 첫 push 를 끝낸 뒤 정한다(필수 체크를 정하기 전에 첫 push 또는 첫 PR 머지를 끝낸다). GitLab 도 같다.
+
+그다음 Claude Code 에 "푸시하고 MR 만들어줘"(GitHub 는 "PR 만들어줘"도 된다)라고 하면 설명 작성 → push → `glab mr create`(GitHub 는 `gh pr create`)까지 한다. "MR 설명만 써줘"는 설명만 준다. 머지는 사람이 한다.
 
 ## 4. 역할 에이전트와 역할 세션
 기능 개발은 한 세션에서 `new-feature` 스킬로 한다. 테스트는 `team-tdd:test-writer`, 구현은 `team-tdd:implementer` 에이전트가 맡고, 플러그인 hook 이 각자 맡지 않은 파일의 수정을 막는다. 따로 설정할 것은 없다(플러그인 설치만).
