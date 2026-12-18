@@ -95,6 +95,8 @@
       <div><label for="defaultBranchSelect">기본 브랜치</label><select id="defaultBranchSelect"></select></div>
       <div id="defaultBranchWrap" hidden><label for="defaultBranch">브랜치 이름</label><input type="text" id="defaultBranch" placeholder="develop"></div>
     </div>
+    <label for="platform">저장소 플랫폼 (CI 파일·MR(PR) 템플릿·도구가 갈린다)</label>
+    <select id="platform"></select>
     <label for="branchLevel">브랜치 이름 규칙 — <code>feature/&lt;기능ID&gt;-&lt;계정&gt;-&lt;YYMMDD&gt;</code>, 기능ID 레벨</label>
     <select id="branchLevel"></select>
     <label for="autoMerge">자동 머지 예약 (CLAUDE.md 에 적는다. 머지는 사람이 하는 것이 기본)</label>
@@ -258,6 +260,7 @@ function collect() {
     db: $('db').value, node: $('node').value, docs, backend, frontends };
   o.branchLevel = $('branchLevel').value;
   o.autoMerge = $('autoMerge').value;
+  o.platform = $('platform').value;
   if (v('idRule')) o.idRule = v('idRule');
   if (v('marketplaceUrl')) o.marketplaceUrl = v('marketplaceUrl');
   return o;
@@ -333,7 +336,7 @@ async function generate() {
     $('result').replaceChildren(
       el('p', {}, '만들었습니다: ', el('code', {}, data.dir)),
       ...steps,
-      el('p', { class: 'hint' }, '다음: 그 폴더를 Claude Code 로 열고 project-docs/guide/team-setup.md 를 따라 팀원 설정을 합니다. GitLab 원격 저장소는 직접 만들어 연결하세요.'),
+      el('p', { class: 'hint' }, remoteHint($('platform').value)),
     );
   } finally {
     btn.textContent = '프로젝트 만들기';
@@ -354,6 +357,7 @@ async function generate() {
   options($('db'), catalog.dbs);
   $('db').value = 'postgresql';
   options($('node'), catalog.node, (x) => x, (x) => x);
+  options($('platform'), catalog.platforms);
   options($('autoMerge'), catalog.autoMerge);
   options($('defaultBranchSelect'), [...catalog.branches, '__custom'], (x) => (x === '__custom' ? '직접 입력' : x), (x) => x);
   $('defaultBranchSelect').addEventListener('change', () => { $('defaultBranchWrap').hidden = $('defaultBranchSelect').value !== '__custom'; });

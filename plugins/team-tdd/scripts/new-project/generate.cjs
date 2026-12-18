@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const skeletons = require('./skeletons.cjs');
 const { generate: generateCi } = require('../gen-gitlab-ci.cjs');
+const { generate: generateActions, WORKFLOW_FILE } = require('../gen-github-actions.cjs');
 const { stripUrlCredentials } = require('./url.cjs');
 
 const PLUGIN = path.join(__dirname, '..', '..');
@@ -77,13 +78,25 @@ const catalog = {
     { id: '2-3', label: '2레벨-3레벨 (예: feature/AN1-1-hong-261208)', pattern: '<2레벨기능ID>-<3레벨번호>', example: 'AN1-1', idDesc: '2레벨 기능ID와 3레벨 기능 번호(예: AN1-1)' },
     { id: '2', label: '2레벨만 (예: feature/AN1-hong-261208)', pattern: '<기능ID>', example: 'AN1', idDesc: '2레벨 기능ID(예: AN1)' },
   ],
-  // CLAUDE.md "자동 머지 예약" 칸(첫 항목이 기본값). 공통 규칙은 이 칸이 허용할 때만 예약한다.
+  // 저장소 플랫폼(첫 항목이 기본값). CI 파일·MR(PR) 템플릿·도구(glab·gh) 문구가 갈린다. tdd.config.json 의 platform 으로 남긴다(gitlab 은 키를 쓰지 않는다)
+  platforms: [
+    { id: 'gitlab', label: 'GitLab — MR, glab, .gitlab-ci.yml', name: 'GitLab', claude: 'GitLab — MR(merge request), `glab`, CI 는 `.gitlab-ci.yml`', cli: 'glab' },
+    { id: 'github', label: 'GitHub — PR, gh, GitHub Actions', name: 'GitHub', claude: 'GitHub — PR(pull request, 규칙·스킬의 "MR"), `gh`, CI 는 GitHub Actions(`.github/workflows/team-tdd.yml`)', cli: 'gh' },
+  ],
+  // CLAUDE.md "자동 머지 예약" 칸(첫 항목이 기본값). 공통 규칙은 이 칸이 허용할 때만 예약한다. text 는 플랫폼별.
   autoMerge: [
-    { id: 'off', label: '허용 안 함(기본) — 머지는 사람이 한다', text: '허용 안 함(기본). MR 을 만들어도 머지는 사람이 한다.' },
+    {
+      id: 'off',
+      label: '허용 안 함(기본) — 머지는 사람이 한다',
+      text: { gitlab: '허용 안 함(기본). MR 을 만들어도 머지는 사람이 한다.', github: '허용 안 함(기본). PR 을 만들어도 머지는 사람이 한다.' },
+    },
     {
       id: 'pipeline',
-      label: '사람이 지시하면 파이프라인 성공 조건으로 예약 허용',
-      text: '허용 — 사용자가 MR 생성을 요청하면 파이프라인 성공 조건으로 예약한다(`glab mr merge <번호> --auto-merge --sha <HEAD 해시>`, `write-mr-description` "자동 머지 예약" 순서). 파이프라인이 실패하면 다시 push 하지 않고 알린다.',
+      label: '사람이 지시하면 파이프라인(체크) 성공 조건으로 예약 허용',
+      text: {
+        gitlab: '허용 — 사용자가 MR 생성을 요청하면 파이프라인 성공 조건으로 예약한다(`glab mr merge <번호> --auto-merge --sha <HEAD 해시>`, `write-mr-description` "자동 머지 예약" 순서). 파이프라인이 실패하면 다시 push 하지 않고 알린다.',
+        github: '허용 — 사용자가 PR 생성을 요청하면 필수 체크 `team-tdd` 성공 조건으로 예약한다(`gh pr merge <번호> --auto --merge --match-head-commit <HEAD 해시>`, `write-mr-description` "자동 머지 예약" 순서, 머지 방식을 바꾸려면 `--merge`를 `--squash`·`--rebase`로 고쳐 적는다). 저장소 설정(자동 머지 허용, 기본 브랜치 필수 체크 `team-tdd`)이 맞지 않으면 예약하지 않고 알린다. 체크가 실패하면 다시 push 하지 않고 알린다.',
+      },
     },
   ],
   dbs: [
@@ -103,7 +116,7 @@ const PKG_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
 /** 기본값을 채운 입력 */
 function normalize(input) {
-  const o = { defaultBranch: 'main', docs: [], db: 'none', node: catalog.node[0], branchLevel: catalog.branchLevels[0].id, autoMerge: catalog.autoMerge[0].id, ...input };
+  const o = { defaultBranch: 'main', docs: [], db: 'none', node: catalog.node[0], branchLevel: catalog.branchLevels[0].id, autoMerge: catalog.autoMerge[0].id, platform: catalog.platforms[0].id, ...input };
   o.backend = { stack: 'none', ...(input.backend || {}) };
   const be = byId(catalog.backends, o.backend.stack);
   if (be && be.versions) {
@@ -146,6 +159,7 @@ function validate(input) {
   if (!/^[A-Za-z0-9._/-]+$/.test(o.defaultBranch)) errors.push('기본 브랜치 이름이 올바르지 않습니다.');
   if (!byId(catalog.backends, o.backend.stack)) errors.push(`알 수 없는 백엔드: ${o.backend.stack}`);
   if (!byId(catalog.dbs, o.db)) errors.push(`알 수 없는 DB: ${o.db}`);
+  if (!byId(catalog.platforms, o.platform)) errors.push(`저장소 플랫폼은 ${catalog.platforms.map((x) => x.id).join(', ')} 중 하나여야 합니다.`);
   if (!byId(catalog.autoMerge, o.autoMerge)) errors.push(`자동 머지 예약은 ${catalog.autoMerge.map((x) => x.id).join(', ')} 중 하나여야 합니다.`);
   if (!byId(catalog.branchLevels, o.branchLevel)) errors.push(`브랜치 규칙의 기능ID 레벨은 ${catalog.branchLevels.map((x) => x.id).join(', ')} 중 하나여야 합니다.`);
   const featureDocs = o.docs.filter((d) => d.featureIds);
@@ -230,6 +244,9 @@ function generate(input) {
   const errors = validate(input);
   if (errors.length) throw new Error(errors.join('\n'));
   const o = normalize(input);
+  const pf = byId(catalog.platforms, o.platform);
+  const github = pf.id === 'github';
+  const ciFile = github ? WORKFLOW_FILE : '.gitlab-ci.yml';
   const files = [];
   const add = (p, content) => files.push({ path: p, content });
   const postSteps = [];
@@ -261,17 +278,18 @@ function generate(input) {
     for (const s of sk.postSteps) postSteps.push({ ...s, dir });
     notes.push(...sk.notes);
   }
-  const config = { profiles };
+  const config = github ? { platform: 'github', profiles } : { profiles };
   add('tdd.config.json', JSON.stringify(config, null, 2) + '\n');
 
   // 2. tools/tdd (CI·팀원이 플러그인 없이 쓰는 스크립트 복사본)
   const version = JSON.parse(read('.claude-plugin/plugin.json')).version;
   add('tools/tdd/check-test-isolation.cjs', read('scripts/check-test-isolation.cjs'));
   add('tools/tdd/list-docs.cjs', read('scripts/list-docs.cjs'));
+  add('tools/tdd/changed-profiles.cjs', read('scripts/changed-profiles.cjs'));
   add('tools/tdd/lib/tdd-config.cjs', read('scripts/lib/tdd-config.cjs'));
   add(
     'tools/tdd/README.md',
-    `# tools/tdd\n\nteam-tdd 플러그인(버전 ${version})이 관리하는 스크립트 복사본이다. 직접 고치지 말고 Claude Code 에서 \`/team-tdd:init-project\`(갱신 모드)로 다시 받는다.\n\n- \`check-test-isolation.cjs\` 테스트 격리 검사\n- \`list-docs.cjs\` 결정·미결 목록\n`,
+    `# tools/tdd\n\nteam-tdd 플러그인(버전 ${version})이 관리하는 스크립트 복사본이다. 직접 고치지 말고 Claude Code 에서 \`/team-tdd:init-project\`(갱신 모드)로 다시 받는다.\n\n- \`check-test-isolation.cjs\` 테스트 격리 검사\n- \`list-docs.cjs\` 결정·미결 목록\n- \`changed-profiles.cjs\` 바뀐 프로필 판정(GitHub Actions)\n`,
   );
 
   // 3. CLAUDE.md
@@ -288,7 +306,7 @@ function generate(input) {
   const level = byId(catalog.branchLevels, o.branchLevel);
   const featureDoc = o.docs.find((d) => d.featureIds).name;
   const branchRule = [
-    `\`feature/${level.pattern}-<계정>-<YYMMDD>\` (예: \`feature/${level.example}-hong-261208\`). 기능ID 는 ${featureDoc} 의 ${level.idDesc}, 계정은 GitLab 계정, 날짜는 브랜치를 만든 날.`,
+    `\`feature/${level.pattern}-<계정>-<YYMMDD>\` (예: \`feature/${level.example}-hong-261208\`). 기능ID 는 ${featureDoc} 의 ${level.idDesc}, 계정은 ${pf.name} 계정, 날짜는 브랜치를 만든 날.`,
     ...(level.id === '2-3'
       ? [
           '  기능 하나가 같은 2레벨 아래 3레벨 여러 개를 덮으면 2레벨 ID 브랜치를 쓴다(예: `feature/AN1-hong-261208`). 기능ID 의 점(.)은 브랜치에서 하이픈(-)으로 바꾼다(예: `AN1.1` → `feature/AN1-1-hong-261208`). 커밋·MR 제목에는 원래 기능ID(`AN1.1`)를 쓴다.',
@@ -307,7 +325,8 @@ function generate(input) {
     DOC_PRIORITY: docPriority.join('\n'),
     BRANCH_RULE: branchRule,
     ID_RULE: idRule,
-    AUTO_MERGE: byId(catalog.autoMerge, o.autoMerge).text,
+    PLATFORM: pf.claude,
+    AUTO_MERGE: byId(catalog.autoMerge, o.autoMerge).text[pf.id],
     STACK: stackLines(o).join('\n'),
     API_DOC_TOOL: be && be.apiDoc ? be.apiDoc : '해당 없음(백엔드 없음)',
   };
@@ -317,7 +336,9 @@ function generate(input) {
   for (const p of ['decisions/README.md', 'decisions/_template.md', 'open-issues/README.md', 'open-issues/_template.md', 'specs/README.md', 'guide/tdd.md', 'guide/dev-workflow.md', 'guide/team-setup.md']) {
     add(`project-docs/${p}`, withBranch(read(`templates/project-docs/${p}`)));
   }
-  add('.gitlab/merge_request_templates/Default.md', withBranch(read('templates/gitlab/merge_request_templates/Default.md')));
+  // MR·PR 템플릿은 같은 원본(두 벌 두지 않는다)
+  const mrTemplate = withBranch(read('templates/gitlab/merge_request_templates/Default.md'));
+  add(github ? '.github/pull_request_template.md' : '.gitlab/merge_request_templates/Default.md', mrTemplate);
   add('.claude/rules/_example.md', read('templates/claude/rules-example.md'));
   if (o.marketplaceUrl) add('.claude/settings.json', read('templates/claude/settings.json').replace('"{{MARKETPLACE_URL}}"', () => JSON.stringify(o.marketplaceUrl)));
   if (o.marketplaceUrlStripped) notes.push('마켓플레이스 주소에서 계정·토큰을 지웠다. 인증은 각 PC 의 git 자격 증명(credential helper·SSH 키)으로 한다.');
@@ -342,6 +363,7 @@ resolves: []
 
 ${stackLines(o).join('\n')}
 - 기본 브랜치: \`${o.defaultBranch}\`
+- 저장소 플랫폼: ${pf.claude}
 - 브랜치 이름: ${fill.BRANCH_RULE}
 - 식별자: ${fill.ID_RULE}
 - 기준 문서 우선순위: ${docPriority.map((l) => l.replace(/^\d+\. /, '')).join(' → ')}
@@ -353,7 +375,7 @@ ${stackLines(o).join('\n')}
 
 ## 영향
 
-CLAUDE.md, tdd.config.json, .gitlab-ci.yml, project-docs, tools/tdd 를 만들었다. 기준 문서 원본은 \`project-docs/specs/\`에 커밋한다.
+CLAUDE.md, tdd.config.json, ${ciFile}, project-docs, tools/tdd 를 만들었다. 기준 문서 원본은 \`project-docs/specs/\`에 커밋한다.
 
 ## 관련
 
@@ -362,7 +384,11 @@ CLAUDE.md, tdd.config.json, .gitlab-ci.yml, project-docs, tools/tdd 를 만들�
   );
 
   // 6. CI, 저장소 기본 파일
-  add('.gitlab-ci.yml', generateCi(config));
+  if (github) {
+    add(WORKFLOW_FILE, generateActions(config, { defaultBranch: o.defaultBranch }));
+    notes.push("GitHub 저장소 설정: 기본 브랜치 보호(또는 규칙 세트)에서 필수 체크로 team-tdd 하나를 지정한다(프로필 job 이 건너뛰어져도 team-tdd 가 결과를 모은다). 자동 머지를 쓰려면 Settings > General 의 'Allow auto-merge'도 켠다.");
+    notes.push('워크플로 파일(.github/workflows/)을 push 하려면 gh 토큰에 workflow 권한이 필요하다: gh auth refresh -s workflow');
+  } else add('.gitlab-ci.yml', generateCi(config));
   add(
     '.gitignore',
     ['# 개인 파일', 'local/', '.env', '.env.*', '', '# 빌드 산출물·의존성', 'build/', '.gradle/', '.gradle-home/', 'target/', '.m2/', 'bin/', 'obj/', '.nuget/', 'node_modules/', 'dist/', '.npm/', '__pycache__/', '.venv/', '.pytest_cache/', '.pip-cache/', '.dart_tool/', '.pub-cache/', '.junit/', '', '# IDE', '.idea/', '.vscode/', '*.iml', ''].join('\n'),
@@ -378,7 +404,7 @@ ${o.overview || ''}
 ${profileTable}
 
 ## 시작하기
-1. 팀원 설정: [project-docs/guide/team-setup.md](project-docs/guide/team-setup.md) (team-tdd 플러그인, glab)
+1. 팀원 설정: [project-docs/guide/team-setup.md](project-docs/guide/team-setup.md) (team-tdd 플러그인, ${pf.cli})
 2. 개발 방식: [project-docs/guide/dev-workflow.md](project-docs/guide/dev-workflow.md) — 스텁 → 테스트 → 구현, 역할 세션
 3. 규칙: [CLAUDE.md](CLAUDE.md)
 4. 기준 문서 원본: [project-docs/specs/](project-docs/specs/README.md) 에 커밋한다

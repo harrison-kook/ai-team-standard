@@ -4,7 +4,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { CONFIG_FILE } = require('./lib/tdd-config.cjs');
+const { CONFIG_FILE, platformOf } = require('./lib/tdd-config.cjs');
 const { readFlow } = require('./lib/tdd-flow.cjs');
 const { missingIdentity, upstreamMismatch, identityHelp, upstreamHelp } = require('./lib/git-checks.cjs');
 
@@ -18,6 +18,14 @@ if (!fs.existsSync(path.join(projectDir, CONFIG_FILE))) {
   out.push(
     `\n## 이 프로젝트는 아직 초기화되지 않았다\n${CONFIG_FILE} 이 없다. 기능 개발을 시작하기 전에 사용자에게 알리고 \`/team-tdd:init-project\` 스킬로 초기화한다(언어·테스트 경로·명령, CLAUDE.md, project-docs, CI).`,
   );
+}
+
+// 저장소 플랫폼: GitHub 면 어떤 도구(gh)·용어(PR)를 쓸지 바로 알게 한 줄 넣는다. 설정을 못 읽어도 세션 시작은 막지 않는다
+try {
+  const raw = JSON.parse(fs.readFileSync(path.join(projectDir, CONFIG_FILE), 'utf8'));
+  if (platformOf(raw) === 'github') out.push('\n## 이 저장소: GitHub(PR, gh)\n규칙·스킬의 "MR"은 GitHub pull request 다. 저장소 도구는 \`glab\` 대신 \`gh\`, CI 는 GitHub Actions(\`.github/workflows/team-tdd.yml\`)다(\`write-mr-description\` GitHub 갈래).');
+} catch (e) {
+  // 설정 없음·깨짐: 위 초기화 안내나 다른 도구가 알린다
 }
 
 const flow = readFlow(projectDir);
