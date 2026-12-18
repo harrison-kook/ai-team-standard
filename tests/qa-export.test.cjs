@@ -99,7 +99,7 @@ function table(s, first) {
 test('buildWorkbooks: 시험 절차서 시트 = 표지·개정 이력·시험 개요·시험 케이스·요구사항 추적, 결과서 = 표지·개정 이력·결과 요약·시험 결과·결함 목록', () => {
   const b = books();
   assert.deepEqual(b.procedure.sheets.map((s) => s.name), ['표지', '개정 이력', '시험 개요', '시험 케이스', '요구사항 추적']);
-  assert.deepEqual(b.result.sheets.map((s) => s.name), ['표지', '개정 이력', '결과 요약', '시험 결과', '결함 목록']);
+  assert.deepEqual(b.result.sheets.map((s) => s.name), ['표지', '개정 이력', '결과 요약', '격리 검사', '시험 결과', '결함 목록'], 'B-14: 결과 요약 뒤 격리 검사');
   assert.equal(b.procedure.creator, '작성자A');
   assert.equal(b.procedure.created, '2026-12-18');
 });
@@ -441,7 +441,7 @@ test('B-13 결과 요약 기능별 표: "AC1, AC3" 묶음 줄·이름 없는 줄
 });
 
 test('B-13 시험 환경: 공백만 다른 값은 하나로 합치고, 정말 다른 값은 " / " 로 나눠 모두 보인다', () => {
-  const a = parseQaDoc(doc({ feature: 'OR1', os: 'Windows  11 ' }), '20261210-OR1.md');
+  const a = parseQaDoc(doc({ feature: 'OR1', os: 'Windows  11 ', cases: ['| TC-OR1-001 | | OR1 | | 등록 | 정상 | | | | | 수동 |'], results: [] }), '20261210-OR1.md');
   const b = parseQaDoc(doc({ feature: 'OR2', date: '2026-12-12', os: 'Windows 11', cases: ['| TC-OR2-001 | | OR2 | | 목록 | 정상 | | | | | 수동 |'], results: [] }), '20261212-OR2.md');
   const c = parseQaDoc(doc({ feature: 'OR3', date: '2026-12-13', os: 'Linux', cases: ['| TC-OR3-001 | | OR3 | | 목록 | 정상 | | | | | 수동 |'], results: [] }), '20261213-OR3.md');
   const all = flat(sheet(buildWorkbooks(aggregate([a, b]), COVER, [a, b]).procedure, '시험 개요')).join('\n');
