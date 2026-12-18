@@ -103,6 +103,8 @@ const NS_PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships
 
 const cleanText = (s) => String(s).replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/g, '');
 const esc = (s) => cleanText(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** 셀 글자: Excel 은 _xHHHH_ 를 글자 코드로 읽으므로 앞의 _ 를 _x005F_ 로 써서 글자 그대로 보이게 한다 */
+const escText = (s) => esc(s).replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_');
 
 /** 'AB' → 27(0부터) */
 function colIndex(letters) {
@@ -274,7 +276,7 @@ function buildXlsx(book) {
   const sharedXml =
     XML_HEAD +
     `<sst xmlns="${NS_MAIN}" count="${strings.length}" uniqueCount="${strings.length}">` +
-    strings.map((s) => `<si><t xml:space="preserve">${esc(s)}</t></si>`).join('') +
+    strings.map((s) => `<si><t xml:space="preserve">${escText(s)}</t></si>`).join('') +
     '</sst>';
   const contentTypes =
     XML_HEAD +

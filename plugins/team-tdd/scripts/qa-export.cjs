@@ -30,6 +30,7 @@ function loadCover(dir, args = {}) {
     } catch (e) {
       throw new Error(`${QA_DIR}/qa-docs.json 을 읽을 수 없습니다(JSON 형식 오류): ${e.message}`);
     }
+    if (j === null || typeof j !== 'object' || Array.isArray(j)) throw new Error(`${QA_DIR}/qa-docs.json 형식 오류: 최상위는 { "projectName": …, … } 같은 객체여야 합니다`);
   } else warnings.push(`${QA_DIR}/qa-docs.json 이 없어 표지에 자리표시자를 넣었습니다(템플릿은 /team-tdd:init-project 로 받는다)`);
   const pick = (k, def) => (args[k] !== undefined && args[k] !== '' ? args[k] : j[k] !== undefined && j[k] !== '' ? j[k] : def);
   const docBase = args.docNumber;
@@ -355,6 +356,10 @@ if (require.main === module) {
     } else usage();
   }
   for (const k of ['from', 'to', 'date']) if (opts[k] && !/^\d{4}-\d{2}-\d{2}$/.test(opts[k])) usage();
+  if (opts.from && opts.to && opts.from > opts.to) {
+    console.error(`--from ${opts.from} 이 --to ${opts.to} 보다 늦습니다`);
+    usage();
+  }
   if (opts.version !== undefined && !isSafeName(opts.version)) {
     console.error(`--version "${opts.version}" 는 파일 이름에 쓸 수 없습니다(버전은 영문·숫자·. _ - 만, .. 금지)`);
     usage();

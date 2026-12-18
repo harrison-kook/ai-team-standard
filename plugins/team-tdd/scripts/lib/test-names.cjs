@@ -175,7 +175,7 @@ function annotationValue(m, src, from, to, names) {
 /** 클래스 범위: [{ name, display, start, end }] */
 function classRanges(m, src, annotationRe) {
   const out = [];
-  const re = /\bclass\s+([A-Za-z_]\w*)/g;
+  const re = new RegExp(`\\bclass\\s+(${UID})`, 'gu');
   let h;
   while ((h = re.exec(m))) {
     let p = h.index + h[0].length;
@@ -239,10 +239,11 @@ function junit(src, kotlin, warnings) {
     if (seen.has(namePos)) continue;
     seen.add(namePos);
     const b = boundaryBefore(m, h.index);
-    const display = dn(b + 1, namePos) || name;
+    const shown = dn(b + 1, namePos);
+    const display = shown || name;
     const kind = h[1];
     const notes = { ParameterizedTest: '매개변수', RepeatedTest: '반복', TestFactory: '동적 테스트', TestTemplate: '템플릿' };
-    out.push({ pos: namePos, it: item([...enclosing(classes, namePos).map((c) => c.display), display], { note: notes[kind] || '', dynamic: kind === 'TestFactory' }) });
+    out.push({ pos: namePos, it: item([...enclosing(classes, namePos).map((c) => c.display), display], { note: notes[kind] || '', dynamic: kind === 'TestFactory' || /\{\w*\}/.test(shown || '') }) });
   }
   return out.sort((a, b) => a.pos - b.pos).map((x) => x.it);
 }

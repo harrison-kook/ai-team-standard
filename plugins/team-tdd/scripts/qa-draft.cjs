@@ -32,19 +32,23 @@ function today() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** 기준...HEAD 에서 더하거나 바꾼 테스트 파일(프로필 test 경로·redInclude 안) */
+/** 기준...HEAD 에서 더하거나 바꾼 테스트 파일(프로필 test 경로·redInclude 안): [{ file, old }] — 이름을 바꾼(R) 파일은 old 가 옛 경로 */
 function changedTestFiles(root, base, config) {
-  const out = git(root, 'diff', '--name-only', '--diff-filter=AMR', `${base}...HEAD`);
+  const out = git(root, 'diff', '--name-status', '-M', '--diff-filter=AMR', `${base}...HEAD`);
   return out
     .split(/\r?\n/)
     .filter(Boolean)
-    .filter((f) => {
+    .map((l) => {
+      const parts = l.split('\t');
+      return parts[0].startsWith('R') ? { file: parts[2], old: parts[1] } : { file: parts[1], old: parts[1] };
+    })
+    .filter(({ file: f }) => {
       const c = classify(f, config);
       if (c.kind !== 'test') return false;
       const p = c.profile;
       return (!p.redInclude || matchAny(f, p.redInclude)) && !matchAny(f, p.redExclude || []);
     })
-    .sort();
+    .sort((a, b) => a.file.localeCompare(b.file));
 }
 
 /** 새로 더한 테스트: [{ file, t }], 기존 테스트 수, 이름을 못 뽑은 곳 [{ file, line, message }] */
@@ -52,10 +56,10 @@ function newTests(root, base, config) {
   const found = [];
   const warnings = [];
   let skipped = 0;
-  for (const f of changedTestFiles(root, base, config)) {
+  for (const { file: f, old: oldPath } of changedTestFiles(root, base, config)) {
     const head = tryGit(root, 'show', `HEAD:${f}`) || '';
-    const before = tryGit(root, 'show', `${base}:${f}`) || '';
-    const old = new Set(extractTests(before, f).map((t) => t.name));
+    const before = tryGit(root, 'show', `${base}:${oldPath}`) || '';
+    const old = new Set(extractTests(before, oldPath).map((t) => t.name));
     const cur = extractTestsWithWarnings(head, f);
     for (const w of cur.warnings) warnings.push({ file: f, ...w });
     for (const t of cur.tests) {

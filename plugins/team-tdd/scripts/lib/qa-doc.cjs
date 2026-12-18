@@ -94,7 +94,7 @@ function escapeCell(s) {
     .replace(/\r?\n/g, '<br>');
 }
 
-const isSeparator = (line) => /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line.trim());
+const isSeparator = (line) => /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(line.trim());
 
 /** 마크다운 한 파일을 읽는다. 오류·경고는 { file, line, message } */
 function parseQaDoc(text, file) {
@@ -198,7 +198,9 @@ function parseQaDoc(text, file) {
       err(c.line, `자리표시자(<…>)가 남아 있습니다: ${id}`);
       continue;
     }
-    if (!CASE_ID_RE.test(id)) err(c.line, `시험ID "${id}" 는 TC-<기능ID>-<세 자리 번호> 형식이어야 합니다(예: TC-OR1-001)`);
+    const idm = CASE_ID_RE.exec(id);
+    if (!idm) err(c.line, `시험ID "${id}" 는 TC-<기능ID>-<세 자리 번호> 형식이어야 합니다(예: TC-OR1-001)`);
+    else if (idm[1] !== c['기능ID']) warn(c.line, `시험ID ${id} 의 기능ID 부분(${idm[1]})과 기능ID 열(${c['기능ID']})이 다릅니다`);
     if (caseIds.has(id)) err(c.line, `시험ID ${id} 가 이 문서에 두 번 있습니다`);
     caseIds.add(id);
   }
@@ -242,7 +244,13 @@ function loadQaDocs(dir) {
     .sort();
   const docs = files.map((f) => parseQaDoc(stripBom(fs.readFileSync(path.join(dir, f), 'utf8')), f));
   docs.sort((a, b) => String(a.meta.date || '').localeCompare(String(b.meta.date || '')) || a.file.localeCompare(b.file));
+  const defectSeen = new Map(); // 결함ID → 처음 나온 문서
   for (const d of docs) {
+    for (const x of d.defects) {
+      const id = x['결함ID'];
+      if (defectSeen.has(id) && defectSeen.get(id) !== d.file) d.warnings.push({ file: d.file, line: x.line, message: `결함ID ${id} 가 ${defectSeen.get(id)} 에도 있습니다(문서 사이 중복). 같은 결함이면 최신 문서 것을 쓴다` });
+      else if (!defectSeen.has(id)) defectSeen.set(id, d.file);
+    }
     for (const r of d.results) {
       for (const ev of String(r['증빙'] || '').split(/[\n,]+/).map((x) => x.trim())) {
         if (ev.startsWith('assets/') && !fs.existsSync(path.join(dir, ev))) d.warnings.push({ file: d.file, line: r.line, message: `증빙 파일 ${ev} 가 없습니다` });

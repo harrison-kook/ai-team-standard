@@ -7,7 +7,7 @@ MR 마다 시험 문서 하나를 저장소에 남기고, 제출이 필요할 �
 ## 1. 파일과 형식
 
 - 파일: `project-docs/qa/<YYYYMMDD>-<기능ID>.md` — 형식은 `project-docs/qa/_template.md`를 따른다. 기능ID 여러 개를 덮는 MR 은 대표 기능ID 로 이름을 짓고 머리말 `features`에 모두 적는다.
-- 머리말: `template`(qa-v1, 바꾸지 않는다), `title`, `date`(시험일), `features`, `screens`, `branch`, `mr`, `testers`(작업자·QA 역할명), `reviewer`(확인자), `status`(작성중·완료).
+- 머리말: `template`(qa-v1, 바꾸지 않는다), `title`, `date`(시험일), `features`, `screens`, `branch`, `mr`, `testers`(작업자·QA 역할명), `reviewer`(확인자), `status`(자유 값, 예: 작성중·완료·검토완료 — 값은 검사하지 않는다).
 - 절: 시험 환경 · 시험 케이스 · 시험 결과 · 결함 · 격리 검사 · QA 리뷰 · 화면 대조.
 - **엑셀 생성기가 다시 읽는다.** 그래서:
   - `## ` 절 제목과 표 머리글 줄은 글자 그대로 둔다. 열을 더하거나 순서를 바꾸지 않는다(형식 오류가 난다).
