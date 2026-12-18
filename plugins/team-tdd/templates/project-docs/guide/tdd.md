@@ -34,7 +34,7 @@ QA 가 따로 없다고 보고 테스트를 유일한 안전장치로 다룬다.
 | `isolation.env` | (선택) Red 확인 단계 명령(`clean`·`compile`·`red`)에 넘기는 환경변수 객체. `--green`에는 넣지 않는다. 출력에는 이름만 보인다. 비밀값은 직접 적지 않는다(WARN) |
 | `isolation.requirePaths` | (선택) 시작 점검: 프로필 폴더 기준으로 있어야 하는 경로. 없으면 checkout·Red 전에 ERROR(종료 2). JS 프리셋은 `["node_modules"]` |
 | `isolation.preflight` | (선택) 시작 점검 명령 배열. checkout 전에 차례로 돌려 0 이 아니면 ERROR(종료 2). 예: DB 접속 수 여유를 보는 프로젝트 스크립트 |
-| `isolation.commentPrefixes` | (선택) 주석 판정 접두어(기본 `//` `/*` `*` `*/` `#` `--` `<!--` `-->`). 아래 "주석·공백만" 판정에 쓴다 |
+| `isolation.commentPrefixes` | (선택) 주석 판정 접두어(기본 `//` `/*` `*/` `#` `<!--` `-->`, `*`로 시작하는 줄은 /* 블록 안일 때만 주석). SQL 프로필은 `"commentPrefixes": ["--", "/*", "*/"]`처럼 `"--"`를 넣는다. 아래 "주석·공백만" 판정에 쓴다 |
 
 ## 생성 CI 확장 지점
 생성 CI(GitLab `.gitlab-ci.yml`, GitHub `.github/workflows/team-tdd.yml`)는 `tdd.config.json`으로 다시 만든다(init-project). 아래는 GitLab 기준이고, GitHub 차이는 끝의 "GitHub Actions"에 있다. 생성본을 손으로 고치면 재생성 때 사라지므로 아래 두 곳에 둔다.
@@ -55,9 +55,10 @@ QA 가 따로 없다고 보고 테스트를 유일한 안전장치로 다룬다.
 - **GitHub Actions**(`tdd.config.json`의 `"platform": "github"`): 생성 워크플로는 `.github/workflows/team-tdd.yml` 하나다. job 은 `changes`(PR 에서 바뀐 프로필 판정, `tools/tdd/changed-profiles.cjs`) · `<프로필>`(빌드·테스트) · `test-isolation-<프로필>`(PR 만) · `team-tdd`(결과 모음). 기본 브랜치 보호(또는 규칙 세트)의 필수 체크는 `team-tdd` 하나만 지정한다(바뀌지 않은 프로필 job 이 건너뛰어져도 `team-tdd`가 결과를 모은다).
   - `profiles[].ci`는 같은 키를 쓴다. Actions 에는 include 가 없어 `.gitlab-ci.local.yml` 대신 **다른 워크플로 파일**(`.github/workflows/<이름>.yml`)에 손 작업을 둔다. 생성 파일은 손으로 고치지 않는다.
   - 비밀값은 **Actions secrets**(설정 > Secrets and variables > Actions)로 두고 `$DB_PASSWORD`처럼 참조한다. 생성기가 `${{ secrets.DB_PASSWORD }}`로 바꾼다. `$CI_PROJECT_DIR`은 `$GITHUB_WORKSPACE`로 바꿔 주지만 그 밖의 `$CI_*`(GitLab 변수)는 GitHub 에 없어 생성 오류다. 비밀값 이름은 `CI_`로 시작하지 않게 짓는다.
+  - 서비스 컨테이너 env 에는 서비스 `variables`·프로필 `ci.variables`·최상위 `ci.variables`가 들어간다(같은 이름이면 서비스 > 프로필 > 최상위).
   - `services`는 같은 형식(`"postgres:16"`, `{ name, alias, variables }`)이고 호스트 이름도 GitLab 과 같다(`postgres`, 또는 `alias`). Actions 는 서비스가 준비될 때까지 기다리려면 상태 확인이 있어야 해서, postgres·mysql·mariadb·redis 는 생성기가 넣고 그 밖의 이미지는 서비스 객체에 GitHub 전용 `options`(예: `"--health-cmd 'curl -f localhost' --health-interval 5s"`)를 준다. GitLab 생성기는 `options`를 빼고 경고한다. `command`·`entrypoint`는 GitHub 에서 생성 오류다.
   - `isolationAllowEnvError: true`면 격리 검사의 종료 2 만 경고 주석과 함께 통과(초록)로 보인다. 종료 1 은 실패다.
-  - 실제 GitHub 실행 확인: 실제 GitHub에서 S1~S8 확인함 — **확인 전**(표준 출시 전에 확인한다). 그전까지 표준이 보장하는 것은 생성 YAML 의 로컬 구조 검사다. 첫 PR 의 Actions 결과를 확인한다.
+  - 실제 GitHub 실행 확인: 실제 GitHub에서 S1~S8 확인함(2026-12-18). GitHub.com 공개 테스트 저장소에서 확인했다. 표준의 로컬 테스트는 생성 YAML 구조를 검사한다. 프로젝트에서도 첫 PR 의 Actions 결과를 본다.
 
 ## 스타일 커밋
 - 접두어 `style:`(범위를 붙여 `style(OR1):`). **동작이 바뀌지 않는** 보기 변경만: CSS·스타일 파일, 클래스 이름, 여백·색·글꼴, 마크업의 장식 요소. 화면설계서 대조에서 나온 차이를 고칠 때 주로 쓴다.

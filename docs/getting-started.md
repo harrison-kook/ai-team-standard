@@ -14,7 +14,7 @@
 |---|---|---|
 | Claude Code | AI 작업 세션 | `claude --version` |
 | Git | 저장소·커밋 | `git --version` |
-| Node.js 18 이상 | 플러그인 hook·격리 검사·생성 화면 | `node --version` (v18 이상) |
+| Node.js | 플러그인 hook·격리 검사·생성 화면은 18 이상. JS 프런트(React·Vue·Angular)는 생성 때 고른 버전(22 이상, 골격 `package.json`의 `engines`) | `node --version` |
 | glab (GitLab CLI) | 프로젝트가 GitLab 일 때: MR 만들기·자동 머지 예약 | `glab --version` |
 | gh (GitHub CLI) | 프로젝트가 GitHub 일 때: PR 만들기·자동 머지 예약 | `gh --version` |
 | 언어별 도구 | 프로젝트의 빌드·테스트 | Java `java -version`·Maven `mvn -v`(또는 저장소의 `./mvnw -v`)·Gradle `./gradlew -v`, .NET `dotnet --version`, Python `python --version`, Flutter `flutter --version`, 프런트 `npm --version` |
@@ -78,7 +78,14 @@ npm run new-project -- --parent D:/work      # 만들 위치 지정
 ```
 브라우저에 `http://127.0.0.1:<포트>/?token=...` 화면이 열린다(127.0.0.1 에서만, 콘솔에 찍힌 토큰 주소로). 이름·개요, 백엔드(Spring Boot Gradle, eGovFrame Maven, ASP.NET Core, FastAPI), 프런트(React, Vue, Angular, Flutter)·버전, DB, 기준 문서, 브랜치·식별자 규칙, 저장소 플랫폼(GitLab·GitHub)을 고르고 "프로젝트 만들기". 표준 파일 + 언어별 최소 골격 + git 첫 커밋이 만들어진다. 끝나면 콘솔에서 Ctrl+C.
 
-원격 저장소는 직접 만든다. GitLab 은 `git remote add origin https://<gitlab-host>/<group>/<repo>.git`, GitHub 는 `git remote add origin https://<github-host>/<owner>/<repo>.git`(`<github-host>`는 github.com). 첫 push 는 직접 하거나 Claude 에게 허락해서 시킨다. GitHub 는 저장소 설정에서 기본 브랜치 보호(또는 규칙 세트)의 필수 체크로 `team-tdd` 하나를 지정하고, 자동 머지를 쓰려면 "Allow auto-merge"도 켠다.
+### 만든 뒤 할 일 (순서대로)
+1. **원격 저장소를 만든다.** GitLab 프로젝트 또는 GitHub 저장소를 README 없이 빈 저장소로 만든다.
+2. 만든 폴더에서 원격을 연결한다: GitLab `git remote add origin https://<gitlab-host>/<group>/<repo>.git`, GitHub `git remote add origin https://<github-host>/<owner>/<repo>.git`(`<github-host>`는 github.com).
+3. **프로필 폴더마다 의존성을 설치한다.** JS 프런트는 그 폴더에서 `npm install`. 첫 커밋 전에 npm install 로 lock 파일(`package-lock.json`)을 만들어 커밋한다: 생성 화면의 "만든 뒤 테스트를 돌려 본다"를 켰으면 첫 커밋에 이미 들어 있다. 껐으면 `npm install` 뒤 `git add <폴더>/package-lock.json`, `git commit -m "chore: package-lock.json"`(CI 는 `npm ci`라 lock 파일이 있어야 한다). Java·.NET·Python·Flutter 는 첫 빌드·테스트가 의존성을 받는다(`./gradlew test`, `mvn -q test`, `dotnet test`, `pip install -r requirements.txt`, `flutter pub get`).
+4. **기준 문서를 넣는다.** 생성 화면에 이름을 적은 기준 문서(기능 정의·화면설계서 등) 원본을 `project-docs/specs/`에 넣고 커밋한다(`docs: 기준 문서`, 넣는 법은 `project-docs/specs/README.md`).
+5. **첫 push 는 사람이 직접 한다**: `git push -u origin <기본 브랜치>`. hook 이 Claude 의 기본 브랜치 push 를 막으므로 Claude 에게 시키지 않는다. 빈 원격 저장소의 첫 push 는 기본 브랜치 보호의 필수 체크를 정하기 전에 끝낸다(첫 커밋에는 골격 테스트가 들어 있어 PR 로 올리면 격리 검사가 FAIL 한다. PR 로 올려야 하면 필수 체크를 정하기 전에 머지한다). GitLab 도 같다.
+6. GitHub 는 첫 push 뒤 저장소 설정에서 기본 브랜치 보호(또는 규칙 세트)의 필수 체크로 `team-tdd` 하나를 지정하고, 자동 머지를 쓰려면 "Allow auto-merge"도 켠다.
+7. **만든 폴더를 Claude Code 로 연다**: `cd <폴더>` 뒤 `claude`. 새 세션 첫머리에 "팀 공통 규칙 (team-tdd 플러그인)"이 보이면 4절로 간다.
 
 ### 이미 있는 저장소: init-project
 저장소를 Claude Code 로 열고 `/team-tdd:init-project`. 언어·폴더와 저장소 플랫폼(origin 주소의 호스트, 모르면 묻는다)을 감지하고 질문한 뒤 아래 파일을 만든다. 이미 `tdd.config.json`이 있으면 갱신 모드(`tools/tdd` 다시 복사, 프리셋과 다른 값은 물어보고 바꾼다).
@@ -94,12 +101,14 @@ npm run new-project -- --parent D:/work      # 만들 위치 지정
 | `project-docs/specs/` | 기준 문서(기능 정의·화면설계서 등) 원본 |
 | GitLab: `.gitlab/merge_request_templates/Default.md` / GitHub: `.github/pull_request_template.md` | MR(PR) 설명 템플릿(같은 원본) |
 | GitLab: `.gitlab-ci.yml` | 프로필별 빌드·테스트 작업과 격리 검사 작업(MR 파이프라인) |
-| GitHub: `.github/workflows/team-tdd.yml` | 같은 일을 하는 GitHub Actions 워크플로(PR). 필수 체크는 결과 모음 job `team-tdd` 하나. 실제 GitHub 실행 확인: 실제 GitHub에서 S1~S8 확인함 — **확인 전** |
-| `.claude/settings.json` | 마켓플레이스 안내(설치는 2절대로 직접 한다) |
+| GitHub: `.github/workflows/team-tdd.yml` | 같은 일을 하는 GitHub Actions 워크플로(PR). 필수 체크는 결과 모음 job `team-tdd` 하나. 실제 GitHub 실행 확인: 실제 GitHub에서 S1~S8 확인함(2026-12-18) |
+| `.claude/settings.json` | 마켓플레이스 안내(설치는 2절대로 직접 한다). 생성 화면·init-project 에서 마켓플레이스 주소가 있을 때만 생긴다 |
 
 ---
 
 ## 4. 첫 기능 따라 하기 (`/team-tdd:new-feature`)
+
+먼저 3절이 끝나 있어야 한다: 원격 연결과 기본 브랜치 첫 push(격리 검사가 `origin/<기본 브랜치>`를 기준으로 쓴다. 없으면 "ERROR: 기준 ... 가 없습니다"로 멈춘다), 프로필 폴더마다 의존성 설치(`npm install` 등), 기준 문서 커밋.
 
 Claude Code 에서 "OR1 작업 시작"처럼 기능ID 와 함께 요청한다. 순서와 멈춤 지점은 스킬이 지킨다. 멈춤 지점에서는 Claude 가 질문하고 턴을 끝낸다 — 답하기 전에는 다음으로 가지 않는다.
 

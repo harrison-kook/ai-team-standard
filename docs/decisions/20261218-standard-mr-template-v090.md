@@ -27,7 +27,7 @@ resolves: []
 
 **E. MR 템플릿·review-mr**
 1. 템플릿 칸: `## 새 필수 환경변수`(이름·용도·없으면 생기는 일·알릴 대상, 값은 쓰지 않음), `## 테스트` 아래 "구현 뒤 test 커밋과 그 이유", "기존 테스트 변경(종류: 대기 방식/기대값/삭제)과 근거 결정".
-2. QA 가 격리 검사를 확인한 HEAD 와 MR HEAD 가 다르면 `git log --no-merges <확인 HEAD>..<MR HEAD>`를 본다. 비어 있고(대상 브랜치 merge 만) merge 에 충돌 해결이 없으면 결과를 재사용하고 MR 설명에 "격리 확인 HEAD <해시>, 이후 main merge 만"을 적는다. 그 밖은 다시 돌린다. 격리 검사는 통과 줄에 확인한 HEAD 를 찍는다.
+2. QA 가 격리 검사를 확인한 HEAD 와 MR HEAD 가 다르면 `git log --no-merges <확인 HEAD>..<MR HEAD>`를 본다. 비어 있고(대상 브랜치 merge 만) merge 에 충돌 해결이 없으면 결과를 재사용하고 MR 설명에 "격리 확인 HEAD <해시>, 이후 main merge 만"을 적는다. 재사용은 Red 에만 한다(QA 반영 2026-12-18). Green 은 MR HEAD 의 CI 결과나 MR HEAD 에서 `--green` 재실행으로 본다. 그 밖은 다시 돌린다. 격리 검사는 통과 줄에 확인한 HEAD 를 찍는다.
 
 ## 관련
 
