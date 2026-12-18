@@ -209,9 +209,10 @@ function egovExtraDeps(o) {
   };
   let out = '';
   if (o.db) {
-    out += `        <!-- 데이터 처리(MyBatis)와 ${o.db.label} 드라이버: 버전은 부모 POM 이 관리한다. 접속 정보는 환경변수(project-docs/guide/env.md) -->
+    out += `        <!-- 데이터 처리(MyBatis)·연결 풀(starter-jdbc, HikariCP)과 ${o.db.label} 드라이버: 버전은 부모 POM 이 관리한다. 접속 정보는 환경변수(project-docs/guide/env.md) -->
 `;
     out += dep(o.db.dataAccess.dep);
+    if (o.db.dataAccess.pool) out += dep(o.db.dataAccess.pool);
     out += dep(o.db.jdbc.driver, '\n            <scope>runtime</scope>');
   }
   if (o.springdoc) {
@@ -358,6 +359,7 @@ function aspnetProgram(o, ns) {
       `// DB(${o.db.label}): 연결 문자열은 저장소에 넣지 않는다. 환경변수 ConnectionStrings__Default 로 준다(project-docs/guide/env.md).`,
       '// 접속은 DbContext 를 처음 쓸 때 한다(앱 시작·테스트는 DB 없이 된다).',
       'var connectionString = builder.Configuration.GetConnectionString("Default");',
+      ...(o.db.efCore.note ? [`// ${o.db.efCore.note}`] : []),
       `builder.Services.AddDbContext<AppDbContext>(options => options.${o.db.efCore.use});`,
     );
   }

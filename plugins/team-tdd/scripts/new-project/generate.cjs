@@ -53,7 +53,8 @@ const catalog = {
       // springdoc 은 eGovFrame 부모 POM·Spring Boot BOM 밖이다. eGovFrame 버전(그 Boot)마다 고정한다
       springdocOf: { '5.0.0': '2.8.13' },
       // DB 를 고르면 넣는 데이터 접근(eGovFrame 표준 MyBatis, 생성기 기본값). 버전은 부모 POM 이 관리한다
-      dataAccess: { label: 'eGovFrame 데이터 처리(MyBatis)', dep: 'org.egovframe.rte:egovframe-rte-psl-dataaccess' },
+      // pool: 연결 풀(HikariCP)·DataSource 자동 구성. psl-dataaccess 만으로는 DataSource 가 만들어지지 않는다(QA 확인)
+      dataAccess: { label: 'eGovFrame 데이터 처리(MyBatis)', dep: 'org.egovframe.rte:egovframe-rte-psl-dataaccess', pool: 'org.springframework.boot:spring-boot-starter-jdbc' },
       verified: true,
     },
     {
@@ -132,14 +133,15 @@ const catalog = {
       id: 'mysql',
       label: 'MySQL',
       jdbc: { driver: 'com.mysql:mysql-connector-j', url: 'jdbc:mysql://<호스트>:3306/<DB 이름>' },
-      efCore: { pkg: 'Pomelo.EntityFrameworkCore.MySql', use: 'UseMySql(connectionString, ServerVersion.AutoDetect(connectionString))', conn: 'Server=<호스트>;Port=3306;Database=<DB 이름>;User=<사용자>;Password=<비밀번호>', dotnet: ['8', '9'] },
+      // 서버 버전은 고정한다(ServerVersion.AutoDetect 는 옵션을 만들 때 서버에 접속한다)
+      efCore: { pkg: 'Pomelo.EntityFrameworkCore.MySql', use: 'UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 36)))', note: '서버 버전(MySQL 8.0.36)은 실제 서버 버전에 맞춰 고친다(서버 버전 자동 감지는 옵션을 만들 때 서버에 접속하므로 쓰지 않는다)', conn: 'Server=<호스트>;Port=3306;Database=<DB 이름>;User=<사용자>;Password=<비밀번호>', dotnet: ['8', '9'] },
       python: { pkg: 'PyMySQL>=1.1', url: 'mysql+pymysql://<사용자>:<비밀번호>@<호스트>:3306/<DB 이름>' },
     },
     {
       id: 'mariadb',
       label: 'MariaDB',
       jdbc: { driver: 'org.mariadb.jdbc:mariadb-java-client', url: 'jdbc:mariadb://<호스트>:3306/<DB 이름>' },
-      efCore: { pkg: 'Pomelo.EntityFrameworkCore.MySql', use: 'UseMySql(connectionString, ServerVersion.AutoDetect(connectionString))', conn: 'Server=<호스트>;Port=3306;Database=<DB 이름>;User=<사용자>;Password=<비밀번호>', dotnet: ['8', '9'] },
+      efCore: { pkg: 'Pomelo.EntityFrameworkCore.MySql', use: 'UseMySql(connectionString, new MariaDbServerVersion(new Version(11, 4)))', note: '서버 버전(MariaDB 11.4)은 실제 서버 버전에 맞춰 고친다(서버 버전 자동 감지는 옵션을 만들 때 서버에 접속하므로 쓰지 않는다)', conn: 'Server=<호스트>;Port=3306;Database=<DB 이름>;User=<사용자>;Password=<비밀번호>', dotnet: ['8', '9'] },
       python: { pkg: 'PyMySQL>=1.1', url: 'mariadb+pymysql://<사용자>:<비밀번호>@<호스트>:3306/<DB 이름>' },
     },
     {
@@ -319,7 +321,7 @@ function dataAccessLine(o, plan) {
   }
   const what = {
     'spring-gradle': () => `${plan.dataAccess.label}(\`${plan.dataAccess.dep.split(':')[1]}\`) + 드라이버 \`${plan.jdbc.driver}\``,
-    'egov-maven': () => `${plan.dataAccess.label}(\`${plan.dataAccess.dep.split(':')[1]}\`) + 드라이버 \`${plan.jdbc.driver}\``,
+    'egov-maven': () => `${plan.dataAccess.label}(\`${plan.dataAccess.dep.split(':')[1]}\`) + 연결 풀(\`${plan.dataAccess.pool.split(':')[1]}\`, HikariCP) + 드라이버 \`${plan.jdbc.driver}\``,
     aspnet: () => `${plan.dataAccess.label}(\`${plan.efCore.pkg}\` ${b.dotnet}.*, \`Data/AppDbContext.cs\`)`,
     fastapi: () => `${plan.dataAccess.label}(\`${plan.dataAccess.dep}\`, \`app/db.py\`) + 드라이버 \`${plan.python.pkg}\``,
   }[b.stack]();
@@ -359,6 +361,9 @@ function stackLines(o) {
   lines.push(o.db === 'none' ? '- DB: 없음' : `- DB: ${db.label} (접속 정보는 환경변수로 주고 저장소에 넣지 않는다, \`project-docs/guide/env.md\`)`);
   const da = dataAccessLine(o, dbPlan(o));
   if (da) lines.push(da);
+  if (b.stack === 'egov-maven' && o.db !== 'none') {
+    lines.push(`- MyBatis 설정: 확인 필요 — SqlSessionFactory·매퍼 위치를 골격에 넣지 않았다(미결 \`project-docs/open-issues/${today().compact}-mybatis-config.md\`). 정해지면 결정으로 남기고 이 줄을 고친다`);
+  }
   return lines;
 }
 
@@ -376,7 +381,8 @@ function envDoc(o) {
       rows.push(`| \`SPRING_DATASOURCE_PASSWORD\` | DB 비밀번호 | \`<비밀번호>\` | 실행할 때 예 | 같음 |`);
       const cmd = b.stack === 'spring-gradle' ? './gradlew bootRun' : 'mvn spring-boot:run';
       const test = b.stack === 'spring-gradle' ? './gradlew test' : 'mvn -q test';
-      run.push(`- 백엔드 실행(\`${cmd}\`)은 위 DB 변수가 있어야 뜬다. 테스트(\`${test}\`)는 DB 없이 돈다(예시 테스트는 \`@WebMvcTest\`로 웹 계층만 띄운다).`);
+      run.push(`- 백엔드 실행(\`${cmd}\`)은 위 DB 변수가 있어야 뜬다. 없으면 DataSource 자동 구성이 "Failed to configure a DataSource: 'url' attribute is not specified"로 실패해 기동하지 않는다. 테스트(\`${test}\`)는 DB 없이 돈다(예시 테스트는 \`@WebMvcTest\`로 웹 계층만 띄운다).`);
+      run.push(b.stack === 'spring-gradle' ? '- JPA 는 기동할 때 DB 에 접속한다(연결 풀 HikariCP, `spring-boot-starter-data-jpa`에 포함). 접속이 안 되면 기동이 실패한다.' : '- 연결 풀(HikariCP, `spring-boot-starter-jdbc`)은 기동 때 접속하지 않고 DB 를 처음 쓸 때 접속한다. 접속 주소가 틀려도 기동은 되고 DB 를 쓰는 첫 요청에서 오류가 난다. MyBatis 설정은 CLAUDE.md "MyBatis 설정" 줄과 미결을 본다.');
       run.push('- PowerShell 예(값은 각자 넣는다):');
       run.push('  ```powershell');
       run.push(`  $env:SPRING_DATASOURCE_URL="${plan.jdbc.url}"`);
@@ -397,6 +403,9 @@ function envDoc(o) {
       run.push('- PowerShell 예: `$env:DATABASE_URL="<접속 주소>"`');
       if (o.db === 'sqlserver') run.push('- SQL Server(`pyodbc`)는 실행 PC·이미지에 unixODBC 와 Microsoft ODBC Driver 18 for SQL Server 가 있어야 접속된다(Windows 는 드라이버 설치). CI 이미지(`python:<버전>`)에는 없다.');
     }
+  }
+  if (plan && plan.supported && o.db === 'sqlserver') {
+    run.push('- SQL Server 예시의 인증서 신뢰 옵션(`trustServerCertificate=true`·`TrustServerCertificate=True`·`TrustServerCertificate=yes`)은 로컬 개발용이다. 운영은 인증서를 검증한다(옵션을 빼고 신뢰할 수 있는 인증서를 쓴다).');
   }
   const proxied = o.frontends.filter((f) => ['react', 'vue', 'angular'].includes(f.stack));
   if (b.port && proxied.length) {
@@ -444,6 +453,79 @@ status: 미결
 ## 영향 받는 곳
 
 CLAUDE.md \`테스트 DB·스키마 준비\` 줄, \`db-script\` 스킬, \`tdd.config.json\` 프로필(\`isolation\`·\`ci\`), \`project-docs/guide/env.md\`
+`;
+}
+
+/** eGovFrame + DB: MyBatis 설정 미결 파일(PM 결정: 골격에 넣지 않고 프로젝트가 고른다) */
+function mybatisIssue(o, d) {
+  const pkg = o.backend.basePackage;
+  const fence = '```';
+  return `---
+title: MyBatis 설정 — SqlSessionFactory·매퍼 위치
+date: ${d.iso}
+area: db
+ids: []
+status: 미결
+---
+
+## 확인할 것
+
+1. 매퍼를 어디에 어떤 방식으로 둘까? (XML 매퍼 / 애너테이션 매퍼, XML 위치)
+2. SqlSessionFactory 를 어떻게 설정할까? (설정 클래스로 직접 / 다른 방식)
+3. eGovFrame 관례(\`EgovAbstractMapper\` 상속 DAO, \`@Mapper\` 인터페이스 등) 중 무엇을 쓸까?
+
+## 지금 상태
+
+골격에는 eGovFrame 데이터 처리(\`egovframe-rte-psl-dataaccess\`, mybatis·mybatis-spring 포함)와 연결 풀(\`spring-boot-starter-jdbc\`, HikariCP)만 넣었다. DataSource·JdbcTemplate·트랜잭션 관리자는 Spring Boot 가 자동으로 만든다. SqlSessionFactory·매퍼 위치 설정은 가정해서 넣지 않았다. CLAUDE.md 의 \`MyBatis 설정\` 줄은 "확인 필요"다.
+
+## 선택지
+
+1. XML 매퍼(\`src/main/resources/mapper/**/*.xml\`) + 설정 클래스에서 \`SqlSessionFactoryBean\`을 직접 만든다(아래 예시). 매퍼 위치·설정을 코드에서 바로 본다.
+2. 다른 방식(애너테이션 매퍼만 쓰기, mybatis-spring-boot-starter 자동 구성 추가 — 새 의존성이라 승인 필요 — 등): 팀이 정한다.
+
+최소 예시(선택지 1, \`src/main/java/${pkg.replace(/\./g, '/')}/config/MyBatisConfig.java\`). eGovFrame 5.0.0 이 끌어오는 mybatis-spring 3.0.5·mybatis 3.5.19 로 컴파일·실제 MySQL 접속을 확인했다(team-tdd 표준, 2026-12-18):
+
+${fence}java
+package ${pkg}.config;
+
+import javax.sql.DataSource;
+
+import org.apache.ibatis.session.SqlSessionFactory;
+import org.mybatis.spring.SqlSessionFactoryBean;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+
+/** MyBatis 설정: Spring Boot 가 만든 DataSource 를 주입받는다. 매퍼 XML 은 src/main/resources/mapper/ 아래. */
+@Configuration
+public class MyBatisConfig {
+
+    @Bean
+    public SqlSessionFactory sqlSessionFactory(DataSource dataSource) throws Exception {
+        SqlSessionFactoryBean factory = new SqlSessionFactoryBean();
+        factory.setDataSource(dataSource);
+        factory.setMapperLocations(new PathMatchingResourcePatternResolver().getResources("classpath*:mapper/**/*.xml"));
+        return factory.getObject();
+    }
+
+    @Bean
+    public SqlSessionTemplate sqlSessionTemplate(SqlSessionFactory sqlSessionFactory) {
+        return new SqlSessionTemplate(sqlSessionFactory);
+    }
+}
+${fence}
+
+- \`classpath*:\`는 여러 jar·폴더의 매퍼를 모두 찾는다(\`classpath:\`는 첫 위치만). 매퍼가 하나도 없어도 기동한다.
+- 예시 테스트(\`@WebMvcTest\`)는 이 설정 클래스를 읽지 않아 DB 없이 그대로 돈다.
+
+## 추천
+
+없음 — 매퍼 방식·eGovFrame 관례 선택은 팀 규칙이다. 결정은 사람이 한다.
+
+## 영향 받는 곳
+
+\`${o.backend.dir}\` 골격(설정 클래스·\`src/main/resources/mapper/\`), CLAUDE.md 의 \`MyBatis 설정\` 줄, \`db-script\` 스킬(테이블과 매퍼 이름)
 `;
 }
 
@@ -669,6 +751,7 @@ CLAUDE.md, tdd.config.json, ${ciFile}, project-docs, tools/tdd 를 만들었다.
 
   if (o.db !== 'none') add(`project-docs/open-issues/${d.compact}-db-test-schema.md`, testSchemaIssue(o, d, ciFile));
   if (plan && !plan.supported) add(`project-docs/open-issues/${d.compact}-db-ef-provider.md`, efProviderIssue(o, d));
+  if (plan && o.backend.stack === 'egov-maven') add(`project-docs/open-issues/${d.compact}-mybatis-config.md`, mybatisIssue(o, d));
 
   // 6. CI, 저장소 기본 파일
   if (github) {
