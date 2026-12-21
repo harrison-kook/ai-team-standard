@@ -50,12 +50,12 @@
 4. 팀원은 저장소를 받고 `project-docs/guide/team-setup.md`대로 플러그인을 한 번 설치한다.
 
 ## 설치
-Git 이 이 저장소를 비밀번호 입력 없이 읽을 수 있어야 한다(Git Credential Manager 저장 또는 SSH 키).
+표준 저장소는 GitHub 공개 저장소 `https://github.com/harrison-kook/ai-team-standard`다(로그인 없이 읽힌다).
 ```
-claude plugin marketplace add <이 저장소 git URL>
+claude plugin marketplace add https://github.com/harrison-kook/ai-team-standard.git
 claude plugin install team-tdd@ai-team-standard
 ```
-설치는 PC 마다 위 두 명령으로 한 번 한다. 프로젝트의 `.claude/settings.json`(생성 화면·init-project 가 마켓플레이스 주소가 있을 때 만든다)은 대화형 세션에서 설치를 안내할 뿐, 비대화형·도구가 띄운 작업 세션에서는 아무것도 하지 않는다. 확인: `claude plugin list`에 `team-tdd@ai-team-standard`. 설치 없이 한 세션만: `claude --plugin-dir <이 저장소>/plugins/team-tdd`.
+주소는 git HTTPS 형식으로 쓴다(짧은 `owner/repo` 형식은 SSH 를 먼저 시도한다). GitLab 사본(`https://<gitlab-host>/<group>/<repo>.git`)은 보관 전까지 GitHub 를 따라가는 미러라, 그 주소로 이미 설치한 PC 는 그대로 업데이트된다(Git 이 GitLab 을 비밀번호 입력 없이 읽을 수 있어야 한다). 설치는 PC 마다 위 두 명령으로 한 번 한다. 프로젝트의 `.claude/settings.json`(생성 화면·init-project 가 마켓플레이스 주소가 있을 때 만든다)은 대화형 세션에서 설치를 안내할 뿐, 비대화형·도구가 띄운 작업 세션에서는 아무것도 하지 않는다. 확인: `claude plugin list`에 `team-tdd@ai-team-standard`. 설치 없이 한 세션만: `claude --plugin-dir <이 저장소>/plugins/team-tdd`.
 업데이트: `/plugin marketplace update ai-team-standard`.
 
 ## 폴더
