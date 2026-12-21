@@ -3,7 +3,7 @@
 이 문서 하나로 설치부터 첫 기능 MR 까지 혼자 갈 수 있게 썼다. 명령은 Windows(PowerShell·Git Bash) 기준이고, 다른 OS 와 다르면 함께 적었다. 표준의 자세한 규칙은 각 절의 링크를 본다.
 
 - 자리표시자: `<gitlab-host>`(GitLab 호스트, 표준 저장소의 GitLab 사본은 보관 전까지만 쓴다), `<group>/<repo>`(저장소 경로), `<기본 브랜치>`(보통 `main`, 프로젝트 CLAUDE.md 에 있다), `OR1`(기능ID 예시).
-- 표준 버전: team-tdd 0.9.0.
+- 표준 버전: team-tdd 0.9.4.
 - 저장소 두 가지를 나눠 본다. **표준(플러그인) 저장소**는 플러그인을 받는 곳(2절, GitHub 공개 저장소 `https://github.com/harrison-kook/ai-team-standard`)이고, **프로젝트 저장소**는 우리가 개발하는 저장소로 GitLab 또는 GitHub 다(프로젝트 CLAUDE.md 의 "저장소 플랫폼" 칸). 플러그인 설치는 프로젝트 플랫폼과 상관없다. 아래에서 GitLab·GitHub 가 갈리는 곳은 두 갈래로 적었다. GitHub 는 GitHub.com 만 다룬다.
 
 ---

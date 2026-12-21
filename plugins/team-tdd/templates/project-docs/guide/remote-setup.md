@@ -61,7 +61,8 @@ gh api repos/<owner>/<repo>/actions/permissions/workflow
 gh api repos/<owner>/<repo> --jq .security_and_analysis
 ```
 - 첫 줄은 워크플로의 기본 `GITHUB_TOKEN`을 읽기 전용으로, Actions 가 PR 을 승인하지 못하게 한다. 마지막 줄로 secret scanning·push protection 이 켜져 있는지 본다.
-- 포크 PR 의 Actions 실행 승인: **Settings > Actions > General > Approval for running fork pull request workflows from contributors** 에서 외부 기여자의 실행에 승인이 필요하게 둔다.
+- 포크 PR 의 Actions 실행 승인: **Settings > Actions > General > Approval for running fork pull request workflows from contributors** 에서 외부 기여자의 실행에 승인이 필요하게 둔다. **Require approval for all outside collaborators**(외부 기여자 전원 승인)를 권한다.
+- PR 이 `.github/`(워크플로·PR 템플릿 등)를 바꾸면 머지(자동 머지 예약 포함) 전에 그 변경을 사람이 확인한다. 워크플로는 머지되면 기본 브랜치의 권한으로 돈다.
 
 화면으로: 저장소 **Settings > General** 의 **Pull Requests** 절 → **Allow auto-merge** 켬, **Automatically delete head branches** 켬. 머지 방식(merge commit·squash·rebase)은 같은 절에서 고른다. CLAUDE.md 의 자동 머지 예약 문구는 `--merge`(merge commit)를 쓰니, merge commit 을 끄면 그 문구도 `--squash`·`--rebase`로 고친다.
 
@@ -70,13 +71,14 @@ CI 워크플로(`.github/workflows/team-tdd.yml`)의 마지막 작업 이름이 
 
 명령으로(classic 브랜치 보호): `prot.json` 파일을 만들고
 ```json
-{"required_status_checks":{"strict":false,"contexts":["team-tdd"]},"enforce_admins":false,"required_pull_request_reviews":null,"restrictions":null}
+{"required_status_checks":{"strict":false,"checks":[{"context":"team-tdd","app_id":15368}]},"enforce_admins":false,"required_pull_request_reviews":null,"restrictions":null}
 ```
 ```
 gh api -X PUT repos/<owner>/<repo>/branches/{{DEFAULT_BRANCH}}/protection --input prot.json
-gh api repos/<owner>/<repo>/branches/{{DEFAULT_BRANCH}}/protection --jq '.required_status_checks.contexts'
+gh api repos/<owner>/<repo>/branches/{{DEFAULT_BRANCH}}/protection --jq '.required_status_checks.checks'
 ```
-마지막 줄이 `["team-tdd"]`면 된다.
+마지막 줄이 `[{"context":"team-tdd","app_id":15368}]`면 된다.
+- `app_id` 15368 은 GitHub Actions 앱이다(`gh api apps/github-actions --jq .id`). 앱을 지정하면 같은 이름의 상태를 다른 앱·토큰이 올려도 필수 체크를 채우지 못한다. 이름만 쓰는 `contexts` 형태는 누가 올린 상태든 받으니 쓰지 않는다.
 - 필수 체크가 있으면 체크를 통과하지 않은 커밋은 기본 브랜치에 push 할 수 없다. `enforce_admins:false`면 관리자는 예외다. 관리자도 막으려면 `true`.
 - 위 JSON 은 PR 을 강제하지 않는다(`"required_pull_request_reviews":null` — 관리자는 기본 브랜치에 직접 push 할 수 있고, 막는 것은 hook 뿐이다). PR 을 반드시 거치게 하려면 그 칸을 `"required_pull_request_reviews":{"required_approving_review_count":0}`으로 바꿔 건다(승인 수 0 = PR 필수, 승인은 선택. 승인 수는 팀이 정한다). 화면으로는 **Require a pull request before merging**.
 
