@@ -21,6 +21,7 @@ gh auth status
 
 ### 2. 원격 저장소 만들기 (빈 저장소)
 공개·비공개를 고른다.
+- **공개 저장소로 할 계획이어도 먼저 비공개로 만들어** 첫 push 와 올라간 내용(이력·작성자·문서)을 확인한 뒤 공개로 바꾸는 순서를 권한다. 공개로 바꾸는 순간부터 clone·포크·캐시를 회수할 수 없다(되돌릴 수 없다). 바꾸는 명령(사람이): `gh repo edit <owner>/<repo> --visibility public --accept-visibility-change-consequences`, 확인: `gh api repos/<owner>/<repo> --jq .visibility`. 비공개 Free 에서는 4·5단계(자동 머지·보호)를 쓸 수 없으니 공개로 바꾼 뒤에 한다.
 - **주의(요금제):** GitHub Free 계정의 **비공개** 저장소에서는 브랜치 보호 규칙과 자동 머지를 쓸 수 없다(공개 저장소는 Free 에서도 된다, 비공개는 Pro·Team 이상). 기본 브랜치 보호와 자동 머지 예약을 쓰려면 요금제를 GitHub 문서(요금제별 기능)로 확인하고 정한다.
 
 명령으로(생성된 프로젝트 폴더에서, 사람이 터미널에서):
@@ -29,7 +30,8 @@ gh repo create <owner>/<repo> --public --source . --remote origin
 ```
 - 비공개면 `--public` 대신 `--private`.
 - `--source .`는 지금 폴더의 로컬 저장소를 쓰고, `--remote origin`은 원격 이름이다. README·`.gitignore`를 더하는 옵션은 주지 않는다(빈 저장소).
-- `--push`를 더하면 만들면서 첫 push 까지 한다(3단계를 함께 한 것). 이것도 사람이 자기 터미널에서만 한다.
+- **어느 폴더에서 실행하는지 확인한다.** 이미 `origin` 원격이 있는 폴더면 `--remote origin`이 "remote origin already exists"로 실패한다. 먼저 `git remote -v`로 본다.
+- `--push`를 더하면 만들면서 첫 push 까지 한다(3단계를 함께 한 것). **guard-push hook 은 `gh repo create ... --push`를 막지 않는다**(hook 은 `git push` 명령만 판정한다. 실제로 실행해도 종료 0 으로 통과한다). 그래서 hook 이 아니라 이 규칙으로만 막힌다 — Claude 에게 시키지 않는다. 쓰려면 사람이 자기 터미널에서만 쓴다.
 
 화면으로: github.com 오른쪽 위 `+` > **New repository** → Owner·Repository name 입력, Public/Private 선택 → **Add a README file 체크 안 함, .gitignore "None", license "None"** → Create repository. 그다음 로컬 폴더에서:
 ```
@@ -41,9 +43,10 @@ git remote add origin https://github.com/<owner>/<repo>.git
 git push -u origin {{DEFAULT_BRANCH}}
 ```
 - https 로 처음 push 할 때 git 이 자격 증명을 물을 수 있다. `gh auth setup-git`(gh 를 git 자격 증명 도우미로 등록, `gh auth login` 뒤)을 해 두면 묻지 않는다. Git Credential Manager 가 이미 로그인돼 있으면 그대로 된다. 토큰 값은 명령·파일에 쓰지 않는다.
-- 확인: `git branch -vv`에서 `{{DEFAULT_BRANCH}}`가 `[origin/{{DEFAULT_BRANCH}}]`를 가리킨다. `gh repo view <owner>/<repo> --web`으로 파일이 올라갔는지 본다.
+- 확인: `git branch -vv`에서 `{{DEFAULT_BRANCH}}`가 `[origin/{{DEFAULT_BRANCH}}]`를 가리킨다. 그대로 올라갔는지는 해시로 비교한다: `git rev-parse {{DEFAULT_BRANCH}}`와 `gh api repos/<owner>/<repo>/commits/{{DEFAULT_BRANCH}} --jq .sha`가 같아야 한다(화면으로 보려면 `gh repo view <owner>/<repo> --web`).
 - 거부되면: 원격이 비어 있지 않은 것이다(위 "먼저 알아 둘 것"). 워크플로 파일 때문이면 `gh auth refresh -s workflow` 뒤 다시.
 - 이후 작업은 모두 브랜치에서 한다: `git switch --no-track -c <브랜치> origin/{{DEFAULT_BRANCH}}` → 커밋 → `git push -u origin <브랜치>` → `gh pr create --base {{DEFAULT_BRANCH}} --body-file <파일>`(Claude 에게 "PR 만들어줘").
+- **워크플로 파일 없이 첫 push 한 경우**(이미 있던 저장소의 이력을 옮겨 `.github/workflows/`가 아직 없을 때 등): 그 push 에서는 Actions 가 돌지 않는다. 필수 체크 이름이 한 번도 보고되지 않아 5단계 화면의 검색 목록에 나오지 않는다. 5단계 보호는 API 로 이름을 넣어 건다(API 는 돈 적 없는 체크 이름도 받는다). 워크플로는 첫 PR 로 더하고, 그 첫 PR 에서 처음 돈다(같은 저장소 브랜치의 PR 은 PR 쪽 워크플로 파일로 돈다). 첫 PR 에서 `gh pr checks <번호>`의 이름이 보호 설정의 이름과 글자까지 같은지 확인한다.
 
 ### 4. 저장소 설정: 자동 머지 허용, 머지 뒤 브랜치 자동 삭제
 명령으로:
@@ -51,6 +54,15 @@ git push -u origin {{DEFAULT_BRANCH}}
 gh api -X PATCH repos/<owner>/<repo> -F allow_auto_merge=true -F delete_branch_on_merge=true
 gh api repos/<owner>/<repo> --jq '{allow_auto_merge,delete_branch_on_merge,allow_merge_commit,default_branch,visibility}'
 ```
+공개 저장소면 Actions 설정도 확인한다(외부인이 포크로 PR 을 열 수 있다):
+```
+gh api -X PUT repos/<owner>/<repo>/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
+gh api repos/<owner>/<repo>/actions/permissions/workflow
+gh api repos/<owner>/<repo> --jq .security_and_analysis
+```
+- 첫 줄은 워크플로의 기본 `GITHUB_TOKEN`을 읽기 전용으로, Actions 가 PR 을 승인하지 못하게 한다. 마지막 줄로 secret scanning·push protection 이 켜져 있는지 본다.
+- 포크 PR 의 Actions 실행 승인: **Settings > Actions > General > Approval for running fork pull request workflows from contributors** 에서 외부 기여자의 실행에 승인이 필요하게 둔다.
+
 화면으로: 저장소 **Settings > General** 의 **Pull Requests** 절 → **Allow auto-merge** 켬, **Automatically delete head branches** 켬. 머지 방식(merge commit·squash·rebase)은 같은 절에서 고른다. CLAUDE.md 의 자동 머지 예약 문구는 `--merge`(merge commit)를 쓰니, merge commit 을 끄면 그 문구도 `--squash`·`--rebase`로 고친다.
 
 ### 5. 기본 브랜치 보호: 필수 체크 `team-tdd`
@@ -66,7 +78,7 @@ gh api repos/<owner>/<repo>/branches/{{DEFAULT_BRANCH}}/protection --jq '.requir
 ```
 마지막 줄이 `["team-tdd"]`면 된다.
 - 필수 체크가 있으면 체크를 통과하지 않은 커밋은 기본 브랜치에 push 할 수 없다. `enforce_admins:false`면 관리자는 예외다. 관리자도 막으려면 `true`.
-- PR 을 반드시 거치게 하려면 화면에서 **Require a pull request before merging** 을 켠다(승인 수는 팀이 정한다).
+- 위 JSON 은 PR 을 강제하지 않는다(`"required_pull_request_reviews":null` — 관리자는 기본 브랜치에 직접 push 할 수 있고, 막는 것은 hook 뿐이다). PR 을 반드시 거치게 하려면 그 칸을 `"required_pull_request_reviews":{"required_approving_review_count":0}`으로 바꿔 건다(승인 수 0 = PR 필수, 승인은 선택. 승인 수는 팀이 정한다). 화면으로는 **Require a pull request before merging**.
 
 화면으로: **Settings > Branches > Add branch protection rule**(classic) → Branch name pattern `{{DEFAULT_BRANCH}}` → **Require status checks to pass before merging** 켬 → 검색 칸에 `team-tdd` 입력해 선택 → Create.
 - 화면의 검색 목록에는 **그 체크가 한 번 돈 뒤에야** `team-tdd`가 보인다. 첫 push 로 CI 가 한 번 돈 뒤 설정한다. API(위 명령)로는 체크가 돌기 전(첫 CI 가 도는 중)에도 이름을 넣을 수 있다.
@@ -76,6 +88,16 @@ gh api repos/<owner>/<repo>/branches/{{DEFAULT_BRANCH}}/protection --jq '.requir
 - 저장소 **Actions** 탭 또는 `gh run list --limit 5`, `gh run view <실행 ID> --log-failed`.
 - PR 의 체크 이름 예: `changes`, `backend`, `web`, `test-isolation-backend`, `test-isolation-web`, `team-tdd`(프로필 이름에 따라 다르다).
 - 자동 머지 예약(CLAUDE.md 가 허용할 때만): `gh pr merge <번호> --auto --merge --match-head-commit <HEAD 해시>`.
+
+### 7. 플러그인 설치 확인
+원격을 연결한 PC 와 팀원 PC 에서 team-tdd 플러그인이 표준 저장소 주소로 설치됐는지 본다(설치 순서는 [team-setup.md](team-setup.md)):
+```
+claude plugin marketplace list
+claude plugin list
+```
+- `marketplace list`에 `ai-team-standard`가 표준 저장소의 git HTTPS 주소(`https://github.com/<owner>/<repo>.git` 형태, `.claude/settings.json`의 주소와 같음)로 보이고, `plugin list`에 `team-tdd@ai-team-standard`가 enabled 면 된다. 새 세션 첫머리에 "팀 공통 규칙 (team-tdd 플러그인)"이 들어간다.
+- 설치 예시는 git HTTPS 형식으로 쓴다. 짧은 `owner/repo` 형식은 SSH 를 먼저 시도해 SSH 키가 없는 PC 에서 세션 안 `/plugin` 설치가 실패할 수 있다.
+- 새 PC 처럼 확인하려면 환경변수 `CLAUDE_CONFIG_DIR`을 빈 임시 폴더로 두고 `claude plugin marketplace add <주소>` → `claude plugin install team-tdd@ai-team-standard` → `claude plugin list`를 해 본다(실제 설정은 바뀌지 않는다, 끝나면 그 폴더를 지운다).
 
 ## GitLab
 
@@ -138,6 +160,9 @@ glab api projects/:id/protected_branches
 - 작업 이름 예: `backend`, `web`, `test-isolation-backend`, `test-isolation-web`(프로필 이름에 따라 다르다).
 - 자동 머지 예약(CLAUDE.md 가 허용할 때만): `glab mr merge <번호> --auto-merge --sha <HEAD 해시>`.
 
+### 7. 플러그인 설치 확인
+GitHub 7단계와 같다(`claude plugin marketplace list`, `claude plugin list`).
+
 ## 첫 CI 에서 자주 나는 실패와 원인 (두 플랫폼 공통)
 | 증상 | 원인 | 해결 |
 |---|---|---|
@@ -153,8 +178,10 @@ glab api projects/:id/protected_branches
 ## 확인 체크리스트
 - [ ] `gh auth status`(또는 `glab auth status --hostname <gitlab-host>`)가 로그인 상태다
 - [ ] 원격 저장소를 README·`.gitignore` 없이 빈 저장소로 만들었다(공개 범위·요금제 제약 확인)
-- [ ] 사람이 터미널에서 `git push -u origin {{DEFAULT_BRANCH}}`(또는 `gh repo create ... --push`)로 첫 push 를 했다
+- [ ] 사람이 터미널에서 `git push -u origin {{DEFAULT_BRANCH}}`(또는 `gh repo create ... --push` — hook 이 막지 않으니 Claude 에게 시키지 않는다)로 첫 push 를 했고, 로컬·원격 해시가 같다
+- [ ] GitHub 공개 저장소: 비공개로 만들어 확인한 뒤 공개로 바꿨다, Actions 기본 토큰 읽기 전용·포크 PR 승인 필요
 - [ ] 첫 CI 가 돌았고 모든 작업이 통과했다(실패하면 위 표)
 - [ ] GitHub: 자동 머지 허용·머지 뒤 브랜치 삭제 / GitLab: Pipelines must succeed·소스 브랜치 삭제
 - [ ] GitHub: 기본 브랜치 보호 필수 체크 `team-tdd` / GitLab: 보호 브랜치 push No one·머지 Maintainers
+- [ ] 플러그인 설치 확인: `claude plugin marketplace list`·`claude plugin list`에 `team-tdd@ai-team-standard` enabled
 - [ ] 이후 작업은 브랜치 + MR(PR)로 한다(`git switch --no-track -c <브랜치> origin/{{DEFAULT_BRANCH}}`)
