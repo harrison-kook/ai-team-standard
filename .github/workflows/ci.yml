@@ -1,0 +1,40 @@
+# ai-team-standard 자체 CI(GitHub Actions): .gitlab-ci.yml 의 test 잡과 같은 검사(npm test).
+# 필수 체크 이름: team-tdd-standard(마지막 집계 잡). 기본 브랜치 보호의 필수 체크로 이 이름 하나만 건다.
+# 이 잡 이름을 바꾸면 보호 규칙의 필수 체크가 계속 "대기"로 남아 머지가 막힌다. 바꾸면 보호 설정도 함께 바꾼다.
+# .gitlab-ci.yml 은 GitLab 미러 기간 동안 함께 둔다(GitHub 는 그 파일을, GitLab 은 이 파일을 무시한다).
+name: ai-team-standard
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: node:22
+    steps:
+      - uses: actions/checkout@v4
+      - name: git 사용자 설정(테스트가 임시 저장소에 커밋한다)
+        run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - name: npm test
+        run: npm test
+
+  team-tdd-standard:
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 결과 모음
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          echo "test: $TEST_RESULT"
+          test "$TEST_RESULT" = success
