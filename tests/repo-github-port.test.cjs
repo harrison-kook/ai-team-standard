@@ -17,7 +17,7 @@ test('GitHub Actions: .gitlab-ci.yml 의 test 잡과 같은 검사(node:22, git 
   assert.match(w, /push:\s*\n\s+branches:\s*\[main\]/, 'main push 에서 실행');
   assert.match(w, /^\s+test:\s*$/m, '잡 이름 test(GitLab 과 같음)');
   assert.match(w, /container:\s*node:22/);
-  assert.match(w, /actions\/checkout@v4/);
+  assert.match(w, /uses:\s*actions\/checkout@[0-9a-f]{40} # v4/, 'checkout 은 v4 커밋 SHA 고정');
   assert.ok(w.includes('git config --global user.name ci && git config --global user.email ci@example.invalid'), 'git 사용자 설정');
   assert.match(w, /run:\s*npm test/);
   assert.match(w, /permissions:\s*\n\s+contents:\s*read/);
@@ -157,4 +157,49 @@ test('remote-setup: 플러그인(마켓플레이스) 설치 확인 단계 — �
 test('버전: 템플릿을 바꿨으니 0.9.4, README 변경 기록', () => {
   assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN, '.claude-plugin/plugin.json'), 'utf8')).version, '0.9.4');
   assert.match(readRepo('README.md'), /^- 0\.9\.4: /m);
+});
+
+// ---------- 공개 전 독립 확인 반영: 워크플로 보안, 판 고정, 보호 JSON, 문서 정정 ----------
+
+test('워크플로 보안: pull_request_target 없음, secrets 참조 없음, write 권한 없음(contents: read 명시)', () => {
+  const w = readRepo(WORKFLOW);
+  assert.doesNotMatch(w, /pull_request_target/, '포크 PR 에 쓰기 토큰·비밀값을 주는 트리거 금지');
+  assert.doesNotMatch(w, /secrets\./, 'secrets 참조 금지');
+  assert.doesNotMatch(w, /:\s*write\b/, 'write 권한 금지');
+  assert.doesNotMatch(w, /write-all/, 'write-all 금지');
+  assert.match(w, /^permissions:\s*\n\s+contents:\s*read\s*$/m, '최상위 permissions 에 contents: read 명시');
+  const perms = w.split('\n').filter((l) => /^\s*permissions:/.test(l));
+  assert.equal(perms.length, 1, 'permissions 는 최상위 한 곳만(잡별로 넓히지 않는다)');
+});
+
+test('워크플로 판 고정: 모든 uses 는 40자 커밋 SHA + 버전 태그 주석, checkout 은 persist-credentials: false', () => {
+  const w = readRepo(WORKFLOW);
+  const uses = w.split('\n').filter((l) => /^\s*-?\s*uses:/.test(l));
+  assert.ok(uses.length >= 1);
+  for (const l of uses) assert.match(l, /uses:\s*[\w.-]+\/[\w.-]+@[0-9a-f]{40} # v\d+(\.\d+)*\s*$/, l);
+  const i = w.indexOf('actions/checkout@');
+  const step = w.slice(i, i + 200);
+  assert.match(step, /with:\s*\n\s+persist-credentials:\s*false/, 'checkout 이 토큰을 .git/config 에 남기지 않는다');
+});
+
+test('remote-setup 5단계: 보호 JSON 은 checks(context + GitHub Actions 앱 id 15368), .github/ 변경은 사람이 확인, 포크 PR 승인은 all outside collaborators', () => {
+  const s = github();
+  assert.ok(s.includes('"required_status_checks":{"strict":false,"checks":[{"context":"team-tdd","app_id":15368}]}'), 'checks 형태');
+  assert.doesNotMatch(s, /"contexts":\[/, 'contexts 형태(앱 무관 이름 일치)는 쓰지 않는다');
+  assert.match(s, /15368.*GitHub Actions|GitHub Actions.*15368/, '15368 이 무엇인지');
+  assert.ok(s.includes(".required_status_checks.checks"), '확인 명령');
+  assert.match(s, /`\.github\/`.*사람이 확인/, '.github/ 변경은 사람이 확인');
+  assert.match(s, /all outside collaborators/i, '포크 PR 실행 승인 권장값');
+});
+
+test('문서 정정: getting-started 표준 버전은 현재 plugin.json 값, PR·MR 템플릿 격리 검사 경로는 이 저장소 실제 경로', () => {
+  const ver = JSON.parse(fs.readFileSync(path.join(PLUGIN, '.claude-plugin/plugin.json'), 'utf8')).version;
+  assert.ok(readRepo('docs/getting-started.md').includes(`- 표준 버전: team-tdd ${ver}.`), `표준 버전 ${ver}`);
+  const iso = 'node plugins/team-tdd/scripts/check-test-isolation.cjs origin/main';
+  assert.ok(fs.existsSync(path.join(REPO, 'plugins/team-tdd/scripts/check-test-isolation.cjs')));
+  for (const f of ['.github/pull_request_template.md', '.gitlab/merge_request_templates/Default.md']) {
+    const t = readRepo(f);
+    assert.ok(t.includes(`(\`${iso}\`)`), `${f}: ${iso}`);
+    assert.doesNotMatch(t, /tools\/tdd\/check-test-isolation/, `${f}: 이 저장소에 없는 경로`);
+  }
 });
