@@ -203,3 +203,15 @@ test('문서 정정: getting-started 표준 버전은 현재 plugin.json 값, PR
     assert.doesNotMatch(t, /tools\/tdd\/check-test-isolation/, `${f}: 이 저장소에 없는 경로`);
   }
 });
+
+test('GitHub Actions: 컨테이너(root) 안에서 git 이 작업 폴더를 믿도록 체크아웃 직후 safe.directory 를 더한다(다른 git 단계보다 먼저)', () => {
+  const w = readRepo(WORKFLOW);
+  const job = w.slice(w.indexOf('  test:'), w.indexOf(`  ${REQUIRED_CHECK}:`));
+  const safe = job.indexOf('git config --global --add safe.directory "$GITHUB_WORKSPACE"');
+  assert.ok(safe >= 0, 'safe.directory 단계');
+  assert.ok(job.indexOf('actions/checkout@') < safe, '체크아웃 뒤');
+  for (const later of ['git config --global user.name', 'npm test']) {
+    const i = job.indexOf(later);
+    assert.ok(i > safe, `${later} 보다 먼저`);
+  }
+});
