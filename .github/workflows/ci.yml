@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: 작업 폴더를 git 안전 폴더로(컨테이너는 root, 작업 폴더는 러너 사용자 소유라 git 이 dubious ownership 으로 멈춘다)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: git 사용자 설정(테스트가 임시 저장소에 커밋한다)
         run: git config --global user.name ci && git config --global user.email ci@example.invalid
       - name: npm test
