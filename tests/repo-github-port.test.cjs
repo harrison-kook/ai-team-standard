@@ -78,7 +78,9 @@ test('설치 안내: getting-started·README 가 GitHub 주소 기준, GitLab �
   const s = readRepo('docs/getting-started.md');
   const install = s.slice(s.indexOf('## 2. 플러그인 설치')).split('\n## ')[0];
   assert.ok(install.includes(`claude plugin marketplace add ${GITHUB_URL}.git`), '전체 주소');
-  assert.ok(install.includes('claude plugin marketplace add harrison-kook/ai-team-standard'), '짧은 형식');
+  assert.doesNotMatch(install, /marketplace add harrison-kook\//, '설치 예시는 git HTTPS 형식(짧은 owner/repo 형식은 SSH 를 먼저 시도)');
+  assert.match(install, /SSH/, '짧은 형식을 쓰지 않는 이유');
+  assert.ok(install.includes('claude plugin marketplace list'), '설치 확인: 마켓플레이스 등록');
   assert.match(install, /보관 전까지/);
   assert.ok(install.includes('https://<gitlab-host>/<group>/<repo>.git'), 'GitLab 은 자리표시자');
   assert.doesNotMatch(s, /보통 사내 GitLab/);
@@ -91,7 +93,7 @@ test('설치 안내: getting-started·README 가 GitHub 주소 기준, GitLab �
 test('공개 대비: 저장소 파일에 사내 프로젝트 이름·회사 도메인·사내 호스트가 없다', () => {
   const files = execFileSync('git', ['ls-files'], { cwd: REPO, encoding: 'utf8' }).split('\n').filter(Boolean);
   // 패턴을 쪼개 이 파일 자체가 걸리지 않게 한다
-  const bad = [new RegExp('bip' + 'ams', 'i'), new RegExp('time' + 'soft', 'i'), new RegExp('mam' + 'moth', 'i')];
+  const bad = [new RegExp('bip' + 'ams', 'i'), new RegExp('time' + 'soft', 'i'), new RegExp('mam' + 'moth', 'i'), new RegExp('ko' + 'ok05', 'i')];
   const hits = [];
   for (const f of files) {
     const p = path.join(REPO, f);
@@ -101,4 +103,58 @@ test('공개 대비: 저장소 파일에 사내 프로젝트 이름·회사 도�
   }
   assert.deepEqual(hits, []);
   assert.match(readRepo('docs/decisions/20261207-standard-plugin.md'), /사내 프로젝트/);
+});
+
+// ---------- remote-setup.md: GitHub 이식을 실제로 따라 해 본 대조 결과 반영 ----------
+const PLUGIN = path.join(REPO, 'plugins/team-tdd');
+const REMOTE_SETUP = 'plugins/team-tdd/templates/project-docs/guide/remote-setup.md';
+const github = () => readRepo(REMOTE_SETUP).split('\n## GitLab')[0];
+
+test('remote-setup: gh repo create --push 는 guard-push hook 이 막지 않는다(실제 동작) — Claude 에게 시키지 않는다', () => {
+  const line = github().split('\n').find((l) => l.includes('`--push`'));
+  assert.ok(line, '--push 안내 줄');
+  assert.match(line, /막지 않는다/);
+  assert.match(line, /Claude 에게 시키지 않는다/);
+});
+
+test('remote-setup: 비공개로 만들어 확인한 뒤 공개로 바꾸는 순서(gh repo edit --visibility public, 되돌릴 수 없음)', () => {
+  const s = github();
+  assert.ok(s.includes('gh repo edit <owner>/<repo> --visibility public --accept-visibility-change-consequences'));
+  assert.match(s, /비공개로 만들/);
+  assert.match(s, /되돌릴 수 없다/);
+});
+
+test('remote-setup: 첫 push 확인은 원격 해시와 로컬 해시 비교', () => {
+  const s = github();
+  assert.ok(s.includes('gh api repos/<owner>/<repo>/commits/{{DEFAULT_BRANCH}} --jq .sha'));
+  assert.ok(s.includes('git rev-parse {{DEFAULT_BRANCH}}'));
+});
+
+test('remote-setup: 워크플로 파일 없이 첫 push 한 경우(Actions 가 안 돌고 필수 체크가 화면 목록에 없다 → API 로 보호, 첫 PR 에서 돈다)', () => {
+  const s = github();
+  const i = s.indexOf('워크플로 파일 없이');
+  assert.ok(i >= 0, '워크플로 없는 첫 push 안내');
+  const part = s.slice(i, i + 800);
+  assert.match(part, /Actions/);
+  assert.match(part, /API/);
+  assert.match(part, /첫 PR/);
+});
+
+test('remote-setup: PR 필수를 API 로(required_approving_review_count 0), 공개 저장소 Actions 설정(GITHUB_TOKEN 읽기 전용·포크 PR 승인)', () => {
+  const s = github();
+  assert.ok(s.includes('"required_pull_request_reviews":{"required_approving_review_count":0}'));
+  assert.ok(s.includes('default_workflow_permissions=read'));
+  assert.match(s, /포크/);
+});
+
+test('remote-setup: 플러그인(마켓플레이스) 설치 확인 단계 — 등록·설치 목록 확인, 체크리스트', () => {
+  const s = readRepo(REMOTE_SETUP);
+  assert.match(s, /^### \d+\. .*설치 확인/m);
+  for (const x of ['claude plugin marketplace list', 'claude plugin list', 'team-tdd@ai-team-standard']) assert.ok(s.includes(x), x);
+  assert.match(s, /^- \[ \] .*설치 확인/m, '체크리스트');
+});
+
+test('버전: 템플릿을 바꿨으니 0.9.4, README 변경 기록', () => {
+  assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN, '.claude-plugin/plugin.json'), 'utf8')).version, '0.9.4');
+  assert.match(readRepo('README.md'), /^- 0\.9\.4: /m);
 });
