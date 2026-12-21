@@ -619,7 +619,8 @@ test('시작 안내: 실제 주소 대신 자리표시자를 쓴다', () => {
   const s = readRepo('docs/getting-started.md');
   assert.match(s, /<gitlab-host>/);
   assert.match(s, /<group>\/<repo>/);
-  assert.doesNotMatch(s, /https?:\/\/(?!127\.0\.0\.1|localhost|<)[A-Za-z0-9]/, '실제 호스트 주소');
+  // 예외: 표준 저장소 자신의 공개 GitHub 주소(2절 설치)
+  assert.doesNotMatch(s.replaceAll('https://github.com/harrison-kook/ai-team-standard', ''), /https?:\/\/(?!127\.0\.0\.1|localhost|<)[A-Za-z0-9]/, '실제 호스트 주소');
 });
 
 // ---------- v0.9.0 GitHub 지원(문서·스킬) ----------

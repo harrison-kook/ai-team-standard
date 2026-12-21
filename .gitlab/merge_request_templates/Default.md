@@ -10,7 +10,7 @@
 ## 테스트
 <!-- TDD: 먼저 작성한 테스트와 확인한 경우(정상·오류·경계·권한)를 적는다. 실행하지 않은 테스트를 통과했다고 쓰지 않는다. -->
 - [ ] 바뀐 프로필의 빌드·테스트 통과 (`tdd.config.json`의 buildCommand)
-- [ ] 테스트 격리 검사 통과 (`node tools/tdd/check-test-isolation.cjs origin/main`)
+- [ ] 테스트 격리 검사 통과 (`node plugins/team-tdd/scripts/check-test-isolation.cjs origin/main`)
 - [ ] 격리 검사에 건너뜀 WARN 이 있으면(외부 의존 테스트) 로컬 Red 결과를 이 설명에 붙였다(해당 없으면 지운다)
 - 추가·수정한 테스트:
 

@@ -2,9 +2,9 @@
 
 이 문서 하나로 설치부터 첫 기능 MR 까지 혼자 갈 수 있게 썼다. 명령은 Windows(PowerShell·Git Bash) 기준이고, 다른 OS 와 다르면 함께 적었다. 표준의 자세한 규칙은 각 절의 링크를 본다.
 
-- 자리표시자: `<gitlab-host>`(GitLab 호스트), `<group>/<repo>`(저장소 경로), `<기본 브랜치>`(보통 `main`, 프로젝트 CLAUDE.md 에 있다), `OR1`(기능ID 예시).
-- 표준 버전: team-tdd 0.9.0.
-- 저장소 두 가지를 나눠 본다. **표준(플러그인) 저장소**는 플러그인을 받는 곳(2절, 보통 사내 GitLab)이고, **프로젝트 저장소**는 우리가 개발하는 저장소로 GitLab 또는 GitHub 다(프로젝트 CLAUDE.md 의 "저장소 플랫폼" 칸). 플러그인 설치는 프로젝트 플랫폼과 상관없다. 아래에서 GitLab·GitHub 가 갈리는 곳은 두 갈래로 적었다. GitHub 는 GitHub.com 만 다룬다.
+- 자리표시자: `<gitlab-host>`(GitLab 호스트, 표준 저장소의 GitLab 사본은 보관 전까지만 쓴다), `<group>/<repo>`(저장소 경로), `<기본 브랜치>`(보통 `main`, 프로젝트 CLAUDE.md 에 있다), `OR1`(기능ID 예시).
+- 표준 버전: team-tdd 0.9.4.
+- 저장소 두 가지를 나눠 본다. **표준(플러그인) 저장소**는 플러그인을 받는 곳(2절, GitHub 공개 저장소 `https://github.com/harrison-kook/ai-team-standard`)이고, **프로젝트 저장소**는 우리가 개발하는 저장소로 GitLab 또는 GitHub 다(프로젝트 CLAUDE.md 의 "저장소 플랫폼" 칸). 플러그인 설치는 프로젝트 플랫폼과 상관없다. 아래에서 GitLab·GitHub 가 갈리는 곳은 두 갈래로 적었다. GitHub 는 GitHub.com 만 다룬다.
 
 ---
 
@@ -52,17 +52,20 @@ gh auth refresh -s workflow
 
 ## 2. 플러그인 설치 (PC 마다 한 번)
 
-1. Git 이 표준 저장소를 **비밀번호 입력 없이** 읽을 수 있어야 한다(Claude Code 는 git 을 비대화식으로 돌린다). HTTPS 면 한 번 `git clone https://<gitlab-host>/<group>/<repo>.git`을 해 Git Credential Manager 에 저장하고, SSH 면 키를 ssh-agent 에 올린다.
+1. 표준 저장소는 GitHub 공개 저장소다: `https://github.com/harrison-kook/ai-team-standard`. 공개라 로그인 없이 읽힌다. 확인: `git ls-remote https://github.com/harrison-kook/ai-team-standard.git HEAD`가 비밀번호를 묻지 않고 해시 한 줄을 내면 된다(사내망에서 막히면 망 담당에 github.com HTTPS 허용 요청).
 2. 터미널에서:
    ```
-   claude plugin marketplace add https://<gitlab-host>/<group>/<repo>.git
+   claude plugin marketplace add https://github.com/harrison-kook/ai-team-standard.git
    claude plugin install team-tdd@ai-team-standard
    ```
+   - 주소는 위처럼 git HTTPS 형식(`.git`)으로 쓴다. 짧은 형식(`owner/repo`)은 SSH 를 먼저 시도해 GitHub SSH 키가 없는 PC 에서 세션 안 `/plugin` 설치·업데이트가 실패할 수 있다.
+   - GitLab 사본(보관 전까지): 이미 `claude plugin marketplace add https://<gitlab-host>/<group>/<repo>.git`으로 설치한 PC 는 그대로 업데이트된다(GitLab 은 GitHub 를 따라가는 미러). 그 경우 Git 이 GitLab 을 **비밀번호 입력 없이** 읽을 수 있어야 한다(HTTPS 면 한 번 `git clone`으로 Git Credential Manager 에 저장, SSH 면 키를 ssh-agent 에). 새로 설치하는 PC 는 GitHub 주소를 쓴다. 바꾸려면 `claude plugin marketplace remove ai-team-standard` 뒤 위 두 명령.
 3. 확인:
    ```
+   claude plugin marketplace list
    claude plugin list
    ```
-   `team-tdd@ai-team-standard`가 enabled 로 보이면 된다. **새 세션**을 열면 첫머리에 "팀 공통 규칙 (team-tdd 플러그인)"이 들어가고 `/team-tdd:`로 시작하는 스킬이 보인다(설치 전에 열려 있던 세션에는 로드되지 않는다).
+   `marketplace list`에 `ai-team-standard`가 위 주소로 보이고, `plugin list`에 `team-tdd@ai-team-standard`가 enabled 로 보이면 된다. **새 세션**을 열면 첫머리에 "팀 공통 규칙 (team-tdd 플러그인)"이 들어가고 `/team-tdd:`로 시작하는 스킬이 보인다(설치 전에 열려 있던 세션에는 로드되지 않는다).
 4. 업데이트: `claude plugin marketplace update ai-team-standard`.
 5. 설치할 수 없을 때(임시): 표준 저장소를 받아 `claude --plugin-dir <표준 저장소>/plugins/team-tdd`로 띄우면 그 세션에만 로드된다.
 

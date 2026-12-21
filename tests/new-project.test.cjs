@@ -1043,7 +1043,7 @@ test('원격 연결 안내 내용: GitHub·GitLab 절, 빈 저장소, 사람이 
   assert.match(s, /README/, '빈 저장소(README 없이)');
   assert.match(s, /guard-push/, 'hook 이 막는 것');
   assert.match(s, /git push -u origin \{\{DEFAULT_BRANCH\}\}/);
-  for (const x of ['allow_auto_merge=true', 'delete_branch_on_merge=true', 'branches/{{DEFAULT_BRANCH}}/protection', '"contexts":["team-tdd"]', 'only_allow_merge_if_pipeline_succeeds', 'protected_branches']) assert.ok(s.includes(x), x);
+  for (const x of ['allow_auto_merge=true', 'delete_branch_on_merge=true', 'branches/{{DEFAULT_BRANCH}}/protection', '"checks":[{"context":"team-tdd","app_id":15368}]', 'only_allow_merge_if_pipeline_succeeds', 'protected_branches']) assert.ok(s.includes(x), x);
   assert.match(s, /Permission denied/, 'gradlew 실행 권한 실패');
   assert.match(s, /package-lock\.json/, 'lock 파일 없음 실패');
   assert.match(s, /^## .*체크리스트/m);
